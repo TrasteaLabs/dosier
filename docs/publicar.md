@@ -35,7 +35,7 @@ Una imagen nueva se mira antes de subirla y se añade a esta tabla.
 
 ## Flujos y herramientas
 
-Los tres flujos están escritos pero **sin activar**: viven en `.github/workflows-al-abrir/` (con un `README.md` que lo recuerda) porque GitHub solo ejecuta lo que está en `.github/workflows/` y el repositorio privado de hoy no debe ejecutarlos. El día de abrir el repositorio público se mueven a `.github/workflows/`.
+Los tres flujos están en `.github/workflows/`, activos desde que se abrió el repositorio público.
 
 - **`check`**: en cada push y pull request. Pasa `npm run check` y compila Android con sus tests de Java. No usa secretos y solo lee, así que corre igual para un fork.
 - **`beta`**: en cada cambio de la app que llega a `main`. Pasa el `check`, compila la release firmada (`-PdosierBeta=N`, con N el número de commits), comprueba que la firma es la de `firma.sha256` y publica una «prerelease» con `dosier-X.Y.Z-beta.N.apk`. Si `firma.sha256` no tiene huella, falla con un mensaje claro y no publica nada. Secretos que pide: `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` y `RELEASE_KEY_PASSWORD`; solo los ve este flujo, y solo en `main`.
@@ -46,4 +46,4 @@ Herramientas, para quien mantiene la app y en su PC:
 - **`tools/publicar.sh estable`**: pone y sube la etiqueta `vX.Y.Z` en el commit de la última beta de esa versión (lo que dispara `estable`). Se niega si la versión ya tiene estable, si no hay beta o si `main` tiene cambios de la app posteriores a la beta.
 - **`tools/subir-secretos.ps1`**: sube a GitHub los cuatro secretos de arriba, leyendo la clave de `~/.dosier/` según `~/.gradle/gradle.properties` (propiedades `DOSIER_*`), y crea el repositorio si no existe. Se ejecuta una vez, el día de abrir.
 
-Orden el día de abrir: subir los secretos, escribir la huella en `firma.sha256` y mover los flujos a `.github/workflows/`.
+El día de abrir se subieron los secretos, se escribió la huella en `firma.sha256` y se activaron los flujos.

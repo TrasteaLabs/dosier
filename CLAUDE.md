@@ -65,7 +65,7 @@ Detalles técnicos:
 - APK: `npx vite build && npx cap sync android`, luego en `android/`: `gradlew assembleRelease` (entrega) o `assembleDebug` (pruebas, «Dosier (pruebas)», paquete `com.trastealabs.dosier.debug`; WebView depurable).
 - La versión sale de `package.json` (versionName y versionCode); las betas, con `-PdosierBeta=N`.
 - **Firma**: la de las versiones publicadas, en `~/.dosier/` y sus datos en `~/.gradle/gradle.properties` (`DOSIER_*`); en GitHub, en los secretos del repositorio. Nunca en el repo. Sin ellos, la release sale sin firmar. Su huella pública, en `firma.sha256`.
-- Versiones publicadas: flujos `check`, `beta` (en cada cambio a `main`) y `estable` (a mano), que hasta abrir el repo público están en `.github/workflows-al-abrir/` (sin activar) y luego pasan a `.github/workflows/`; y `tools/publicar.sh`. Ver [docs/publicar.md](docs/publicar.md).
+- Versiones publicadas: flujos `check`, `beta` (en cada cambio a `main`) y `estable` (a mano), en `.github/workflows/`; y `tools/publicar.sh`. Ver [docs/publicar.md](docs/publicar.md).
 - La APK de entrega no tiene copia automática de Android (`allowBackup=false`); internet, solo para el actualizador, y sin las estadísticas de ML Kit (`android/app/src/release/AndroidManifest.xml`).
 - Plugins propios en `android/app/src/main/java/com/trastealabs/dosier/`: `ShareTarget` (recibir archivos desde «Compartir»), `DocumentScanner` (escáner de ML Kit) y `Updater` (el actualizador).
 - Pruebas en emulador sin capturas: con la APK de depuración, ejecutar JS en el WebView por DevTools (`adb forward tcp:9222 localabstract:webview_devtools_remote_<pid>`) y usar `uiautomator dump` para apps nativas (Archivos, cámara).

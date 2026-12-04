@@ -3,7 +3,6 @@
 # APK. Solo en push a main: un pull request (de un fork o no) nunca llega aquí, así que nunca ve los secretos. Los
 # secretos solo los ve el trabajo «beta», y solo en los pasos que los usan. Las rutas de abajo son las mismas que mira
 # tools/publicar.sh: si cambian, cambiar las dos.
-# Este fichero vive en .github/workflows-al-abrir/ hasta abrir el repositorio público; entonces pasa a .github/workflows/.
 name: beta
 
 on:

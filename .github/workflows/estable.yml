@@ -2,7 +2,6 @@
 # tools/publicar.sh estable), busca la beta de ese mismo commit y publica ese mismo fichero como release normal, la
 # «latest». El APK no se compila otra vez ni usa la firma.
 # El APK conserva su nombre (dosier-X.Y.Z-beta.N.apk): el actualizador sabe así que es la misma compilación.
-# Este fichero vive en .github/workflows-al-abrir/ hasta abrir el repositorio público; entonces pasa a .github/workflows/.
 name: estable
 
 on:

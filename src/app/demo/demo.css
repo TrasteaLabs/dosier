@@ -1,0 +1,77 @@
+/* La demo de diseño (solo en desarrollo): con los tokens de Cristal, como el resto. */
+.demo {
+  display: grid;
+  gap: var(--space-4);
+}
+.demo__support {
+  font: var(--type-body-m);
+  color: var(--ink-2);
+}
+.demo__section {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--r-card);
+}
+.demo__section h2 {
+  font: var(--type-title-m);
+}
+.demo__display {
+  font: var(--type-display-l);
+  letter-spacing: var(--ls-display);
+  font-variant-numeric: tabular-nums;
+}
+.demo__headline {
+  font: var(--type-headline-m);
+}
+.demo__title-l {
+  font: var(--type-title-l);
+}
+.demo__body {
+  font: var(--type-body-l);
+}
+.demo__foot {
+  font: var(--type-body-s);
+  color: var(--ink-3);
+}
+.demo__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.demo__chip {
+  min-height: var(--touch);
+  padding: 0 var(--space-4);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--r-full);
+  background: var(--glass-ctl);
+  font: var(--type-label-l);
+}
+.demo__chip[aria-pressed='true'] {
+  background: var(--action);
+  color: var(--on-action);
+}
+.demo__icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.demo__rows {
+  display: grid;
+  gap: var(--space-2);
+}
+.demo__row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-3) 0;
+  border-bottom: var(--hairline) solid var(--line);
+}
+.demo__row small {
+  font: var(--type-body-m);
+  color: var(--ink-2);
+}
+.demo__bone {
+  height: var(--space-12);
+}

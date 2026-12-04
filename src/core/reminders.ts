@@ -1,0 +1,166 @@
+import type { Db } from './db/types'
+import { formatDayMonth, relativeDays } from './format'
+import type { AppModule, UpcomingEntry } from './modules/types'
+import { getSetting, setSetting } from './settings'
+import { addDays, todayIso } from './util'
+
+/**
+ * Avisos del móvil para lo que vence (encargo 003, decisión 0016). El núcleo no sabe de qué
+ * son: se alimenta de lo que ya devuelve `upcoming` de cada módulo. Cada vez que cambian los
+ * datos o se abre la app se cancela todo lo programado y se vuelve a programar, así que
+ * repetirlo no duplica nada. Apagados por defecto; todo se programa en el propio móvil.
+ */
+
+/** Con cuánta antelación se puede avisar, en días (el usuario elige cuáles). */
+export const REMINDER_OFFSETS = [30, 7, 0] as const
+/** Hora del aviso. Alarma no exacta: puede llegar a lo largo de la mañana. */
+export const REMINDER_HOUR = 10
+
+export interface ReminderSettings {
+  enabled: boolean
+  offsets: number[]
+}
+
+export const REMINDERS_KEY = 'reminders'
+export const DEFAULT_REMINDERS: ReminderSettings = { enabled: false, offsets: [...REMINDER_OFFSETS] }
+
+export async function getReminderSettings(db: Db): Promise<ReminderSettings> {
+  const s = await getSetting<Partial<ReminderSettings>>(db, REMINDERS_KEY, {})
+  const offsets = Array.isArray(s.offsets) ? REMINDER_OFFSETS.filter((o) => s.offsets!.includes(o)) : [...REMINDER_OFFSETS]
+  return { enabled: s.enabled === true, offsets }
+}
+
+export async function setReminderSettings(db: Db, s: ReminderSettings): Promise<void> {
+  await setSetting(db, REMINDERS_KEY, { enabled: s.enabled, offsets: REMINDER_OFFSETS.filter((o) => s.offsets.includes(o)) })
+}
+
+export interface PlannedReminder {
+  /** Uno por día como mucho: el día del aviso como número (20261218). */
+  id: number
+  at: Date
+  title: string
+  body: string
+  /** Una línea por cosa (la vista desplegada de Android enseña hasta cinco). */
+  lines: string[]
+  /** Pantalla que abre al tocarlo: la ficha si es una sola cosa; si no, la lista de lo que vence. */
+  to: string
+}
+
+const at = (day: string) => {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(y, m - 1, d, REMINDER_HOUR, 0, 0, 0)
+}
+const label = (e: UpcomingEntry) => `${e.kind} · ${e.title}`
+const listText = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`)
+
+/** El aviso de hoy que llega tarde (pasadas las 10) sale al minuto. */
+export const CATCH_UP_MS = 60_000
+const dayId = (day: string) => Number(day.replace(/-/g, ''))
+
+/**
+ * Qué avisos tocan, con el reloj dado: a 30 y 7 días y el mismo día (los que elija el usuario),
+ * a las 10:00. Lo ya pasado no se programa; lo que vence por kilómetros, tampoco (no tiene
+ * fecha). Si el mismo día tocan varias cosas, un solo aviso que las cuenta.
+ * Con `catchUpToday`, el aviso de hoy pasadas las 10 (se acaba de apuntar algo, o se acaban de
+ * encender) sale al minuto en vez de perderse.
+ */
+export function planReminders(entries: UpcomingEntry[], now: Date, offsets: readonly number[], catchUpToday = false): PlannedReminder[] {
+  const today = todayIso(now)
+  const byDay = new Map<string, UpcomingEntry[]>()
+  for (const e of entries) {
+    if (e.dueText) continue
+    for (const off of new Set(offsets)) {
+      const day = addDays(e.date, -off)
+      if (at(day) <= now && !(catchUpToday && day === today)) continue
+      const list = byDay.get(day) ?? []
+      if (!list.some((x) => x.key === e.key)) list.push(e)
+      byDay.set(day, list)
+    }
+  }
+  return [...byDay.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, list]) => {
+      const items = [...list].sort((a, b) => a.date.localeCompare(b.date) || label(a).localeCompare(label(b), 'es') || a.key.localeCompare(b.key))
+      const when = (date: string) => (date === day ? 'hoy' : `el ${formatDayMonth(date)}`)
+      const rel = (date: string) => (date === day ? '' : ` · ${relativeDays(date, day)}`)
+      const first = items[0].date
+      const last = items[items.length - 1].date
+      let title: string
+      let body: string
+      if (items.length === 1) {
+        title = label(items[0])
+        body = `Vence ${when(first)}${rel(first)}`
+      } else if (first === last) {
+        title = `${items.length} cosas vencen ${when(first)}`
+        body = `${listText(items.map(label))}${rel(first)}`
+      } else {
+        title = `${items.length} cosas vencen entre ${when(first)} y el ${formatDayMonth(last)}`
+        body = listText(items.map(label))
+      }
+      return {
+        id: dayId(day),
+        at: at(day) <= now ? new Date(now.getTime() + CATCH_UP_MS) : at(day),
+        title,
+        body,
+        lines: items.slice(0, 5).map((e) => `${label(e)} · ${when(e.date)}`),
+        to: items.length === 1 ? items[0].to : '/vencimientos',
+      }
+    })
+}
+
+/** Todo lo que vence, de todos los módulos (lo mismo que la línea de Inicio). */
+export async function collectUpcoming(db: Db, modules: AppModule[], today: string): Promise<UpcomingEntry[]> {
+  return (await Promise.all(modules.map((m) => (m.upcoming ? m.upcoming(db, today) : [])))).flat()
+}
+
+/** Lo que hace falta del sistema de avisos del móvil (en los tests, uno de mentira). */
+export interface Notifier {
+  pendingIds(): Promise<number[]>
+  cancel(ids: number[]): Promise<void>
+  /** Programa la lista; false si no se pudo (sin permiso de Android). */
+  schedule(list: PlannedReminder[]): Promise<boolean>
+}
+
+/**
+ * Lo que vence, también más allá de la ventana de cada módulo (60 o 90 días): se piden las ventanas
+ * siguientes como si hoy fuera más adelante. Así el aviso de 30 días de algo que vence dentro de
+ * 100 queda programado aunque no se abra la app en semanas.
+ */
+const HORIZON_STEPS = [0, 60, 120, 180]
+async function collectForReminders(db: Db, modules: AppModule[], today: string): Promise<UpcomingEntry[]> {
+  const seen = new Map<string, UpcomingEntry>()
+  for (const step of HORIZON_STEPS)
+    for (const e of await collectUpcoming(db, modules, addDays(today, step))) if (!e.dueText) seen.set(`${e.key}|${e.date}`, e)
+  return [...seen.values()]
+}
+
+/** Los avisos que dejó programados la última vista (sus días): para saber si el de hoy ya salió. */
+export const REMINDERS_SCHEDULED_KEY = 'reminders_scheduled'
+
+/**
+ * Recalcula y reprograma todo: cancela lo programado y, si están encendidos, vuelve a poner lo que toca.
+ * El aviso de hoy, si ya pasaron las 10, sale al minuto, salvo que ya saliera (estaba programado y ya
+ * no está pendiente): así abrir la app por la tarde no lo repite.
+ */
+export async function syncReminders(db: Db, modules: AppModule[], notifier: Notifier, now: Date = new Date()): Promise<PlannedReminder[]> {
+  const settings = await getReminderSettings(db)
+  const todayId = dayId(todayIso(now))
+  const before = await getSetting<number[]>(db, REMINDERS_SCHEDULED_KEY, [])
+  const pending = await notifier.pendingIds()
+  const todayShown = before.includes(todayId) && !pending.includes(todayId)
+  // Al apagarlos se cancela también lo que ya pasó su hora y Android aún no ha enseñado (las alarmas
+  // no exactas se retrasan unos minutos). Encendidos, eso se deja salir: es el aviso de hoy.
+  const toCancel = settings.enabled ? pending : [...new Set([...pending, ...before])]
+  if (toCancel.length) await notifier.cancel(toCancel)
+  let plan: PlannedReminder[] = []
+  if (settings.enabled && settings.offsets.length) {
+    plan = planReminders(await collectForReminders(db, modules, todayIso(now)), now, settings.offsets, !todayShown)
+    // Sin permiso no queda nada programado: no se apunta, para que el de hoy salga si se devuelve el permiso.
+    if (plan.length && !(await notifier.schedule(plan))) plan = []
+  }
+  // Se recuerda que el de hoy ya salió aunque hoy ya no toque nada más.
+  const ids = plan.map((p) => p.id)
+  if (todayShown) ids.push(todayId)
+  if (ids.join() !== before.join()) await setSetting(db, REMINDERS_SCHEDULED_KEY, ids)
+  return plan
+}

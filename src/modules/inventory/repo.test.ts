@@ -1,0 +1,191 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createTestDb } from '../../test/db'
+import type { Db } from '../../core/db/types'
+import { searchTerms } from '../../core/util'
+import {
+  countItemsBy,
+  createCategory,
+  createItem,
+  createLocation,
+  deleteCategory,
+  deleteItem,
+  deleteLocation,
+  extraLabelSuggestions,
+  getItem,
+  listCategories,
+  listItems,
+  listLocations,
+  reorderLocations,
+  searchItems,
+  setItemStatus,
+  updateItem,
+  warrantiesEndingSoon,
+} from './repo'
+
+let db: Db
+beforeEach(async () => {
+  db = await createTestDb()
+})
+
+describe('ubicaciones', () => {
+  it('trae de serie «Toda la casa» y «Guardado», después de las habitaciones', async () => {
+    await createLocation(db, 'home', 'Cocina')
+    await createLocation(db, 'home', 'Salón')
+    expect((await listLocations(db, 'home')).map((l) => l.name)).toEqual(['Cocina', 'Salón', 'Toda la casa', 'Guardado'])
+  })
+
+  it('reordena habitaciones', async () => {
+    const a = await createLocation(db, 'home', 'Cocina')
+    const b = await createLocation(db, 'home', 'Salón')
+    await reorderLocations(db, [b, a])
+    expect((await listLocations(db, 'home')).slice(0, 2).map((l) => l.name)).toEqual(['Salón', 'Cocina'])
+  })
+
+  it('al borrar una habitación, sus cosas se mueven y no se pierden', async () => {
+    const cocina = await createLocation(db, 'home', 'Cocina')
+    const salon = await createLocation(db, 'home', 'Salón')
+    const horno = await createItem(db, 'home', { name: 'Horno', locationId: cocina })
+    await deleteLocation(db, cocina, salon)
+    expect((await getItem(db, horno))?.locationId).toBe(salon)
+    expect((await listLocations(db, 'home')).map((l) => l.name)).not.toContain('Cocina')
+  })
+
+  it('no permite borrar las ubicaciones especiales', async () => {
+    const whole = (await listLocations(db, 'home')).find((l) => l.kind === 'whole_home')!
+    await deleteLocation(db, whole.id, null)
+    expect((await listLocations(db, 'home')).some((l) => l.id === whole.id)).toBe(true)
+  })
+})
+
+describe('categorías', () => {
+  it('trae las de serie de cada módulo', async () => {
+    expect((await listCategories(db, 'home')).map((c) => c.name)).toContain('Electrodomésticos')
+    expect((await listCategories(db, 'vehicles')).map((c) => c.name)).toContain('Equipamiento')
+  })
+
+  it('al borrar una categoría, sus cosas se quedan sin categoría', async () => {
+    const id = await createCategory(db, 'home', 'Jardín')
+    const item = await createItem(db, 'home', { name: 'Cortacésped', categoryId: id })
+    await deleteCategory(db, id)
+    expect((await getItem(db, item))?.categoryId).toBeNull()
+  })
+})
+
+describe('cosas', () => {
+  it('no exige nada, ni el nombre, y limpia los textos vacíos', async () => {
+    expect((await getItem(db, await createItem(db, 'home', { name: '   ' })))?.name).toBe('')
+    const id = await createItem(db, 'home', { name: ' Horno ', brand: '  ', model: 'HBA5570S0' })
+    const item = await getItem(db, id)
+    expect(item).toMatchObject({ name: 'Horno', brand: null, model: 'HBA5570S0', status: 'active', extra: [] })
+  })
+
+  it('guarda campos extra descartando los incompletos', async () => {
+    const id = await createItem(db, 'home', {
+      name: 'Campana',
+      extra: [
+        { label: 'Filtro', value: 'Carbón LZ45650' },
+        { label: 'Vacío', value: ' ' },
+      ],
+    })
+    expect((await getItem(db, id))?.extra).toEqual([{ label: 'Filtro', value: 'Carbón LZ45650' }])
+  })
+
+  it('las dadas de baja no salen en las listas pero sí en el buscador', async () => {
+    const id = await createItem(db, 'home', { name: 'Tele vieja' })
+    await setItemStatus(db, id, 'sold')
+    expect(await listItems(db, { module: 'home' })).toHaveLength(0)
+    expect(await listItems(db, { module: 'home', includeArchived: true })).toHaveLength(1)
+    expect(await searchItems(db, 'home', ['tele'])).toHaveLength(1)
+  })
+
+  it('el borrado es lógico y se lleva los accesorios', async () => {
+    const moto = await createItem(db, 'vehicles', { name: 'Moto' }, 'vehicle')
+    const casco = await createItem(db, 'vehicles', { name: 'Casco', parentId: moto })
+    await deleteItem(db, moto)
+    expect(await getItem(db, casco)).toBeNull()
+    const [{ n }] = await db.query<{ n: number }>('SELECT COUNT(*) AS n FROM inv_items')
+    expect(n).toBe(2) // siguen en la tabla
+  })
+
+  it('filtra por habitación, categoría y garantía vigente', async () => {
+    const cocina = await createLocation(db, 'home', 'Cocina')
+    const [electro] = await listCategories(db, 'home')
+    await createItem(db, 'home', { name: 'Horno', locationId: cocina, categoryId: electro.id, warrantyUntil: '2027-11-15' })
+    await createItem(db, 'home', { name: 'Nevera', locationId: cocina, warrantyUntil: '2026-01-01' })
+    await createItem(db, 'home', { name: 'Lámpara' })
+    expect(await listItems(db, { module: 'home', locationId: cocina })).toHaveLength(2)
+    expect(await listItems(db, { module: 'home', locationId: null })).toHaveLength(1)
+    expect(await listItems(db, { module: 'home', categoryId: electro.id })).toHaveLength(1)
+    expect((await listItems(db, { module: 'home', warrantyActiveOn: '2026-10-04' })).map((i) => i.name)).toEqual(['Horno'])
+  })
+
+  it('cuenta por habitación', async () => {
+    const cocina = await createLocation(db, 'home', 'Cocina')
+    await createItem(db, 'home', { name: 'Horno', locationId: cocina })
+    await createItem(db, 'home', { name: 'Nevera', locationId: cocina })
+    expect((await countItemsBy(db, 'home', 'location_id')).get(cocina)).toBe(2)
+  })
+
+  it('avisa de garantías que vencen pronto, no de las vencidas', async () => {
+    await createItem(db, 'home', { name: 'Aspirador', warrantyUntil: '2026-11-14' })
+    await createItem(db, 'home', { name: 'Tele', warrantyUntil: '2027-06-01' })
+    await createItem(db, 'home', { name: 'Batidora', warrantyUntil: '2026-09-01' })
+    expect((await warrantiesEndingSoon(db, 'home', '2026-10-04', 60)).map((i) => i.name)).toEqual(['Aspirador'])
+  })
+
+  it('actualizar sustituye los datos y recalcula la búsqueda', async () => {
+    const id = await createItem(db, 'home', { name: 'Horno', brand: 'Bosch' })
+    await updateItem(db, id, { name: 'Horno', brand: 'Siemens' })
+    expect(await searchItems(db, 'home', ['bosch'])).toHaveLength(0)
+    expect(await searchItems(db, 'home', ['siemens'])).toHaveLength(1)
+  })
+})
+
+describe('buscador', () => {
+  beforeEach(async () => {
+    await createItem(db, 'home', {
+      name: 'Climatizador salón',
+      brand: 'Daikin',
+      model: 'FTXM35R',
+      serialNumber: 'E123_45%',
+      store: 'Leroy Merlin',
+      extra: [{ label: 'Filtro', value: 'KAF970A46' }],
+    })
+    await createItem(db, 'home', { name: 'Lavavajillas', brand: 'Bosch' })
+  })
+
+  it('ignora tildes y mayúsculas, y exige todos los términos', async () => {
+    expect(await searchItems(db, 'home', searchTerms('CLIMATIZADOR salon'))).toHaveLength(1)
+    expect(await searchItems(db, 'home', searchTerms('climatizador bosch'))).toHaveLength(0)
+  })
+
+  it('busca en modelo, nº de serie, tienda y campos extra', async () => {
+    for (const q of ['ftxm35', 'e123_45%', 'leroy', 'kaf970']) {
+      expect(await searchItems(db, 'home', searchTerms(q)), q).toHaveLength(1)
+    }
+  })
+
+  it('encuentra por estancia y categoría combinadas con otros datos', async () => {
+    const salon = await createLocation(db, 'home', 'Salón')
+    const [, electronica] = await listCategories(db, 'home')
+    await createItem(db, 'home', { name: 'TV', brand: 'LG', locationId: salon, categoryId: electronica.id })
+    expect((await searchItems(db, 'home', searchTerms('tv salon'))).map((i) => i.name)).toEqual(['TV'])
+    expect((await searchItems(db, 'home', searchTerms('electrónica LG'))).map((i) => i.name)).toEqual(['TV'])
+    expect(await searchItems(db, 'home', searchTerms('salon bosch'))).toHaveLength(0)
+  })
+
+  it('trata % y _ como texto, no como comodines', async () => {
+    expect(await searchItems(db, 'home', ['%'])).toHaveLength(1)
+    expect(await searchItems(db, 'home', ['_'])).toHaveLength(1)
+  })
+})
+
+describe('sugerencias de campos extra', () => {
+  it('prioriza las etiquetas usadas en la misma categoría', async () => {
+    const [electro, electronica] = await listCategories(db, 'home')
+    await createItem(db, 'home', { name: 'TV', categoryId: electronica.id, extra: [{ label: 'Pulgadas', value: '55' }] })
+    await createItem(db, 'home', { name: 'Horno', categoryId: electro.id, extra: [{ label: 'Capacidad', value: '71 L' }] })
+    await createItem(db, 'home', { name: 'Nevera', categoryId: electro.id, extra: [{ label: 'Capacidad', value: '300 L' }] })
+    expect(await extraLabelSuggestions(db, 'home', electronica.id)).toEqual(['Pulgadas', 'Capacidad'])
+  })
+})

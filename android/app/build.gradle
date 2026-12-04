@@ -1,0 +1,94 @@
+apply plugin: 'com.android.application'
+
+import groovy.json.JsonSlurper
+
+// La versión sale de package.json: 0.1.0 → versionName 0.1.0, versionCode 100.
+def pkg = new JsonSlurper().parse(file('../../package.json'))
+def (major, minor, patch) = pkg.version.tokenize('.').collect { it.toInteger() }
+// Las betas de GitHub: `-PdosierBeta=3` da la compilación «X.Y.Z-beta.3», con el mismo versionCode que las demás
+// betas de su versión. El actualizador las ordena por ese nombre (src/update/releases.ts).
+def beta = project.findProperty('dosierBeta')
+// La huella del certificado de firma de las versiones publicadas (firma.sha256, pública): el actualizador no instala
+// un APK firmado con otra. Vacía mientras el fichero no tenga huella (o en una compilación con otra clave).
+def certFile = rootProject.file('../firma.sha256')
+def updateCert = certFile.exists() ? certFile.readLines('UTF-8').findAll { !it.startsWith('#') }.join('').replaceAll(/\s/, '').toLowerCase() : ''
+
+android {
+    namespace = "com.trastealabs.dosier"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.trastealabs.dosier"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode major * 10000 + minor * 100 + patch
+        versionName beta ? "${pkg.version}-beta.${beta}" : pkg.version
+        buildConfigField "String", "UPDATE_CERT_SHA256", "\"${updateCert}\""
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // La clave de firma vive fuera del repositorio: en el PC, la clave en ~/.dosier/ y sus datos en
+    // ~/.gradle/gradle.properties (DOSIER_*); en GitHub, en los secretos del repositorio (beta.yml los pasa con -P).
+    // Sin ellos, la release sale sin firmar (sirve para mirar el manifiesto, no para instalarla).
+    signingConfigs {
+        release {
+            if (project.hasProperty('DOSIER_STORE_FILE')) {
+                storeFile file(DOSIER_STORE_FILE)
+                storePassword DOSIER_STORE_PASSWORD
+                keyAlias DOSIER_KEY_ALIAS
+                keyPassword DOSIER_KEY_PASSWORD
+            }
+        }
+    }
+    buildTypes {
+        // La de pruebas es otra app (otro identificador y otro nombre): se instala al lado de
+        // la de verdad sin tocar sus datos, aunque esté firmada con otra clave.
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-dev'
+        }
+        release {
+            // Sin la clave (DOSIER_STORE_FILE), sin firmar: Gradle no deja usar una firma a medias.
+            signingConfig project.hasProperty('DOSIER_STORE_FILE') ? signingConfigs.release : null
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+    buildFeatures {
+        buildConfig true
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    // Escáner de documentos (ML Kit, dentro de Google Play Services).
+    implementation "com.google.android.gms:play-services-mlkit-document-scanner:$mlkitDocumentScannerVersion"
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

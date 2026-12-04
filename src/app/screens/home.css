@@ -1,0 +1,86 @@
+/* Inicio y Buscar (DESIGN.md › Protagonista). Solo tokens. */
+
+.home-header {
+  padding-top: calc(var(--safe-top) + var(--space-3));
+}
+.home-date {
+  font: var(--type-title-s);
+  color: var(--ink-2);
+  margin: var(--space-5) var(--space-1) 0;
+}
+
+.home-add {
+  display: flex;
+  margin: var(--space-4) 0 var(--space-2);
+}
+.home-add > .btn {
+  flex: 1;
+  min-height: var(--touch);
+}
+.section-link {
+  font: var(--type-label-l);
+  color: var(--accent-text);
+  padding: var(--space-2);
+}
+
+/* El punto cálido: un solo significado, «pide tu atención». No respira. */
+.warm-dot {
+  flex: none;
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: var(--r-full);
+  background-color: var(--warm-dot);
+  box-shadow: 0 0 0 var(--focus-ring) var(--paper);
+}
+
+.more-hint {
+  font: var(--type-label-l);
+  color: var(--ink-2);
+  margin: var(--space-3) var(--space-1) 0;
+}
+
+/* ═════════ Buscar ═════════ */
+
+.search-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding: calc(var(--safe-top) + var(--space-2)) var(--page-margin) var(--space-2);
+}
+.search-header > .search-bar {
+  max-width: var(--content-max);
+  margin: 0 auto;
+}
+.search-bar--active {
+  padding: 0 var(--space-1);
+  gap: var(--space-1);
+}
+.search-group {
+  margin-top: var(--space-2);
+}
+
+/* La mudanza (encargo 004): en la app recién instalada, traer la copia de la de antes. */
+.home-bring {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding: var(--space-5) var(--space-4);
+  border-radius: var(--r-lg);
+  border: var(--hairline) solid var(--line-strong);
+}
+.home-bring h2 {
+  font: var(--type-title-m);
+  color: var(--ink);
+}
+.home-bring p {
+  font: var(--type-body-m);
+  color: var(--ink-2);
+  max-width: 36ch;
+}
+.home-bring .btn {
+  margin-top: var(--space-2);
+  min-height: var(--touch);
+}

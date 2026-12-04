@@ -1,0 +1,284 @@
+/* Piezas que comparten las pantallas de los módulos: fichas, adjuntos, formularios. Solo tokens. */
+
+.muted {
+  color: var(--ink-2);
+}
+.text-error {
+  color: var(--danger);
+}
+.text-warning {
+  color: var(--warm);
+}
+.center {
+  text-align: center;
+}
+.align-start {
+  align-self: flex-start;
+}
+.section-note {
+  font: var(--type-body-m);
+  color: var(--ink-2);
+  padding: 0 var(--space-1);
+}
+.meta-line {
+  font: var(--type-body-s);
+  color: var(--ink-2);
+  text-align: center;
+  margin-top: var(--space-6);
+}
+.inline-icon {
+  vertical-align: middle;
+}
+
+/* ═════════ Ficha: título, línea de datos y bloques ═════════ */
+
+.item-hero {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: var(--space-2) 0 var(--space-5);
+}
+.item-hero__icon {
+  display: grid;
+  place-items: center;
+  width: var(--hero-icon);
+  height: var(--hero-icon);
+  border-radius: var(--r-lg);
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+  flex: none;
+}
+.item-hero__text {
+  min-width: 0;
+}
+.item-hero__name {
+  font: var(--type-headline-s);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+/* La línea de datos: qué es · de quién · dónde está guardado · cuándo vence. */
+.item-hero__model,
+.data-line {
+  font: var(--type-body-m);
+  color: var(--ink-2);
+  margin-top: var(--space-1);
+  overflow-wrap: anywhere;
+}
+.data-line__attention {
+  color: var(--warm);
+}
+.data-line__overdue {
+  color: var(--danger);
+}
+.item-chips {
+  flex-wrap: wrap;
+  margin-bottom: var(--space-4);
+}
+.chip--static {
+  cursor: default;
+}
+.item-chips:empty {
+  display: none;
+}
+.card + .card,
+.warranty-card + .card,
+.key-dates + .card,
+.card + .warranty-card {
+  margin-top: var(--space-3);
+}
+.card > .section-header:first-child {
+  margin-top: 0;
+}
+.notes {
+  font: var(--type-body-l);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.warranty-card {
+  display: flex;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--r-lg);
+  background-color: var(--accent-soft);
+  color: var(--ink);
+  margin-bottom: var(--space-3);
+}
+.warranty-card > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.warranty-card strong {
+  font: var(--type-title-m);
+}
+.warranty-card > div > span {
+  font: var(--type-body-m);
+  color: var(--ink-2);
+}
+.warranty-card .progress {
+  margin-top: var(--space-3);
+}
+.warranty-card--soon {
+  background-color: var(--warm-soft);
+}
+.warranty-card--expired {
+  background-color: var(--ctl-fill);
+}
+
+/* Fechas clave: vence, caduca, ITV… */
+.key-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+[data-text='xl'] .key-dates {
+  grid-template-columns: minmax(0, 1fr);
+}
+.key-dates--detail {
+  margin-bottom: var(--space-3);
+}
+.key-date {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, var(--glass-1), var(--glass-2));
+  border: var(--hairline) solid var(--glass-edge);
+}
+.key-date__label {
+  font: var(--type-label-m);
+  color: var(--ink-2);
+}
+.key-date__value {
+  font: var(--type-title-m);
+  font-variant-numeric: tabular-nums;
+}
+.key-date__value--empty {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.key-date__rel {
+  font: var(--type-body-s);
+  color: var(--ink-2);
+}
+.key-date--warning {
+  background: var(--warm-soft);
+}
+.key-date--warning .key-date__rel {
+  color: var(--warm);
+}
+.key-date--error {
+  background: var(--danger-soft);
+}
+.key-date--error .key-date__rel {
+  color: var(--danger);
+}
+
+/* ═════════ Adjuntos ═════════ */
+
+.attachments-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--touch);
+  padding: var(--space-4);
+  border: var(--hairline) dashed var(--line-strong);
+  border-radius: var(--r-lg);
+  background-color: transparent;
+  color: var(--ink-2);
+  font: var(--type-body-m);
+  text-align: left;
+}
+.attachment-thumb {
+  width: var(--lead-size);
+  height: var(--lead-size);
+  border-radius: var(--r-sm);
+  object-fit: cover;
+  background-color: var(--ctl-fill);
+}
+.attachment-full {
+  width: 100%;
+  max-height: 65dvh;
+  object-fit: contain;
+  border-radius: var(--r-md);
+  background-color: var(--ctl-fill);
+}
+.btn--text-danger {
+  color: var(--danger);
+}
+
+/* ═════════ Formulario ═════════ */
+
+.extra-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: end;
+}
+.extra-row .icon-btn {
+  margin-bottom: var(--space-1);
+}
+.form-submit {
+  margin-top: var(--space-4);
+  min-height: var(--touch);
+}
+.form .section-header {
+  margin-bottom: 0;
+}
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* ═════════ Personas: la inicial con su color ═════════ */
+
+.person-avatar {
+  display: grid;
+  place-items: center;
+  width: var(--lead-size);
+  height: var(--lead-size);
+  border-radius: var(--r-full);
+  font: var(--type-title-m);
+  flex: none;
+}
+.person-avatar--small {
+  width: var(--avatar-s);
+  height: var(--avatar-s);
+  font: var(--type-label-l);
+}
+
+/* Filtros bajo una nota o encima de una lista: aire entre los dos. */
+.section-note + .chip-row,
+.chip-row + .list-group {
+  margin-top: var(--space-2);
+}
+
+/* Botones de una fila en los ajustes (subir, bajar, editar). */
+.row-actions {
+  display: flex;
+  margin-right: calc(var(--space-2) * -1);
+}
+.row-actions .icon-btn:disabled {
+  color: var(--disabled-ink);
+}
+
+/* Botones de una pantalla, debajo de su contenido. */
+.screen-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+}
+.warranty-card > .icon {
+  flex: none;
+  color: var(--accent-text);
+}

@@ -1,0 +1,69 @@
+/*
+ * Los iconos: Material Symbols Rounded recortada, dentro de la app (sin internet). Cristal §7: peso 300 con el texto
+ * normal y 400 con el pequeño, contorno en reposo y relleno al elegir, grado −25 sobre oscuro. Sin tamaño, el icono
+ * mide lo que su texto (1em).
+ */
+@font-face {
+  font-family: 'Material Symbols Rounded';
+  src: url('../fonts/material-symbols-rounded.woff2') format('woff2');
+  font-weight: 300 400;
+  font-style: normal;
+  font-display: block;
+}
+
+.icon {
+  --icon-fill: 0;
+  --icon-wght: 300;
+  --icon-grad: 0;
+  --icon-opsz: 24;
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  overflow: hidden;
+  font-family: 'Material Symbols Rounded';
+  font-size: var(--icon-size, inherit);
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  direction: ltr;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+  font-variation-settings:
+    'FILL' var(--icon-fill),
+    'wght' var(--icon-wght),
+    'GRAD' var(--icon-grad),
+    'opsz' var(--icon-opsz);
+}
+.icon::before {
+  content: attr(data-glyph);
+}
+
+.icon--filled {
+  --icon-fill: 1;
+}
+
+.icon--s {
+  --icon-size: var(--icon-s);
+  --icon-wght: 400;
+  --icon-opsz: 20;
+}
+.icon--m {
+  --icon-size: var(--icon-m);
+  --icon-opsz: 20;
+}
+.icon--l {
+  --icon-size: var(--icon-l);
+}
+.icon--xl {
+  --icon-size: var(--icon-xl);
+}
+
+@media (prefers-color-scheme: dark) {
+  .icon {
+    --icon-grad: -25;
+  }
+}

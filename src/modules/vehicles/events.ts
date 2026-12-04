@@ -1,0 +1,369 @@
+import type { Db } from '../../core/db/types'
+import type { UpcomingEntry } from '../../core/modules/types'
+import type { IconName } from '../../core/ui/symbols/names'
+import { formatInt } from '../../core/format'
+import { addDays, addYears, newId, nowIso } from '../../core/util'
+import type { VehicleDetails } from './repo'
+
+/**
+ * Historial de un vehículo (encargo 003): lo que se le va haciendo y le va pasando, con sus
+ * kilómetros, coste, taller y «lo siguiente». Cada lectura del cuentakilómetros es un apunte;
+ * `veh_details.odometer_km` y `odometer_date` siguen siendo «la última lectura» y se ponen al
+ * día solas (`syncOdometer`). Ver docs/decisiones/0016-historial-y-avisos-locales.md.
+ */
+
+export type EventType = 'service' | 'oil' | 'tyres' | 'brakes' | 'battery' | 'itv' | 'fault' | 'repair' | 'fuel' | 'odometer' | 'other'
+
+/** Qué pide cada tipo al apuntarlo, además del tipo y la fecha (lo demás sigue a mano en «Más datos»). */
+export type EventField = 'title' | 'km' | 'cost' | 'place' | 'next' | 'notes'
+
+export interface EventTypeInfo {
+  value: EventType
+  label: string
+  icon: IconName
+  /** Campos que se enseñan de entrada. */
+  fields: EventField[]
+}
+
+export const EVENT_TYPES: EventTypeInfo[] = [
+  { value: 'service', label: 'Revisión', icon: 'build', fields: ['km', 'cost', 'place', 'next'] },
+  { value: 'oil', label: 'Cambio de aceite', icon: 'oil_barrel', fields: ['km', 'cost', 'place', 'next'] },
+  { value: 'tyres', label: 'Neumáticos', icon: 'tire_repair', fields: ['km', 'cost', 'place', 'next'] },
+  { value: 'brakes', label: 'Frenos', icon: 'car_repair', fields: ['km', 'cost', 'place', 'next'] },
+  { value: 'battery', label: 'Batería', icon: 'battery_charging_full', fields: ['cost', 'place', 'next'] },
+  { value: 'itv', label: 'ITV pasada', icon: 'fact_check', fields: ['km', 'cost', 'place'] },
+  { value: 'fault', label: 'Avería', icon: 'warning', fields: ['title', 'km', 'notes'] },
+  { value: 'repair', label: 'Reparación', icon: 'handyman', fields: ['title', 'km', 'cost', 'place'] },
+  { value: 'fuel', label: 'Repostaje', icon: 'local_gas_station', fields: ['km', 'cost'] },
+  { value: 'odometer', label: 'Lectura de kilómetros', icon: 'speed', fields: ['km'] },
+  { value: 'other', label: 'Otro', icon: 'more_horiz', fields: ['title', 'km', 'cost', 'place', 'notes'] },
+]
+
+const isEventType = (v: unknown): v is EventType => EVENT_TYPES.some((t) => t.value === v)
+export const eventTypeInfo = (t: EventType): EventTypeInfo => EVENT_TYPES.find((x) => x.value === t) ?? EVENT_TYPES[EVENT_TYPES.length - 1]
+
+export interface VehicleEvent {
+  id: string
+  vehicleId: string
+  /** `YYYY-MM-DD` */
+  date: string
+  type: EventType
+  title: string | null
+  km: number | null
+  costCents: number | null
+  place: string | null
+  notes: string | null
+  nextDate: string | null
+  nextKm: number | null
+  /** Solo averías: null = abierta. */
+  resolvedOn: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface EventInput {
+  date: string
+  type: EventType
+  title?: string | null
+  km?: number | null
+  costCents?: number | null
+  place?: string | null
+  notes?: string | null
+  nextDate?: string | null
+  nextKm?: number | null
+  resolvedOn?: string | null
+}
+
+interface EventRow {
+  id: string
+  vehicle_id: string
+  date: string
+  type: string
+  title: string | null
+  km: number | null
+  cost_cents: number | null
+  place: string | null
+  notes: string | null
+  next_date: string | null
+  next_km: number | null
+  resolved_on: string | null
+  created_at: string
+  updated_at: string
+}
+
+const fromRow = (r: EventRow): VehicleEvent => ({
+  id: r.id,
+  vehicleId: r.vehicle_id,
+  date: r.date,
+  type: isEventType(r.type) ? r.type : 'other',
+  title: r.title,
+  km: r.km,
+  costCents: r.cost_cents,
+  place: r.place,
+  notes: r.notes,
+  nextDate: r.next_date,
+  nextKm: r.next_km,
+  resolvedOn: r.resolved_on,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+})
+
+const clean = (v: string | null | undefined) => (v?.trim() ? v.trim() : null)
+const int = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? null : Math.round(v))
+
+function params(input: EventInput) {
+  if (!isEventType(input.type)) throw new Error(`Tipo de apunte desconocido: ${input.type}`)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw new Error('El apunte necesita una fecha')
+  return [
+    input.date,
+    input.type,
+    clean(input.title),
+    int(input.km),
+    int(input.costCents),
+    clean(input.place),
+    clean(input.notes),
+    input.nextDate || null,
+    int(input.nextKm),
+    input.type === 'fault' ? input.resolvedOn || null : null,
+  ]
+}
+
+export const eventRef = (id: string) => ({ module: 'vehicles', type: 'event', id })
+
+/** Pone «la última lectura» de veh_details al día con el apunte más reciente que trae kilómetros. */
+export async function syncOdometer(db: Db, vehicleId: string): Promise<void> {
+  const [last] = await db.query<{ km: number; date: string }>(
+    `SELECT km, date FROM veh_events WHERE vehicle_id = ? AND deleted_at IS NULL AND km IS NOT NULL
+     ORDER BY date DESC, created_at DESC LIMIT 1`,
+    [vehicleId],
+  )
+  await db.run('UPDATE veh_details SET odometer_km = ?, odometer_date = ?, updated_at = ? WHERE item_id = ?', [
+    last?.km ?? null,
+    last?.date ?? null,
+    nowIso(),
+    vehicleId,
+  ])
+}
+
+export async function addEvent(db: Db, vehicleId: string, input: EventInput): Promise<string> {
+  return db.transaction(async (tx) => {
+    const id = newId()
+    const now = nowIso()
+    await tx.run(
+      `INSERT INTO veh_events (id, vehicle_id, date, type, title, km, cost_cents, place, notes, next_date, next_km,
+        resolved_on, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, vehicleId, ...params(input), now, now],
+    )
+    await syncOdometer(tx, vehicleId)
+    return id
+  })
+}
+
+export async function getEvent(db: Db, id: string): Promise<VehicleEvent | null> {
+  const rows = await db.query<EventRow>('SELECT * FROM veh_events WHERE id = ? AND deleted_at IS NULL', [id])
+  return rows[0] ? fromRow(rows[0]) : null
+}
+
+export async function updateEvent(db: Db, id: string, input: EventInput): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [row] = await tx.query<{ vehicle_id: string }>('SELECT vehicle_id FROM veh_events WHERE id = ?', [id])
+    if (!row) return
+    await tx.run(
+      `UPDATE veh_events SET date = ?, type = ?, title = ?, km = ?, cost_cents = ?, place = ?, notes = ?, next_date = ?,
+        next_km = ?, resolved_on = ?, updated_at = ? WHERE id = ?`,
+      [...params(input), nowIso(), id],
+    )
+    await syncOdometer(tx, row.vehicle_id)
+  })
+}
+
+/** Borrado lógico. Devuelve la marca de borrado, para poder deshacerlo. */
+export async function deleteEvent(db: Db, id: string): Promise<string | null> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.query<{ vehicle_id: string }>('SELECT vehicle_id FROM veh_events WHERE id = ? AND deleted_at IS NULL', [id])
+    if (!row) return null
+    const now = nowIso()
+    await tx.run('UPDATE veh_events SET deleted_at = ?, updated_at = ? WHERE id = ?', [now, now, id])
+    await syncOdometer(tx, row.vehicle_id)
+    return now
+  })
+}
+
+export async function restoreEvent(db: Db, id: string, deletedAt: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [row] = await tx.query<{ vehicle_id: string }>('SELECT vehicle_id FROM veh_events WHERE id = ? AND deleted_at = ?', [id, deletedAt])
+    if (!row) return
+    await tx.run('UPDATE veh_events SET deleted_at = NULL, updated_at = ? WHERE id = ?', [nowIso(), id])
+    await syncOdometer(tx, row.vehicle_id)
+  })
+}
+
+/** El historial de un vehículo, del más reciente al más antiguo. */
+export async function listEvents(db: Db, vehicleId: string): Promise<VehicleEvent[]> {
+  const rows = await db.query<EventRow>(
+    'SELECT * FROM veh_events WHERE vehicle_id = ? AND deleted_at IS NULL ORDER BY date DESC, created_at DESC',
+    [vehicleId],
+  )
+  return rows.map(fromRow)
+}
+
+/** Talleres y sitios ya usados (para proponerlos al escribir), del más usado al menos. */
+export async function listPlaces(db: Db): Promise<string[]> {
+  const rows = await db.query<{ place: string }>(
+    `SELECT place FROM veh_events WHERE deleted_at IS NULL AND place IS NOT NULL GROUP BY place ORDER BY COUNT(*) DESC, MAX(date) DESC LIMIT 20`,
+  )
+  return rows.map((r) => r.place)
+}
+
+/**
+ * Apunta «ITV pasada» y deja la fecha de la siguiente en la ficha, en una sola transacción.
+ * La fecha la propone la app (`nextItvDate`) y el usuario la ve y la puede cambiar antes.
+ */
+export async function addItvPassed(db: Db, vehicleId: string, input: EventInput, nextItv: string | null): Promise<string> {
+  return db.transaction(async (tx) => {
+    const id = await addEvent(tx, vehicleId, { ...input, type: 'itv' })
+    if (nextItv) await tx.run('UPDATE veh_details SET next_itv = ?, updated_at = ? WHERE item_id = ?', [nextItv, nowIso(), vehicleId])
+    return id
+  })
+}
+
+export interface OdometerReading {
+  date: string
+  km: number
+}
+
+/** Lecturas de kilómetros (todo apunte que los trae), de la más antigua a la más reciente. */
+export async function odometerReadings(db: Db, vehicleId: string): Promise<OdometerReading[]> {
+  return db.query<OdometerReading>(
+    `SELECT date, km FROM veh_events WHERE vehicle_id = ? AND deleted_at IS NULL AND km IS NOT NULL
+     ORDER BY date, created_at`,
+    [vehicleId],
+  )
+}
+
+export interface OdometerConflict extends OdometerReading {
+  /** 'less': son menos km que una lectura anterior · 'more': más que una posterior. */
+  relation: 'less' | 'more'
+}
+
+/**
+ * Una lectura que no cuadra con las demás (menos kilómetros que una anterior o más que una
+ * posterior). Se acepta igual: la app solo lo dice para que se pueda corregir.
+ */
+export async function odometerConflict(db: Db, vehicleId: string, date: string, km: number, excludeId?: string): Promise<OdometerConflict | null> {
+  const others = await db.query<OdometerReading>(
+    `SELECT date, km FROM veh_events WHERE vehicle_id = ? AND deleted_at IS NULL AND km IS NOT NULL AND id <> ?`,
+    [vehicleId, excludeId ?? ''],
+  )
+  const before = others.filter((r) => r.date <= date && r.km > km).sort((a, b) => b.date.localeCompare(a.date))[0]
+  if (before) return { ...before, relation: 'less' }
+  const after = others.filter((r) => r.date >= date && r.km < km).sort((a, b) => a.date.localeCompare(b.date))[0]
+  return after ? { ...after, relation: 'more' } : null
+}
+
+/** «lo siguiente» por kilómetros entra en los vencimientos cuando faltan esta distancia o menos. */
+export const NEXT_KM_NOTICE = 1000
+
+/** Lo que toca otra vez (por fecha, o por kilómetros con la última lectura). */
+export async function upcomingNext(db: Db, today: string, days: number): Promise<UpcomingEntry[]> {
+  const rows = await db.query<EventRow & { vehicle_name: string; odometer_km: number | null }>(
+    `SELECT e.*, i.name AS vehicle_name, d.odometer_km FROM veh_events e
+     JOIN inv_items i ON i.id = e.vehicle_id
+     JOIN veh_details d ON d.item_id = e.vehicle_id
+     WHERE e.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status = 'active'
+       AND (e.next_date IS NOT NULL OR e.next_km IS NOT NULL)
+       -- Un apunte posterior del mismo tipo lo sustituye; en los que llevan título (avería, reparación,
+       -- otro), solo si es del mismo título: una reparación nueva no tapa lo siguiente de otra.
+       AND NOT EXISTS (
+         SELECT 1 FROM veh_events l WHERE l.vehicle_id = e.vehicle_id AND l.deleted_at IS NULL AND l.type = e.type
+           AND (l.date > e.date OR (l.date = e.date AND l.created_at > e.created_at))
+           AND (e.type NOT IN ('other', 'repair', 'fault') OR lower(trim(COALESCE(l.title, ''))) = lower(trim(COALESCE(e.title, ''))))
+       )`,
+  )
+  const limit = addDays(today, days)
+  const out: UpcomingEntry[] = []
+  for (const r of rows) {
+    const e = fromRow(r)
+    const info = eventTypeInfo(e.type)
+    const base = {
+      key: `vehicles:next:${e.id}`,
+      // Los que llevan título se distinguen por él («Correa · Coche»), como en la regla de arriba.
+      kind: (e.type === 'other' || e.type === 'repair' || e.type === 'fault') && e.title ? e.title : info.label,
+      title: r.vehicle_name,
+      icon: info.icon,
+      to: `/vehiculos/${e.vehicleId}`,
+    }
+    if (e.nextDate && e.nextDate <= limit) {
+      out.push({ ...base, date: e.nextDate })
+    } else if (e.nextKm != null && r.odometer_km != null && e.nextKm - r.odometer_km <= NEXT_KM_NOTICE) {
+      const left = e.nextKm - r.odometer_km
+      const state = left > 0 ? `faltan ${formatInt(left)} km` : left === 0 ? 'ya toca' : `pasado por ${formatInt(-left)} km`
+      out.push({ ...base, date: today, dueText: `a los ${formatInt(e.nextKm)} km · ${state}` })
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key))
+}
+
+export interface YearSummary {
+  year: number
+  /** Kilómetros hechos en el año (null si no hay dos lecturas con que contarlos). */
+  km: number | null
+  spentCents: number
+  /** Gasto del año anterior (null si ese año no tiene apuntes). */
+  previousSpentCents: number | null
+}
+
+/** Resumen de un año a partir del historial (en cualquier orden). */
+export function yearSummary(events: VehicleEvent[], year: number): YearSummary {
+  const from = `${year}-01-01`
+  const to = `${year}-12-31`
+  const readings = events.filter((e) => e.km != null).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt))
+  const inYear = readings.filter((e) => e.date >= from && e.date <= to)
+  const before = readings.filter((e) => e.date < from).pop()
+  const start = before ?? (inYear.length > 1 ? inYear[0] : undefined)
+  const end = inYear[inYear.length - 1]
+  const spent = (y: number) => events.filter((e) => e.date.startsWith(`${y}-`)).reduce((n, e) => n + (e.costCents ?? 0), 0)
+  const previousHas = events.some((e) => e.date.startsWith(`${year - 1}-`))
+  return {
+    year,
+    km: start && end && end !== start ? end.km! - start.km! : null,
+    spentCents: spent(year),
+    previousSpentCents: previousHas ? spent(year - 1) : null,
+  }
+}
+
+/**
+ * Fecha que la app propone para la siguiente ITV tras pasarla (se enseña y se puede cambiar).
+ * Turismos: cada 2 años hasta los 10 de antigüedad y después cada año. Motos: cada 2 años.
+ * Sin fecha de matriculación se toma el año; sin nada, un año (lo más prudente).
+ */
+export function nextItvDate(v: Pick<VehicleDetails, 'vehicleType' | 'registrationDate' | 'year'>, passedOn: string): string {
+  if (v.vehicleType === 'motorcycle') return addYears(passedOn, 2)
+  const registered = v.registrationDate ?? (v.year ? `${v.year}-07-01` : null)
+  if (!registered) return addYears(passedOn, 1)
+  const age = Math.round((Date.parse(passedOn) - Date.parse(registered)) / (365.25 * 86_400_000))
+  return addYears(passedOn, age >= 10 ? 1 : 2)
+}
+
+/**
+ * Convierte la lectura de kilómetros que había en veh_details (antes de la 0.5) en el primer
+ * apunte del historial. Solo añade, y repetirla no duplica: el apunte toma el id del vehículo
+ * (en veh_events solo hay uno así por vehículo) y su fecha de alta es la de la lectura, de
+ * modo que migrar la base o importar una copia antigua dejan exactamente lo mismo.
+ * Es el paso de la migración 3 de Vehículos, ya publicada: no se cambia lo que hace. Si un día
+ * hiciera falta otra conversión, va en una función nueva y en una migración nueva.
+ */
+export async function convertOdometerReadings(tx: Db): Promise<number> {
+  const rows = await tx.query<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM veh_details d
+     WHERE d.odometer_km IS NOT NULL AND NOT EXISTS (SELECT 1 FROM veh_events e WHERE e.id = d.item_id)`,
+  )
+  await tx.run(
+    `INSERT INTO veh_events (id, vehicle_id, date, type, km, created_at, updated_at)
+     SELECT d.item_id, d.item_id, COALESCE(d.odometer_date, substr(d.updated_at, 1, 10)), 'odometer', d.odometer_km,
+       d.updated_at, d.updated_at
+     FROM veh_details d
+     WHERE d.odometer_km IS NOT NULL AND NOT EXISTS (SELECT 1 FROM veh_events e WHERE e.id = d.item_id)`,
+  )
+  return rows[0]?.n ?? 0
+}

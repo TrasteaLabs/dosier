@@ -1,0 +1,1243 @@
+/*
+ * Las piezas comunes de Dosier en Cristal (DESIGN.md): página, barras, botones, listas, tarjetas, campos, chips,
+ * hojas, diálogos y avisos. Solo tokens: ningún valor suelto.
+ * Materiales: las dos barras en cristal (.glass--bar, cristal.css); tarjetas, listas y chips translúcidos sin
+ * desenfoque; hojas, diálogos y avisos opacos.
+ */
+
+/* ═════════ Paso entre pantallas (cristal.md §3) ═════════ */
+
+/* Lo que se mueve es cada pieza de la pantalla, no su caja: así lo fijo (el botón flotante) sigue en su sitio. */
+/* La pantalla recorta lo que entra de lado: si no, el WebView de Android ensancha la página para siempre y lo fijo
+   (botón flotante, avisos) se va por debajo del borde. clip, y no hidden, para no romper la barra pegada arriba. */
+.screen {
+  overflow-x: clip;
+}
+.screen[data-motion='forward'] > :not(.fab) {
+  animation: screen-forward var(--dur-screen) var(--ease-standard) both;
+}
+.screen[data-motion='back'] > :not(.fab) {
+  animation: screen-back var(--dur-screen-back) var(--ease-standard) both;
+}
+.screen[data-motion='tab'] > :not(.fab) {
+  animation: screen-tab var(--dur-screen) var(--ease-enter) both;
+}
+.screen[data-motion] > .fab {
+  animation: fade-in var(--dur-screen) var(--ease-standard) both;
+}
+@keyframes screen-forward {
+  from {
+    opacity: 0;
+    translate: var(--shift-axis) 0;
+  }
+}
+@keyframes screen-back {
+  from {
+    opacity: 0;
+    translate: calc(var(--shift-axis) * -1) 0;
+  }
+}
+/* Fade through de M3: la que llega aparece con un poco de escala (nada con menos animaciones). */
+@keyframes screen-tab {
+  from {
+    opacity: 0;
+    scale: var(--fade-through-scale);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ═════════ Página y barra superior ═════════ */
+
+.page {
+  padding: 0 var(--page-margin) calc(var(--space-6) + var(--safe-bottom));
+  /* Red de seguridad: nada debe obligar a desplazar la página en horizontal. */
+  overflow-x: clip;
+  max-width: var(--content-max);
+  margin: 0 auto;
+}
+.page--nav {
+  padding-bottom: calc(var(--nav-h) + var(--space-6) + var(--safe-bottom));
+}
+.page--fab {
+  padding-bottom: calc(var(--fab-h) + var(--space-10) + var(--safe-bottom));
+}
+.page--nav.page--fab {
+  padding-bottom: calc(var(--nav-h) + var(--fab-h) + var(--space-10) + var(--safe-bottom));
+}
+
+.top-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding-top: var(--safe-top);
+  border-bottom: var(--hairline) solid transparent;
+  transition: border-color var(--dur-effect) var(--ease-standard);
+}
+.top-bar--scrolled {
+  border-bottom-color: var(--glass-edge);
+}
+.top-bar__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--bar-h);
+  padding: 0 var(--space-1);
+  max-width: var(--content-max);
+  margin: 0 auto;
+}
+.top-bar__title {
+  flex: 1;
+  min-width: 0;
+  font: var(--type-title-l);
+  padding: 0 var(--space-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.top-bar__row > .icon-btn:first-child + .top-bar__title {
+  padding-left: var(--space-1);
+}
+.top-bar__actions {
+  display: flex;
+  align-items: center;
+}
+.top-bar__large {
+  padding: var(--space-2) var(--page-margin) var(--space-4);
+  max-width: var(--content-max);
+  margin: 0 auto;
+}
+.top-bar--scrolled .top-bar__large {
+  display: none;
+}
+.top-bar__large-title {
+  font: var(--type-headline-m);
+  overflow-wrap: anywhere;
+}
+.top-bar__subtitle {
+  font: var(--type-body-m);
+  color: var(--ink-2);
+  margin-top: var(--space-1);
+}
+
+/* ═════════ Botones ═════════ */
+
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--space-10);
+  padding: 0 var(--space-6);
+  border: 0;
+  border-radius: var(--r-full);
+  font: var(--type-label-l);
+  white-space: nowrap;
+}
+.btn--icon {
+  padding-left: var(--space-4);
+}
+.btn::before {
+  /* Zona táctil de 48 aunque el botón mida 40 */
+  content: '';
+  position: absolute;
+  inset: calc((var(--touch) - var(--space-10)) / -2) 0;
+}
+/* La acción principal: píldora de tinta en claro, blanca en oscuro. Una por pantalla. */
+.btn--filled {
+  background-color: var(--action);
+  color: var(--on-action);
+}
+.btn--tonal {
+  background-color: var(--ctl-fill);
+  color: var(--ink);
+}
+.btn--outlined {
+  background-color: transparent;
+  color: var(--ink);
+  border: var(--hairline) solid var(--line-strong);
+}
+.btn--text {
+  background-color: transparent;
+  color: var(--accent-text);
+  padding: 0 var(--space-3);
+}
+.btn--danger {
+  background-color: var(--danger);
+  color: var(--on-action);
+}
+.btn:disabled {
+  background-color: var(--disabled-fill);
+  color: var(--disabled-ink);
+  border-color: transparent;
+  cursor: default;
+}
+.btn--text:disabled {
+  background-color: transparent;
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: var(--touch);
+  height: var(--touch);
+  border: 0;
+  border-radius: var(--r-full);
+  background-color: transparent;
+  color: var(--ink-2);
+  flex: none;
+}
+.icon-btn--tonal {
+  background-color: var(--ctl-fill);
+  color: var(--ink);
+}
+.icon-btn--filled {
+  background-color: var(--action);
+  color: var(--on-action);
+}
+.icon-btn:disabled {
+  color: var(--disabled-ink);
+}
+
+/* El botón flotante: la acción principal de la pantalla, en píldora de tinta. */
+.fab {
+  position: fixed;
+  right: var(--page-margin);
+  bottom: calc(var(--space-4) + var(--safe-bottom));
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--fab-h);
+  padding: 0 var(--space-6) 0 var(--space-5);
+  border: 0;
+  border-radius: var(--r-full);
+  background-color: var(--action);
+  color: var(--on-action);
+  font: var(--type-label-xl);
+  box-shadow: var(--shadow-float);
+}
+.has-nav .fab {
+  bottom: calc(var(--nav-h) + var(--space-4) + var(--safe-bottom));
+}
+
+/* ═════════ Listas ═════════ */
+
+.list-group {
+  background: linear-gradient(180deg, var(--glass-1), var(--glass-2));
+  border: var(--hairline) solid var(--glass-edge);
+  border-top-color: var(--glass-shine);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.list-group > li + li {
+  border-top: var(--hairline) solid var(--line);
+}
+.list-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: var(--fab-h);
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  background-color: transparent;
+  text-align: left;
+  color: var(--ink);
+}
+.list-item--muted .list-item__headline,
+.list-item--muted .list-item__lead {
+  opacity: 0.6;
+}
+.list-item__lead {
+  display: grid;
+  place-items: center;
+  width: var(--lead-size);
+  height: var(--lead-size);
+  border-radius: var(--r-sm);
+  flex: none;
+}
+.list-item__lead-raw {
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.list-item__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1) 0;
+}
+.list-item__headline {
+  font: var(--type-body-l);
+  overflow-wrap: anywhere;
+}
+.list-item__supporting {
+  font: var(--type-body-m);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.list-item__trailing {
+  flex: none;
+  font: var(--type-label-m);
+  color: var(--ink-2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.list-item__chevron {
+  flex: none;
+  color: var(--ink-3);
+  margin-right: calc(var(--space-2) * -1);
+}
+
+/* Losas tonales (icono de fila, aviso). El cálido, solo para «pide tu atención». */
+.tone--primary {
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+}
+.tone--secondary,
+.tone--tertiary,
+.tone--neutral {
+  background-color: var(--ctl-fill);
+  color: var(--ink-2);
+}
+.tone--warning {
+  background-color: var(--warm-soft);
+  color: var(--warm);
+}
+.tone--error {
+  background-color: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* ═════════ Tarjetas y secciones ═════════ */
+
+.card {
+  border-radius: var(--r-lg);
+  padding: var(--space-4);
+}
+.card--filled {
+  background: linear-gradient(180deg, var(--glass-1), var(--glass-2));
+  border: var(--hairline) solid var(--glass-edge);
+  border-top-color: var(--glass-shine);
+}
+.card--outlined {
+  border: var(--hairline) solid var(--line-strong);
+}
+.card--tonal {
+  background-color: var(--accent-soft);
+  color: var(--ink);
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: var(--space-6) var(--space-1) var(--space-2);
+  min-height: var(--space-10);
+}
+.section-header h2 {
+  font: var(--type-title-m);
+  color: var(--ink);
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-3);
+  padding: var(--space-10) var(--space-6);
+}
+.empty-state__icon {
+  display: grid;
+  place-items: center;
+  width: calc(var(--space-12) + var(--space-6));
+  height: calc(var(--space-12) + var(--space-6));
+  border-radius: var(--r-lg);
+  background-color: var(--glass-ctl);
+  border: var(--hairline) solid var(--glass-edge);
+  color: var(--ink-2);
+  margin-bottom: var(--space-2);
+}
+.empty-state h2 {
+  font: var(--type-title-l);
+}
+.empty-state p {
+  font: var(--type-body-m);
+  color: var(--ink-2);
+  max-width: 32ch;
+}
+.empty-state .btn {
+  margin-top: var(--space-2);
+}
+
+/* ═════════ Ficha: filas de datos ═════════ */
+
+.data-list {
+  display: flex;
+  flex-direction: column;
+}
+.data-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  min-height: var(--touch);
+}
+.data-row + .data-row {
+  border-top: var(--hairline) solid var(--line);
+}
+.data-row dt {
+  flex: none;
+  max-width: 45%;
+  font: var(--type-body-m);
+  color: var(--ink-2);
+}
+.data-row dd {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  font: var(--type-body-l);
+  overflow-wrap: anywhere;
+}
+.data-row__action {
+  flex: none;
+  margin: calc(var(--space-3) * -1) calc(var(--space-3) * -1) calc(var(--space-3) * -1) 0;
+}
+
+/* ═════════ Chips, segmentos, etiquetas, progreso ═════════ */
+
+.chip-row {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: var(--space-1) 0;
+}
+.chip-row--wrap {
+  flex-wrap: wrap;
+  overflow-x: visible;
+}
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--nav-pill-h);
+  padding: 0 var(--space-4);
+  border: var(--hairline) solid var(--glass-edge);
+  border-radius: var(--r-full);
+  background-color: var(--glass-ctl);
+  color: var(--ink);
+  font: var(--type-label-l);
+  white-space: nowrap;
+  flex: none;
+}
+.chip::before {
+  /* Zona táctil de 48 */
+  content: '';
+  position: absolute;
+  inset: calc((var(--touch) - var(--nav-pill-h)) / -2) 0;
+}
+.chip--selected {
+  background-color: var(--action);
+  color: var(--on-action);
+  border-color: transparent;
+}
+
+.segmented {
+  display: flex;
+  padding: var(--space-1);
+  gap: var(--space-1);
+  border-radius: var(--r-full);
+  background-color: var(--ctl-fill);
+}
+.segmented__item {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--space-10);
+  border: 0;
+  border-radius: var(--r-full);
+  background-color: transparent;
+  color: var(--ink-2);
+  font: var(--type-label-l);
+}
+.segmented__item--selected {
+  background-color: var(--sheet);
+  color: var(--ink);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--r-mark);
+  font: var(--type-label-m);
+  white-space: nowrap;
+  background-color: var(--ctl-fill);
+  color: var(--ink-2);
+}
+
+.progress {
+  height: var(--space-2);
+  border-radius: var(--r-full);
+  background-color: color-mix(in srgb, currentColor 16%, transparent);
+  overflow: hidden;
+}
+.progress span {
+  display: block;
+  height: 100%;
+  background-color: currentColor;
+  transform-origin: left center;
+}
+.progress--warning {
+  color: var(--warm);
+}
+.progress--error {
+  color: var(--danger);
+}
+.progress--primary {
+  color: var(--accent);
+}
+
+/* Esperar: esqueletos del tamaño de lo que viene, quietos y sin texto de espera. */
+.skeleton {
+  display: grid;
+  gap: var(--space-3);
+  padding: calc(var(--safe-top) + var(--space-6)) var(--page-margin);
+  max-width: var(--content-max);
+  margin: 0 auto;
+}
+.skeleton__title,
+.skeleton__row {
+  display: block;
+  border-radius: var(--r-sm);
+  background-color: var(--skeleton);
+}
+.skeleton__title {
+  width: 55%;
+  height: var(--space-8);
+  margin-bottom: var(--space-3);
+}
+.skeleton__row {
+  height: calc(var(--space-12) + var(--space-4));
+}
+
+/* ═════════ Campos ═════════ */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.form-row {
+  display: grid;
+  /* minmax(0, …): sin él, el ancho mínimo de los campos (fechas, selects) ensancha la página. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+[data-text='xl'] .form-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.field__label {
+  font: var(--type-label-l);
+  color: var(--ink-2);
+  padding: 0 var(--space-1);
+}
+.field:focus-within .field__label {
+  color: var(--accent-text);
+}
+.field--error .field__label {
+  color: var(--danger);
+}
+.field__box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background-color: var(--field-fill);
+  border: var(--hairline) solid var(--field-edge);
+  border-radius: var(--r-sm);
+  transition: border-color var(--dur-fast) var(--ease-standard);
+}
+.field:focus-within .field__box {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 var(--hairline) var(--accent);
+}
+.field--error .field__box {
+  border-color: var(--danger);
+}
+.field__input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--fab-h);
+  padding: var(--space-4);
+  border: 0;
+  background-color: transparent;
+  font: var(--type-body-l);
+  font-size: var(--field-font-size);
+  color: var(--ink);
+  outline: none;
+  appearance: none;
+}
+.field__input::placeholder {
+  color: var(--ink-3);
+}
+.field__input--multiline {
+  resize: vertical;
+  min-height: calc(var(--space-12) * 2);
+}
+.field__input--select {
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+  padding-right: var(--space-10);
+}
+.field__select-icon {
+  position: absolute;
+  right: var(--space-3);
+  pointer-events: none;
+  color: var(--ink-2);
+}
+.field__suffix {
+  padding-right: var(--space-4);
+  color: var(--ink-2);
+}
+.field__supporting {
+  font: var(--type-body-s);
+  color: var(--ink-2);
+  padding: 0 var(--space-1);
+}
+.field--error .field__supporting {
+  color: var(--danger);
+}
+.field__input[type='date']::-webkit-calendar-picker-indicator {
+  opacity: 0.6;
+}
+@media (prefers-color-scheme: dark) {
+  .field__input[type='date']::-webkit-calendar-picker-indicator {
+    filter: invert(1);
+  }
+}
+
+/* ═════════ Diálogos (M3, opacos) ═════════ */
+
+.dialog {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  max-width: min(var(--sheet-max), calc(100vw - var(--space-12)));
+  width: 100%;
+  color: var(--ink);
+}
+.dialog::backdrop {
+  background-color: var(--scrim);
+}
+.dialog[open] {
+  animation: dialog-in var(--dur) var(--ease-enter);
+}
+.dialog__surface {
+  background-color: var(--sheet);
+  border: var(--hairline) solid var(--sheet-edge);
+  border-radius: var(--r-card);
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-height: calc(100dvh - var(--space-12) * 2);
+  overflow-y: auto;
+}
+.dialog__title {
+  font: var(--type-headline-s);
+}
+.dialog__content {
+  font: var(--type-body-m);
+  color: var(--ink-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    scale: var(--fade-through-scale);
+  }
+}
+
+/* ═════════ Hoja (cristal.md §3): opaca, pegada abajo, hasta 640 de ancho ═════════ */
+
+.sheet-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background-color: var(--scrim);
+  opacity: 0;
+}
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 61;
+  display: flex;
+  flex-direction: column;
+  max-width: var(--sheet-max);
+  max-height: calc(100dvh - var(--safe-top) - var(--space-12));
+  margin: 0 auto;
+  border: var(--hairline) solid var(--sheet-edge);
+  border-bottom: 0;
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  box-shadow: var(--shadow-sheet);
+  color: var(--ink);
+  outline: none;
+  will-change: transform;
+  touch-action: pan-y;
+}
+.sheet__top {
+  display: contents;
+}
+.sheet__strip {
+  display: flex;
+  justify-content: center;
+}
+.sheet__grip {
+  display: grid;
+  place-items: center;
+  width: calc(var(--touch) * 2);
+  height: var(--touch);
+  margin-bottom: calc(var(--space-4) * -1);
+  border: 0;
+  background-color: transparent;
+  border-radius: var(--r-full);
+}
+.sheet__handle {
+  width: var(--grip-w);
+  height: var(--grip-h);
+  border-radius: var(--r-full);
+  background-color: var(--line-strong);
+}
+.sheet__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-6);
+}
+.sheet__title {
+  flex: 1;
+  min-width: 0;
+  font: var(--type-title-l);
+  overflow-wrap: anywhere;
+}
+.sheet__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4) calc(var(--space-6) + var(--safe-bottom));
+}
+.sheet__foot {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4) calc(var(--space-4) + var(--safe-bottom));
+  border-top: var(--hairline) solid var(--line);
+}
+.sheet__foot:has(+ *),
+.sheet__body:has(+ .sheet__foot) {
+  padding-bottom: var(--space-4);
+}
+.sheet-list {
+  display: flex;
+  flex-direction: column;
+}
+.sheet-list .list-item {
+  border-radius: var(--r-md);
+}
+
+/* ═════════ Avisos (snackbar, opacos) ═════════ */
+
+.snackbar-host {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--space-4) + var(--safe-bottom));
+  z-index: 70;
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--space-4);
+  pointer-events: none;
+}
+.has-nav .snackbar-host {
+  bottom: calc(var(--nav-h) + var(--space-4) + var(--safe-bottom));
+}
+.snackbar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch);
+  max-width: var(--sheet-max);
+  width: 100%;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-radius: var(--r-sm);
+  background-color: var(--snackbar);
+  color: var(--on-snackbar);
+  font: var(--type-body-m);
+  box-shadow: var(--shadow-float);
+  animation: snackbar-in var(--dur) var(--ease-out);
+}
+.snackbar span {
+  flex: 1;
+}
+.snackbar__action {
+  border: 0;
+  background-color: transparent;
+  color: var(--snackbar-action);
+  font: var(--type-label-l);
+  min-height: var(--touch);
+  padding: 0 var(--space-3);
+  border-radius: var(--r-full);
+}
+@keyframes snackbar-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--space-4);
+  }
+}
+
+/* ═════════ Barra de navegación (M3, con la píldora, en cristal) ═════════ */
+
+.nav-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  justify-content: space-around;
+  height: calc(var(--nav-h) + var(--safe-bottom));
+  padding-bottom: var(--safe-bottom);
+  border-top: var(--hairline) solid var(--glass-edge);
+}
+.nav-bar__item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  font: var(--type-label-m);
+  color: var(--ink-2);
+  max-width: calc(var(--nav-pill-w) * 2);
+  min-width: 0;
+}
+.nav-bar__pill {
+  display: grid;
+  place-items: center;
+  width: var(--nav-pill-w);
+  height: var(--nav-pill-h);
+  border-radius: var(--r-full);
+  transition:
+    background-color var(--dur-effect) var(--ease-standard),
+    scale var(--dur-sink) var(--ease-out);
+}
+.nav-bar__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nav-bar__item[aria-current='page'] {
+  color: var(--ink);
+}
+.nav-bar__item[aria-current='page'] .nav-bar__pill {
+  background-color: var(--nav-pill);
+}
+/* Como en M3, la capa al pulsar va en la píldora, no en toda la columna. */
+.nav-bar__item:active .nav-bar__pill {
+  background-image: var(--state-layer);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nav-bar__item:active .nav-bar__pill {
+    scale: var(--sink-scale);
+  }
+}
+/* Con la letra muy grande, solo se rotula la pestaña elegida. */
+[data-text='xl'] .nav-bar__item:not([aria-current='page']) .nav-bar__label {
+  display: none;
+}
+
+/* ═════════ Buscador (barra de M3) ═════════ */
+
+.search-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--fab-h);
+  padding: 0 var(--space-4);
+  border-radius: var(--r-full);
+  background: linear-gradient(180deg, var(--glass-1), var(--glass-2));
+  border: var(--hairline) solid var(--glass-edge);
+  border-top-color: var(--glass-shine);
+  color: var(--ink-2);
+  font: var(--type-body-l);
+  width: 100%;
+  text-align: left;
+}
+.search-bar input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font: var(--type-body-l);
+  font-size: var(--field-font-size);
+  color: var(--ink);
+  height: 100%;
+  min-height: var(--fab-h);
+}
+.search-bar input::placeholder {
+  color: var(--ink-3);
+}
+.search-bar input::-webkit-search-cancel-button {
+  display: none;
+}
+.search-bar--in-sheet {
+  background: var(--field-fill);
+  border-color: var(--field-edge);
+}
+.search-bar:focus-within {
+  border-color: var(--accent);
+}
+
+/* ─────────── Colores de etiqueta (personas, carpetas): pastillas, puntos e iconos ─────────── */
+
+.tag-color--blue { background-color: var(--tag-blue-soft); color: var(--tag-blue); }
+.tag-color--green { background-color: var(--tag-green-soft); color: var(--tag-green); }
+.tag-color--orange { background-color: var(--tag-orange-soft); color: var(--tag-orange); }
+.tag-color--pink { background-color: var(--tag-pink-soft); color: var(--tag-pink); }
+.tag-color--purple { background-color: var(--tag-purple-soft); color: var(--tag-purple); }
+.tag-color--teal { background-color: var(--tag-teal-soft); color: var(--tag-teal); }
+.tag-color--yellow { background-color: var(--tag-yellow-soft); color: var(--tag-yellow); }
+.tag-color--red { background-color: var(--tag-red-soft); color: var(--tag-red); }
+
+.color-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.color-picker__item {
+  display: grid;
+  place-items: center;
+  width: var(--touch);
+  height: var(--touch);
+  border: 0;
+  border-radius: var(--r-full);
+}
+.color-picker__item[aria-checked='true'] {
+  outline: var(--focus-ring) solid var(--ink);
+  outline-offset: var(--focus-gap);
+}
+
+/* ═════════ Añadir, en un toque (AddSheet.tsx) ═════════ */
+
+.add-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.add-sheet__kinds,
+.add-sheet__how {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--thumb-size) * 1.5), 1fr));
+  gap: var(--space-2);
+}
+.add-kind,
+.add-how {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: calc(var(--touch) * 1.5);
+  padding: var(--space-2);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r-lg);
+  background-color: transparent;
+  color: var(--ink-2);
+  font: var(--type-label-l);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.add-kind--selected {
+  border-color: transparent;
+  background-color: var(--accent-soft);
+  color: var(--ink);
+}
+.add-how {
+  background-color: var(--ctl-fill);
+  border-color: transparent;
+  color: var(--ink);
+}
+.add-sheet__captured {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.captured {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.captured__thumb,
+.captured__icon {
+  flex: none;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  border-radius: var(--r-sm);
+  object-fit: cover;
+  background-color: var(--ctl-fill);
+}
+.captured__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-2);
+}
+.captured__name {
+  flex: 1;
+  min-width: 0;
+  font: var(--type-body-m);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.add-sheet__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+/* ═════════ Fichas en lista: miniatura y «Por completar» (entries.tsx) ═════════ */
+
+.entry-thumb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  border-radius: var(--r-md);
+  background-color: var(--ctl-fill);
+  color: var(--ink-2);
+  overflow: hidden;
+}
+.entry-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pending-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  margin: var(--space-2) 0 var(--space-4);
+  border-radius: var(--r-lg);
+  background-color: var(--warm-soft);
+}
+.pending-banner__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 calc(var(--thumb-size) * 3);
+  min-width: 0;
+}
+.pending-banner__title {
+  font: var(--type-title-s);
+  color: var(--ink);
+}
+.pending-banner__since {
+  font: var(--type-body-m);
+  color: var(--ink-2);
+}
+
+/* Tarjeta de una cosa con su foto: la cuadrícula de Casa y «Lo último» de Inicio. */
+.thing-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--thumb-size) * 2.4), 1fr));
+  gap: var(--space-3);
+}
+[data-text='xl'] .thing-grid {
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--thumb-size) * 3.4), 1fr));
+}
+.thing-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding-bottom: var(--space-2);
+  border-radius: var(--r-lg);
+  color: var(--ink);
+}
+.thing-card--muted {
+  opacity: 0.6;
+}
+.thing-card__photo {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  margin-bottom: var(--space-1);
+  border-radius: var(--r-lg);
+  background-color: var(--glass-1);
+  color: var(--ink-2);
+  overflow: hidden;
+  contain: content;
+}
+.thing-card__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.thing-card__title {
+  font: var(--type-title-s);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.thing-card__subtitle {
+  font: var(--type-body-s);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* Enlaces web de una ficha: la fila abre el navegador; «más» edita. */
+.web-link {
+  padding-right: var(--space-2);
+}
+.web-link__open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-4);
+  color: inherit;
+  text-decoration: none;
+}
+.edit-sheet__remove {
+  margin-right: auto;
+}
+
+/* Interruptor de Material 3 (encargo 003, Ajustes › Avisos). */
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: calc(var(--touch) + var(--space-4));
+  padding: var(--space-3) var(--space-4);
+  border: var(--hairline) solid var(--glass-edge);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, var(--glass-1), var(--glass-2));
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+}
+.switch-row:active {
+  background: var(--state-layer), linear-gradient(180deg, var(--glass-1), var(--glass-2));
+}
+.switch-row:disabled {
+  cursor: default;
+  color: var(--disabled-ink);
+}
+.switch-row__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.switch-row__label {
+  font: var(--type-title-m);
+}
+.switch-row__supporting {
+  font: var(--type-body-m);
+  color: var(--ink-2);
+}
+.switch {
+  position: relative;
+  flex: none;
+  width: calc(var(--nav-pill-h) + var(--space-5));
+  height: var(--nav-pill-h);
+  border: calc(var(--hairline) * 2) solid var(--line-strong);
+  border-radius: var(--r-full);
+  background: var(--ctl-fill);
+  transition: background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+.switch__thumb {
+  position: absolute;
+  top: 50%;
+  left: var(--space-2);
+  display: grid;
+  place-items: center;
+  width: var(--space-4);
+  height: var(--space-4);
+  border-radius: var(--r-full);
+  background: var(--ink-2);
+  color: var(--accent-text);
+  transform: translateY(-50%);
+  transition: left var(--dur-fast) var(--ease-standard), width var(--dur-fast) var(--ease-standard), height var(--dur-fast) var(--ease-standard);
+}
+[aria-checked='true'] > .switch {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+[aria-checked='true'] > .switch > .switch__thumb {
+  left: calc(100% - var(--space-6) - var(--hairline) * 2);
+  width: var(--space-6);
+  height: var(--space-6);
+  background: var(--on-accent);
+}
+.switch-row:disabled .switch {
+  border-color: var(--disabled-fill);
+  background: var(--disabled-fill);
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .switch__thumb {
+    transition-duration: var(--dur-reduced);
+  }
+}

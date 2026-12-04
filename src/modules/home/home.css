@@ -1,0 +1,117 @@
+/* Casa: «Mi casa», las secciones de cosas y los primeros pasos. Solo tokens. */
+
+/* Los papeles de la vivienda: una fila al final de Casa, con su nombre y para qué es. */
+.dwelling-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+  border: var(--hairline) solid var(--glass-edge);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, var(--glass-1), var(--glass-2));
+  color: var(--ink-2);
+  font: var(--type-body-m);
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+.dwelling-link:active {
+  background: var(--state-layer), linear-gradient(180deg, var(--glass-1), var(--glass-2));
+}
+.dwelling-link > .icon:first-child {
+  color: var(--accent-text);
+}
+.dwelling-link strong {
+  font: var(--type-label-l);
+  color: var(--ink);
+}
+.dwelling-link__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.module-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.room-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: center;
+  margin-bottom: var(--space-6);
+}
+.suggestion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--lead-size);
+  padding: 0 var(--space-4) 0 var(--space-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--ctl-fill);
+  color: var(--ink);
+  font: var(--type-label-l);
+}
+.suggestion-chip--outline {
+  background: transparent;
+  border: var(--hairline) solid var(--line-strong);
+  color: var(--accent-text);
+  padding: 0 var(--space-4);
+}
+.suggestion-chip:disabled {
+  opacity: 0.5;
+}
+.casa-people {
+  margin-bottom: var(--space-2);
+}
+.casa-section .section-header {
+  margin-top: var(--space-4);
+}
+.casa-section + .casa-section {
+  margin-top: var(--space-2);
+}
+
+/* Una habitación o una categoría: sus cosas en una fila que se desliza de lado, de borde a borde. */
+.thing-row {
+  display: flex;
+  gap: var(--space-3);
+  margin: 0 calc(-1 * var(--page-margin));
+  padding: 0 var(--page-margin);
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--page-margin);
+  scrollbar-width: none;
+}
+.thing-row > li {
+  flex: 0 0 calc(var(--thumb-size) * 1.6);
+  min-width: 0;
+  scroll-snap-align: start;
+}
+[data-text='xl'] .thing-row > li {
+  flex-basis: calc(var(--thumb-size) * 2.4);
+}
+/* En la fila, la tarjeta va a lo justo: foto y nombre en dos líneas. */
+.thing-row .thing-card__title {
+  font: var(--type-body-s);
+  -webkit-line-clamp: 2;
+}
+.thing-row .thing-card__subtitle {
+  display: none;
+}
+.thing-row .thing-card__photo {
+  border-radius: var(--r-md);
+}
+.casa-section .section-header {
+  margin-top: var(--space-2);
+}
+.section-count {
+  margin-left: var(--space-1);
+  font: var(--type-body-m);
+  color: var(--ink-2);
+}

@@ -1,0 +1,261 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createTestDb } from '../../test/db'
+import type { Db } from '../../core/db/types'
+import { createVehicle, EMPTY_VEHICLE_DETAILS, getVehicle, updateVehicle, type VehicleDetails } from './repo'
+import {
+  addEvent,
+  deleteEvent,
+  listEvents,
+  nextItvDate,
+  odometerConflict,
+  odometerReadings,
+  restoreEvent,
+  updateEvent,
+  upcomingNext,
+  yearSummary,
+} from './events'
+
+let db: Db
+beforeEach(async () => {
+  db = await createTestDb()
+})
+
+const details = (over: Partial<VehicleDetails> = {}): VehicleDetails => ({ ...EMPTY_VEHICLE_DETAILS, ...over })
+const odometer = async (id: string) => {
+  const d = (await getVehicle(db, id))!.details
+  return { km: d.odometerKm, date: d.odometerDate }
+}
+
+describe('historial: apuntes', () => {
+  it('guarda un apunte con todos sus datos y lo lista del más reciente al más antiguo', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    await addEvent(db, id, { date: '2026-03-01', type: 'fuel', km: 80_000, costCents: 6_500 })
+    const e = await addEvent(db, id, {
+      date: '2026-10-04',
+      type: 'service',
+      title: ' Revisión de los 85.000 ',
+      km: 84_500,
+      costCents: 23_990,
+      place: 'Taller Centro',
+      notes: 'Filtros',
+      nextDate: '2027-10-04',
+      nextKm: 100_000,
+    })
+    const list = await listEvents(db, id)
+    expect(list.map((x) => x.type)).toEqual(['service', 'fuel'])
+    expect(list[0]).toMatchObject({
+      id: e,
+      vehicleId: id,
+      title: 'Revisión de los 85.000',
+      km: 84_500,
+      costCents: 23_990,
+      place: 'Taller Centro',
+      notes: 'Filtros',
+      nextDate: '2027-10-04',
+      nextKm: 100_000,
+      resolvedOn: null,
+    })
+  })
+
+  it('una avería queda abierta hasta que se resuelve', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    const e = await addEvent(db, id, { date: '2026-11-02', type: 'fault', title: 'Ruido al frenar' })
+    expect((await listEvents(db, id))[0].resolvedOn).toBeNull()
+    await updateEvent(db, e, { date: '2026-11-02', type: 'fault', title: 'Ruido al frenar', resolvedOn: '2026-11-20' })
+    expect((await listEvents(db, id))[0].resolvedOn).toBe('2026-11-20')
+  })
+
+  it('el borrado es lógico y se puede deshacer', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    const e = await addEvent(db, id, { date: '2026-11-02', type: 'repair', costCents: 10_000 })
+    const deletedAt = await deleteEvent(db, e)
+    expect(await listEvents(db, id)).toEqual([])
+    expect(await db.query('SELECT id FROM veh_events WHERE id = ?', [e])).toHaveLength(1)
+    await restoreEvent(db, e, deletedAt!)
+    expect(await listEvents(db, id)).toHaveLength(1)
+  })
+})
+
+describe('kilómetros en el tiempo', () => {
+  it('la última lectura sale siempre del apunte más reciente con kilómetros', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    await addEvent(db, id, { date: '2026-05-01', type: 'odometer', km: 80_000 })
+    expect(await odometer(id)).toEqual({ km: 80_000, date: '2026-05-01' })
+    // Un apunte anterior en fecha no la cambia, aunque se apunte después.
+    await addEvent(db, id, { date: '2026-01-10', type: 'service', km: 78_000 })
+    expect(await odometer(id)).toEqual({ km: 80_000, date: '2026-05-01' })
+    // Un apunte sin kilómetros tampoco.
+    await addEvent(db, id, { date: '2026-06-01', type: 'repair' })
+    expect(await odometer(id)).toEqual({ km: 80_000, date: '2026-05-01' })
+    const last = await addEvent(db, id, { date: '2026-11-03', type: 'fuel', km: 84_500 })
+    expect(await odometer(id)).toEqual({ km: 84_500, date: '2026-11-03' })
+    // Borrar el más reciente la devuelve a la anterior.
+    const deletedAt = await deleteEvent(db, last)
+    expect(await odometer(id)).toEqual({ km: 80_000, date: '2026-05-01' })
+    await restoreEvent(db, last, deletedAt!)
+    expect(await odometer(id)).toEqual({ km: 84_500, date: '2026-11-03' })
+  })
+
+  it('cambiar la fecha o los kilómetros de un apunte la recalcula, y sin lecturas queda vacía', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    const a = await addEvent(db, id, { date: '2026-05-01', type: 'odometer', km: 80_000 })
+    await updateEvent(db, a, { date: '2026-05-01', type: 'odometer', km: 80_100 })
+    expect(await odometer(id)).toEqual({ km: 80_100, date: '2026-05-01' })
+    await deleteEvent(db, a)
+    expect(await odometer(id)).toEqual({ km: null, date: null })
+  })
+
+  it('el mismo día, manda el apuntado después', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    await addEvent(db, id, { date: '2026-05-01', type: 'odometer', km: 80_000 })
+    await new Promise((r) => setTimeout(r, 5))
+    await addEvent(db, id, { date: '2026-05-01', type: 'fuel', km: 80_250 })
+    expect((await odometer(id)).km).toBe(80_250)
+  })
+
+  it('un vehículo dado de alta con kilómetros tiene su primera lectura en el historial', async () => {
+    const id = await createVehicle(db, { name: 'Coche' }, details({ odometerKm: 12_000, odometerDate: '2026-02-01' }))
+    expect((await listEvents(db, id)).map((e) => [e.type, e.km, e.date])).toEqual([['odometer', 12_000, '2026-02-01']])
+    expect(await odometer(id)).toEqual({ km: 12_000, date: '2026-02-01' })
+  })
+
+  it('editar los datos del vehículo no toca la última lectura', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    await addEvent(db, id, { date: '2026-05-01', type: 'odometer', km: 80_000 })
+    await updateVehicle(db, id, { name: 'Coche' }, details({ plate: '1234 BCD' }))
+    expect(await odometer(id)).toEqual({ km: 80_000, date: '2026-05-01' })
+  })
+
+  it('una lectura que no cuadra con otra se acepta, pero se dice con cuál', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    const nov = await addEvent(db, id, { date: '2026-11-03', type: 'odometer', km: 84_500 })
+    await addEvent(db, id, { date: '2026-06-01', type: 'odometer', km: 70_000 })
+    // Menos kilómetros que una lectura anterior.
+    expect(await odometerConflict(db, id, '2026-12-01', 84_000)).toEqual({ date: '2026-11-03', km: 84_500, relation: 'less' })
+    // Más kilómetros que una posterior.
+    expect(await odometerConflict(db, id, '2026-05-01', 75_000)).toEqual({ date: '2026-06-01', km: 70_000, relation: 'more' })
+    expect(await odometerConflict(db, id, '2026-12-01', 85_000)).toBeNull()
+    expect(await odometerConflict(db, id, '2026-08-01', 75_000)).toBeNull()
+    // Al corregir un apunte no se compara consigo mismo.
+    expect(await odometerConflict(db, id, '2026-11-03', 84_000, nov)).toBeNull()
+  })
+
+  it('las lecturas salen en orden de fecha, una por apunte con kilómetros', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    await addEvent(db, id, { date: '2026-11-03', type: 'fuel', km: 84_500 })
+    await addEvent(db, id, { date: '2026-06-01', type: 'odometer', km: 70_000 })
+    await addEvent(db, id, { date: '2026-07-01', type: 'repair' })
+    expect((await odometerReadings(db, id)).map((r) => r.km)).toEqual([70_000, 84_500])
+  })
+})
+
+describe('«lo siguiente» en los vencimientos', () => {
+  const today = '2026-12-03'
+
+  it('por fecha: dentro de la ventana, fuera, y ya pasada', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    await addEvent(db, id, { date: '2025-12-01', type: 'service', nextDate: '2026-12-20' })
+    await addEvent(db, id, { date: '2026-01-01', type: 'tyres', nextDate: '2027-06-01' })
+    await addEvent(db, id, { date: '2025-11-01', type: 'battery', nextDate: '2026-11-01' })
+    const entries = await upcomingNext(db, today, 90)
+    expect(entries.map((e) => [e.kind, e.date])).toEqual([
+      ['Batería', '2026-11-01'],
+      ['Revisión', '2026-12-20'],
+    ])
+    expect(entries[0]).toMatchObject({ title: 'Coche', to: `/vehiculos/${id}` })
+    expect(entries.every((e) => !e.dueText)).toBe(true)
+  })
+
+  it('por kilómetros: a 1.001 no, a 1.000, a 0 y pasado sí', async () => {
+    const make = async (name: string, current: number) => {
+      const id = await createVehicle(db, { name })
+      await addEvent(db, id, { date: '2026-01-01', type: 'oil', km: 75_000, nextKm: 90_000 })
+      await addEvent(db, id, { date: '2026-11-01', type: 'odometer', km: current })
+      return id
+    }
+    await make('A 1.001', 88_999)
+    await make('A 1.000', 89_000)
+    await make('A 0', 90_000)
+    await make('Pasado', 90_400)
+    const entries = await upcomingNext(db, today, 90)
+    expect(entries.map((e) => e.title).sort()).toEqual(['A 0', 'A 1.000', 'Pasado'])
+    const byTitle = Object.fromEntries(entries.map((e) => [e.title, e]))
+    expect(byTitle['A 1.000']).toMatchObject({ kind: 'Cambio de aceite', date: today, dueText: 'a los 90.000 km · faltan 1000 km' })
+    expect(byTitle['A 0'].dueText).toBe('a los 90.000 km · ya toca')
+    expect(byTitle.Pasado.dueText).toBe('a los 90.000 km · pasado por 400 km')
+  })
+
+  it('sin lectura de kilómetros, lo que toca por kilómetros no sale', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    await addEvent(db, id, { date: '2026-01-01', type: 'oil', nextKm: 90_000 })
+    expect(await upcomingNext(db, today, 90)).toEqual([])
+  })
+
+  it('un apunte posterior del mismo tipo sustituye al «siguiente» del anterior', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    await addEvent(db, id, { date: '2025-12-01', type: 'service', nextDate: '2026-12-01' })
+    expect(await upcomingNext(db, today, 90)).toHaveLength(1)
+    await addEvent(db, id, { date: '2026-12-02', type: 'service', nextDate: '2027-12-02' })
+    expect(await upcomingNext(db, today, 90)).toEqual([])
+    // Otro tipo no lo sustituye.
+    await addEvent(db, id, { date: '2026-12-02', type: 'oil' })
+    await addEvent(db, id, { date: '2025-12-01', type: 'brakes', nextDate: '2026-12-10' })
+    expect((await upcomingNext(db, today, 90)).map((e) => e.kind)).toEqual(['Frenos'])
+  })
+
+  it('en las reparaciones, solo la del mismo título sustituye', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    await addEvent(db, id, { date: '2025-12-01', type: 'repair', title: 'Correa', nextDate: '2026-12-20' })
+    await addEvent(db, id, { date: '2026-12-02', type: 'repair', title: 'Pinchazo' })
+    expect(await upcomingNext(db, today, 90)).toHaveLength(1)
+    await addEvent(db, id, { date: '2026-12-02', type: 'repair', title: ' correa ' })
+    expect(await upcomingNext(db, today, 90)).toEqual([])
+  })
+
+  it('los apuntes borrados y los vehículos de baja no avisan', async () => {
+    const a = await createVehicle(db, { name: 'A' })
+    const e = await addEvent(db, a, { date: '2025-12-01', type: 'service', nextDate: '2026-12-20' })
+    await deleteEvent(db, e)
+    const b = await createVehicle(db, { name: 'B' })
+    await addEvent(db, b, { date: '2025-12-01', type: 'service', nextDate: '2026-12-20' })
+    await db.run(`UPDATE inv_items SET status = 'sold' WHERE id = ?`, [b])
+    expect(await upcomingNext(db, today, 90)).toEqual([])
+  })
+})
+
+describe('resumen del año', () => {
+  it('kilómetros y gasto de este año, con el del anterior', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    await addEvent(db, id, { date: '2025-03-01', type: 'repair', costCents: 30_000 })
+    await addEvent(db, id, { date: '2025-12-20', type: 'odometer', km: 70_000 })
+    await addEvent(db, id, { date: '2026-02-01', type: 'fuel', km: 71_000, costCents: 6_000 })
+    await addEvent(db, id, { date: '2026-11-03', type: 'service', km: 84_500, costCents: 24_000 })
+    const s = yearSummary(await listEvents(db, id), 2026)
+    expect(s).toEqual({ year: 2026, km: 14_500, spentCents: 30_000, previousSpentCents: 30_000 })
+  })
+
+  it('sin lectura anterior, cuenta desde la primera del año; con una sola, no hay cifra', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    await addEvent(db, id, { date: '2026-02-01', type: 'odometer', km: 71_000 })
+    expect(yearSummary(await listEvents(db, id), 2026).km).toBeNull()
+    await addEvent(db, id, { date: '2026-06-01', type: 'odometer', km: 76_000 })
+    expect(yearSummary(await listEvents(db, id), 2026)).toEqual({ year: 2026, km: 5_000, spentCents: 0, previousSpentCents: null })
+  })
+})
+
+describe('próxima ITV que propone la app', () => {
+  it('coche: cada 2 años hasta los 10, después cada año', () => {
+    expect(nextItvDate({ vehicleType: 'car', registrationDate: '2018-06-15', year: 2018 }, '2026-06-10')).toBe('2028-06-10')
+    expect(nextItvDate({ vehicleType: 'car', registrationDate: '2016-06-15', year: 2016 }, '2026-06-10')).toBe('2027-06-10')
+    expect(nextItvDate({ vehicleType: 'car', registrationDate: '2002-11-13', year: 2002 }, '2026-11-10')).toBe('2027-11-10')
+  })
+
+  it('moto: cada 2 años', () => {
+    expect(nextItvDate({ vehicleType: 'motorcycle', registrationDate: '2010-01-01', year: 2010 }, '2026-03-01')).toBe('2028-03-01')
+  })
+
+  it('sin fecha de matriculación usa el año, y sin nada propone un año (se enseña y se puede cambiar)', () => {
+    expect(nextItvDate({ vehicleType: 'car', registrationDate: null, year: 2020 }, '2026-03-01')).toBe('2028-03-01')
+    expect(nextItvDate({ vehicleType: 'car', registrationDate: null, year: null }, '2026-03-01')).toBe('2027-03-01')
+  })
+})

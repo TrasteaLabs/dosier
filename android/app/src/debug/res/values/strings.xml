@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solo en la versión de pruebas: otro nombre, para distinguirla de la de verdad en el móvil. -->
+<resources>
+    <string name="app_name">Dosier (pruebas)</string>
+    <string name="title_activity_main">Dosier (pruebas)</string>
+    <string name="share_label">Guardar en Dosier (pruebas)</string>
+</resources>

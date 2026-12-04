@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(~/.personalos/**)",
+      "Read(~/.dosier/**)",
+      "Bash(*/.dosier*)",
+      "Bash(*\\.dosier\\*)",
+      "Bash(*~/.dosier*)",
+      "Read(~/.gradle/gradle.properties)",
+      "Read(./**/*.jks)",
+      "Read(./**/*.keystore)",
+      "Read(./entregas/*.zip)",
+      "Read(./.env*)",
+      "Bash(*.personalos*)",
+      "Bash(*gradle.properties*)",
+      "Bash(*.jks*)",
+      "Bash(*.keystore*)",
+      "Bash(*entregas/*.zip*)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git reset --hard *)",
+      "Bash(curl * | *sh)"
+    ]
+  }
+}

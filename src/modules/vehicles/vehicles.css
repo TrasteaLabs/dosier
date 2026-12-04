@@ -1,0 +1,336 @@
+/* Vehículos: tarjetas, matrícula, distintivo y kilómetros. Solo tokens. */
+
+.vehicle-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.vehicle-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: var(--hairline) solid var(--glass-edge);
+  border-radius: var(--r-card);
+  background: linear-gradient(180deg, var(--glass-1), var(--glass-2));
+}
+.vehicle-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.vehicle-card__icon {
+  display: grid;
+  place-items: center;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  flex: none;
+}
+.vehicle-card__icon.has-image {
+  background: var(--ctl-fill);
+  overflow: hidden;
+}
+.vehicle-card__title {
+  flex: 1;
+  min-width: 0;
+}
+.vehicle-card__name {
+  display: block;
+  font: var(--type-title-l);
+}
+/* Con imagen principal, la tarjeta la muestra grande arriba (pensado para ilustraciones con fondo transparente). */
+.vehicle-card__image {
+  display: block;
+  aspect-ratio: 16 / 9;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0;
+  border-radius: var(--r-md);
+  background: var(--ctl-fill);
+  overflow: hidden;
+}
+.vehicle-card__image img,
+.vehicle-card__icon img,
+.cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.vehicle-card__eco {
+  flex: none;
+  align-self: flex-start;
+}
+
+/* Distintivo ambiental */
+.eco-badge {
+  flex: none;
+  display: block;
+}
+.eco-badge__text {
+  font-family: var(--font);
+  font-weight: 800;
+  letter-spacing: var(--ls-display);
+}
+.eco-badge--zero .eco-badge__a,
+.eco-badge--eco .eco-badge__a {
+  fill: var(--eco-blue);
+}
+.eco-badge--eco .eco-badge__b {
+  fill: var(--eco-green);
+}
+.eco-badge--zero .eco-badge__text,
+.eco-badge--eco .eco-badge__text {
+  fill: var(--eco-on-dark);
+}
+.eco-badge--c .eco-badge__a {
+  fill: var(--eco-c);
+}
+.eco-badge--b .eco-badge__a {
+  fill: var(--eco-b);
+}
+.eco-badge--c .eco-badge__text,
+.eco-badge--b .eco-badge__text {
+  fill: var(--eco-on-light);
+}
+.eco-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+  border-radius: var(--r-full);
+  background: var(--ctl-fill);
+  color: var(--ink);
+  font: var(--type-label-l);
+}
+.eco-picker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.6fr);
+  gap: var(--space-2);
+}
+.eco-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--hero-icon);
+  padding: var(--space-2);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--ink);
+  font: var(--type-label-m);
+  text-align: center;
+}
+.eco-option[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.eco-option__none {
+  display: grid;
+  place-items: center;
+  width: var(--icon-xl);
+  height: var(--icon-xl);
+  border-radius: var(--r-full);
+  border: calc(var(--hairline) * 1.5) dashed var(--line-strong);
+  color: var(--ink-2);
+}
+
+.vehicle-card__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--type-body-m);
+  color: var(--ink-2);
+}
+.plate {
+  display: inline-block;
+  padding: var(--hairline) var(--space-2);
+  border: calc(var(--hairline) * 1.5) solid var(--line-strong);
+  border-radius: var(--r-mark);
+  font: var(--type-label-l);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+.plate--large {
+  font: var(--type-title-m);
+  font-variant-numeric: tabular-nums;
+  padding: var(--space-1) var(--space-3);
+}
+.odometer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.odometer > .icon {
+  color: var(--accent-text);
+  flex: none;
+}
+.odometer > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.odometer__value {
+  font: var(--type-title-l);
+}
+.odometer__date {
+  font: var(--type-body-s);
+  color: var(--ink-2);
+}
+
+/* Ficha del vehículo (encargo 002): matrícula y distintivo ambiental como protagonistas. */
+.vehicle-id {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-2);
+}
+.plate--hero {
+  min-height: var(--touch);
+  padding: var(--space-1) var(--space-4);
+  border-width: calc(var(--hairline) * 2);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  font: var(--type-headline-m);
+  font-family: var(--font-figures);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.plate--empty {
+  border-style: dashed;
+  background: transparent;
+  color: var(--ink-2);
+  font: var(--type-title-m);
+  letter-spacing: normal;
+}
+.vehicle-id__eco {
+  display: grid;
+  place-items: center;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.key-date--button {
+  width: 100%;
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+}
+.key-date--button:active {
+  background: var(--state-layer), linear-gradient(180deg, var(--glass-1), var(--glass-2));
+}
+.eco-picker + .section-note {
+  margin-top: var(--space-3);
+}
+
+/* Historial (encargo 003): «Apuntar», un apunte y la evolución de los kilómetros. */
+.event-type-chip {
+  align-self: flex-start;
+  cursor: pointer;
+}
+.event-next {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.event-next__legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font: var(--type-title-s);
+  color: var(--ink);
+}
+.event-row__open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.event-title {
+  font: var(--type-headline-m);
+  overflow-wrap: anywhere;
+  padding-top: var(--space-2);
+}
+.event-title + .data-line {
+  margin-bottom: var(--space-4);
+}
+.odometer-trend {
+  margin: var(--space-3) 0 0;
+}
+.odometer-trend__chart {
+  display: block;
+  width: 100%;
+  height: var(--thumb-size);
+  overflow: visible;
+}
+.odometer-trend__line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.odometer-trend__caption {
+  margin-top: var(--space-1);
+  font: var(--type-body-s);
+  color: var(--ink-2);
+}
+.history-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4);
+  margin-bottom: var(--space-3);
+  border: var(--hairline) solid var(--glass-edge);
+  border-radius: var(--r-card);
+  background: linear-gradient(180deg, var(--glass-1), var(--glass-2));
+}
+.history-summary .odometer-trend {
+  grid-column: 1 / -1;
+  margin-top: 0;
+}
+[data-text='xl'] .history-summary {
+  grid-template-columns: minmax(0, 1fr);
+}
+.history-summary__item {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.history-summary__label {
+  font: var(--type-label-m);
+  color: var(--ink-2);
+}
+.history-summary__value {
+  font: var(--type-title-l);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.history-summary__note {
+  font: var(--type-body-s);
+  color: var(--ink-2);
+}
+.history-year__total {
+  font: var(--type-label-l);
+  color: var(--ink-2);
+}
+.event-row__cost-inline {
+  display: none;
+}
+[data-text='xl'] .event-row__cost-inline {
+  display: inline;
+}
+[data-text='xl'] .list-item__trailing:has(.event-row__cost) {
+  display: none;
+}

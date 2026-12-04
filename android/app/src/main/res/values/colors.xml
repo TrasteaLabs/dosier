@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Los mismos tonos que Cristal en la app (src/core/ui/tokens.css): el papel y el acento. -->
+    <color name="colorPrimary">#3B6A51</color>
+    <color name="colorPrimaryDark">#2C463B</color>
+    <color name="colorAccent">#3B6A51</color>
+    <color name="surface">#EEF1EC</color>
+</resources>

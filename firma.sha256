@@ -1,0 +1,6 @@
+# Huella SHA-256 del certificado con el que se firman las versiones publicadas de Dosier (decisión 0017). Es pública.
+# Sale de `apksigner verify --print-certs` sobre una APK firmada con la clave nueva, y se escribe en la línea de abajo
+# (64 caracteres hexadecimales, sin dos puntos) el día de abrir el repositorio público. Mientras esté vacía, el
+# actualizador solo exige que la versión bajada esté firmada con la misma clave que la instalada; con ella, además,
+# beta.yml no publica un APK que no la lleve y la app no instala uno firmado con otra.
+baa7f948c16e5afe4d715672830ccde0de3fa6f9e7f956e183c5033b59d5e866

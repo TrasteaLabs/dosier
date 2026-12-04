@@ -1,0 +1,48 @@
+# Visión de Dosier
+
+> Antes se llamaba PersonalOS. Documento vivo: se actualiza cuando cambia la idea, no cuando cambia el código.
+
+## Qué es
+
+Con palabras de su autor: «un archivador digital de todo lo que te rodea que requiera tener almacenado algún documento o información que en algún momento te puede ser relevante, y tenerlo todo centralizado en el mismo sitio, organizado y con acceso a esos documentos […] como una carpeta digital».
+
+La casa, los vehículos, los papeles de cada persona y lo que venga después son **cosas alrededor de las cuales se guardan papeles y datos**. Dosier no pretende organizar toda la vida personal: guarda lo que conviene tener a mano el día que hace falta.
+
+Es una app de Trastea Labs, con el código abierto (GPL-3.0) y para quien quiera usarla: nada de datos ni nombres de casa en la app ni en el repositorio ([0017](decisiones/0017-publicar-en-trastea-labs.md)). Queda fuera todo lo relacionado con el trabajo.
+
+## La idea de fondo
+
+- **Una app, varios módulos.** Dosier es un contenedor de módulos independientes (Casa, Vehículos, Documentos y los que vengan). Cada módulo tiene sus propios datos y pantallas. La app les da servicios comunes: buscador, adjuntos, copia de seguridad, enlaces entre módulos, avisos en el móvil y, más adelante, IA. Ver [0007](decisiones/0007-app-contenedor-de-modulos.md).
+- **Todo se puede enlazar.** Un papel se vincula a una cosa del inventario o a un vehículo, y se ve desde los dos lados, en el bloque «Papeles» de la ficha.
+- **La base es el inventario.** Las cosas de casa y los vehículos, cada uno con su formato, y con personas en toda la app (de quién es cada cosa, vehículo o papel). Sirve aunque no haya un papel detrás.
+- **Los papeles personales, por tipo.** El módulo Documentos guarda los papeles que no son de ninguna cosa (salud, identidad, banco, seguros…), ordenados por tipo y con filtro por persona. Sin carpetas ni bandeja. Ver [0009](decisiones/0009-modulo-documentos.md) y [0015](decisiones/0015-guardar-facil.md).
+- **Las cosas son un objeto y su placa de datos.** La ficha enseña la foto y sus datos (marca, modelo, número de serie) y crece solo con lo que el usuario quiera añadir: compra, garantía, papeles, enlaces… En los vehículos, también su historia (mantenimiento, averías, kilómetros); para las cosas de casa, queda para más adelante.
+- **Meter datos tiene que costar poco.** Si no, el archivador se abandona. Esto pesa más que cualquier función avanzada: guardar es un toque y una foto o un nombre, y lo que queda a medias se marca «por completar» solo cuando el usuario lo decide.
+- **Los datos son del usuario y deben sobrevivir a la app.** Hay copia de seguridad y exportación a formatos abiertos desde la primera versión.
+- **Crecer paso a paso.** Cada fase tiene que ser útil por sí sola antes de pasar a la siguiente.
+
+## Hoja de ruta (orientativa)
+
+| Fase | Contenido | Estado |
+|---|---|---|
+| 0 | Visión, MVP y decisiones escritas | Hecho |
+| 1 · MVP (0.1) | App Android local: **Hogar** + **Vehículos**, documentos, garantías, buscador y copia de seguridad. Ver [MVP.md](MVP.md) | Hecho |
+| 2 (0.2) | **Documentos**: carpetas como las de casa, personas, escáner y bandeja de entrada (carpetas y bandeja, superadas en la 0.4). Ver [V02-DOCUMENTOS.md](V02-DOCUMENTOS.md) | Hecho |
+| 3 (0.3) | **Dosier en Cristal**: el nombre nuevo, el icono y la app entera en el lenguaje de diseño de la casa, con lo próximo que vence como protagonista de Inicio. Ver el encargo 001 y [0014](decisiones/0014-diseno-cristal.md) | Hecho |
+| 4 (0.4) | **Guardar fácil**: «Añadir» en un toque, «Por completar», la ficha como objeto con su placa de datos, personas en toda la app, Documentos por tipo sin carpetas y papeles vinculados que se ven desde los dos lados. Ver el encargo 002 y [0015](decisiones/0015-guardar-facil.md) | Hecho |
+| 5 (0.5) | **Vehículos a fondo**: historial de mantenimiento, kilómetros en el tiempo y averías; y **avisos en el móvil** cuando algo vence (ITV, seguro, garantías, papeles que caducan). Ver el encargo 003 y [0016](decisiones/0016-historial-y-avisos-locales.md) | Hecho (0.5.0) |
+| 6 (0.6) | **Publicación** en Trastea Labs (encargo 004): identificador `com.trastealabs.dosier`, actualizador desde GitHub, mudanza por la copia, licencia GPL-3.0 y documentos públicos (parte 1, hecha); clave nueva, repositorio público y primera versión publicada (parte 2) | En curso |
+| 7 | **IA con Gemini**, opcional: escaneas un papel o haces una foto y la app propone tipo, persona y datos. Ver [0011](decisiones/0011-ia-con-gemini.md) | Pendiente |
+| 8 | **Copia en Google Drive**, automática y legible desde el PC. Ver [0010](decisiones/0010-copia-en-google-drive.md) | Pendiente |
+| 9 | **Web para el PC**: requiere sincronizar los datos del móvil (por Google Drive, aprovechando la fase 8, o con un servidor pequeño) | Pendiente |
+| 10 | **Preguntas en lenguaje natural** sobre todo el archivador («¿qué sigue en garantía?», «¿cuándo caduca el pasaporte?») | Pendiente |
+
+Las fases 5 y 6 van en ese orden. La IA y Drive llegan después de publicar, y el orden de las fases 7 a 10 no está fijado: se decidirá según el uso real. Las ideas aparcadas de abajo siguen aparcadas.
+
+## Ideas de módulos futuros
+
+Apuntadas para no perderlas. No están priorizadas ni diseñadas.
+
+- **Seguimiento de precios**: una lista de artículos que interesan, con su historial de precio, para saber si ahora están caros o baratos y recibir un aviso cuando bajen.
+  - **Encaja con el resto**: al comprar, el artículo pasa al inventario con el precio, la tienda y la fecha ya rellenos.
+  - **Requiere resolver antes**: quién consulta los precios. El móvil solo no lo hace de forma fiable, porque ColorOS cierra las tareas en segundo plano y las tiendas (sobre todo Amazon) bloquean que se lean sus páginas de forma automática. Opciones: una tarea programada en la nube (por ejemplo, GitHub Actions), un servicio con API (Keepa para Amazon) o un servidor propio. Rompe el «sin servidor» de [0001](decisiones/0001-app-android-local-sin-servidor.md), así que llevará su propia decisión.

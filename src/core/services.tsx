@@ -1,0 +1,42 @@
+import { createContext, useContext, type ReactNode } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Db } from './db/types'
+import type { FileStore } from './files/types'
+import type { AppModule } from './modules/types'
+
+export interface Services {
+  db: Db
+  files: FileStore
+  modules: AppModule[]
+}
+
+const ServicesContext = createContext<Services | null>(null)
+
+export function ServicesProvider({ services, children }: { services: Services; children: ReactNode }) {
+  return <ServicesContext.Provider value={services}>{children}</ServicesContext.Provider>
+}
+
+export function useServices(): Services {
+  const s = useContext(ServicesContext)
+  if (!s) throw new Error('useServices fuera de ServicesProvider')
+  return s
+}
+
+/** Lectura de datos con caché. La clave identifica la consulta. */
+export function useDbQuery<T>(key: readonly unknown[], fn: (s: Services) => Promise<T>, enabled = true) {
+  const services = useServices()
+  return useQuery({ queryKey: key, queryFn: () => fn(services), enabled })
+}
+
+/**
+ * Escritura. Al terminar se invalidan todas las consultas: los datos son pocos y así ninguna
+ * pantalla se queda con información vieja.
+ */
+export function useDbMutation<A, R>(fn: (s: Services, args: A) => Promise<R>) {
+  const services = useServices()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (args: A) => fn(services, args),
+    onSuccess: () => client.invalidateQueries(),
+  })
+}

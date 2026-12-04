@@ -1,0 +1,33 @@
+# Estado del proyecto
+
+Actualizado: 2026-12-04
+
+## Encargo en curso
+004-preparar-publicacion · fase: entregado (parte 1)
+
+- **004 · Preparar la publicación, parte 1** (0.6.0): identificador `com.trastealabs.dosier`, actualizador desde GitHub (Ajustes › Actualizaciones), «Traer una copia» en Inicio para la mudanza, lo de casa fuera (`CLAUDE.local.md` y el cazador `src/casaFuera.test.ts`), licencia GPL-3.0 con permiso adicional, documentos públicos y Acerca de, flujos en `.github/workflows-al-abrir/` sin activar y las guías del día de abrir. Decisión [0017](docs/decisiones/0017-publicar-en-trastea-labs.md). Vuelta atrás: etiqueta `antes-004`.
+- **Parte 2, en marcha**: abrir el repositorio público, activar los flujos, primera beta y estable, registrar el paquete y pasar los datos a la app nueva.
+
+## Hecho
+- **003 · Vehículos a fondo y avisos** (0.5.0): historial de cada vehículo con «Apuntar», kilómetros en el tiempo, «lo siguiente» en lo que vence y avisos del móvil (apagados de serie, Ajustes › Avisos). Decisión [0016](docs/decisiones/0016-historial-y-avisos-locales.md).
+- **002 · Guardar fácil** (0.4.0): alta en un toque, «Por completar», ficha por bloques, Documentos por tipo sin carpetas y personas en todo. Decisión [0015](docs/decisiones/0015-guardar-facil.md).
+- **001 · Dosier en Cristal** (0.3.0).
+- 0.2: módulo Documentos, escáner (ML Kit), «Compartir», buscador y copia con todo. 0.1: Hogar, Vehículos, adjuntos, buscador y copia `.zip`.
+
+## Siguiente
+- Parte 2 del 004, con quien mantiene la app delante.
+- Después: Drive (0010) e IA (0011), ya con internet.
+- Retoques menores apuntados en las entregas 001 y 002 (Deshacer desde el formulario y la persona, dos Esc con hojas apiladas, archivos sueltos si un alta falla a medias, «Documentos» cortado a 360 px).
+
+## Decisiones y por qué
+- Los papeles del coche y de la casa están en Documentos, enlazados a su ficha: un solo sitio donde buscar. Los manuales y facturas de las cosas se quedan como adjuntos de la cosa.
+- Copia de seguridad: una copia que no trae un módulo (es anterior a él) se trata como su versión 0 y se le aplica su conversión. Los módulos pueden tener `afterRestore(tx, fromVersion)`, que debe poder repetirse sin efecto.
+- La mudanza a `com.trastealabs.dosier` va por la copia, sin cambiar su formato (0017).
+
+## Cuidado con
+- La copia (`personalos-backup`) no cambia de nombre ni de versión por publicar: `src/app/mudanza.test.ts` trae entera una copia de la 0.5.0.
+- **Escáner y privacidad**: ML Kit trae el envío de estadísticas de Google (datatransport). La APK de entrega le quita su destino y el estado de la red en `android/app/src/release/AndroidManifest.xml`; comprobar el manifiesto final al cambiar dependencias.
+- El escáner lo descarga Play Services la primera vez: en el emulador no llega; se prueba en el móvil.
+- Los tipos de serie de Documentos entran en la migración que dice su `since`. Los publicados no se editan; uno nuevo va en otra migración, y `upgradeDocumentsBackup` debe añadirlo.
+- Las migraciones de adjuntos no pueden perder nada, y las copias 0.1 deben seguir importándose.
+- Lo de casa, nunca en el repo: va en `CLAUDE.local.md`. El cazador (`src/casaFuera.test.ts`) está en el `check`.

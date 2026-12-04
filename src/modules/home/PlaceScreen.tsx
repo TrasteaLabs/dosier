@@ -1,0 +1,65 @@
+import { useNavigate, useParams } from 'react-router'
+import { listCovers } from '../../core/attachments'
+import { displayName } from '../../core/format'
+import { useDbQuery } from '../../core/services'
+import { useAdd } from '../../core/ui/AddSheet'
+import { EmptyState, Fab, IconButton, Skeleton } from '../../core/ui/components'
+import { ThingCard } from '../../core/ui/entries'
+import { iconFor } from '../../core/ui/icons'
+import { Page, TopAppBar } from '../../core/ui/TopAppBar'
+import { getCategory, getLocation, listCategories, listItems } from '../inventory/repo'
+import { sortByName } from './casa'
+
+/** Cosas de una habitación o de una categoría de casa. `ninguna` = sin habitación / sin categoría. */
+export function PlaceScreen({ by }: { by: 'location' | 'category' }) {
+  const { id = '' } = useParams()
+  const navigate = useNavigate()
+  const add = useAdd()
+  const none = id === 'ninguna'
+
+  const { data, isLoading } = useDbQuery(['home-place', by, id], async ({ db }) => {
+    const categories = await listCategories(db, 'home')
+    const covers = await listCovers(db, 'inventory', 'item')
+    if (by === 'location') {
+      const place = none ? { name: 'Sin habitación' } : await getLocation(db, id)
+      return { title: place?.name, categories, covers, items: await listItems(db, { module: 'home', locationId: none ? null : id }) }
+    }
+    const cat = none ? { name: 'Sin categoría' } : await getCategory(db, id)
+    return { title: cat?.name, categories, covers, items: await listItems(db, { module: 'home', categoryId: none ? null : id }) }
+  })
+
+  if (isLoading) return <Skeleton />
+  const title = data?.title ?? 'No encontrada'
+  const preset: Record<string, string> | undefined = none ? undefined : { [by === 'location' ? 'locationId' : 'categoryId']: id }
+
+  return (
+    <>
+      <TopAppBar
+        title={title}
+        back
+        actions={by === 'location' && !none ? <IconButton icon="tune" label="Editar habitaciones" onClick={() => navigate('/ajustes/estancias')} /> : undefined}
+      />
+      <Page withFab>
+        {!data?.items.length ? (
+          <EmptyState icon="package_2" title={by === 'location' ? 'Aquí no hay nada todavía' : 'Ninguna cosa en esta categoría'}>
+            {by === 'location' ? `Añade lo que tienes en ${title.toLowerCase()}: electrodomésticos, aparatos, muebles…` : undefined}
+          </EmptyState>
+        ) : (
+          <ul className="thing-grid" aria-label={title}>
+            {sortByName(data.items).map((i) => (
+              <ThingCard
+                key={i.id}
+                cover={data.covers.get(i.id)}
+                icon={iconFor(data.categories.find((c) => c.id === i.categoryId)?.icon, 'package_2')}
+                title={displayName(i.name, i.createdAt)}
+                subtitle={[i.brand, i.model].filter(Boolean).join(' ') || undefined}
+                to={`/cosa/${i.id}`}
+              />
+            ))}
+          </ul>
+        )}
+      </Page>
+      <Fab icon="add" label="Añadir" onClick={() => add({ kind: 'home-item', preset })} />
+    </>
+  )
+}

@@ -1,0 +1,245 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { parseMoney } from '../format'
+import { Button, ListItem } from './components'
+import { TextArea, TextField } from './fields'
+import { Sheet } from './Sheet'
+import { useSnackbar } from './Snackbar'
+import { Icon, type IconName } from './symbols/Icon'
+
+/**
+ * Hojas pequeñas para editar un bloque de una ficha en su sitio (encargo 002: el formulario
+ * largo desaparece). Cada bloque abre la suya con solo sus campos.
+ */
+
+export type FieldSpec =
+  | { key: string; label: string; type?: 'text'; suggestions?: string[]; supporting?: string; mono?: boolean }
+  | { key: string; label: string; type: 'date'; supporting?: string }
+  | { key: string; label: string; type: 'money'; supporting?: string }
+  | { key: string; label: string; type: 'number'; suffix?: string; supporting?: string }
+  | { key: string; label: string; type: 'textarea'; supporting?: string }
+
+export type FieldValues = Record<string, string>
+
+/** Hoja con unos campos y «Guardar». Los valores van y vienen como texto; `money` se comprueba. */
+export function FieldSheet({
+  open,
+  onClose,
+  title,
+  fields,
+  initial,
+  onSave,
+  onRemove,
+  removeLabel = 'Quitar',
+  footerNote,
+  validate,
+}: {
+  open: boolean
+  onClose: () => void
+  title: string
+  fields: FieldSpec[]
+  initial: FieldValues
+  onSave: (values: FieldValues) => Promise<void>
+  /** Quitar el bloque entero (vacía sus campos). */
+  onRemove?: () => Promise<void>
+  removeLabel?: string
+  footerNote?: ReactNode
+  /** Comprobaciones propias: campo → error. */
+  validate?: (values: FieldValues) => Record<string, string>
+}) {
+  const snackbar = useSnackbar()
+  const [values, setValues] = useState<FieldValues>(initial)
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const first = useRef<HTMLFormElement>(null)
+  const initialKey = JSON.stringify(initial)
+
+  useEffect(() => {
+    if (!open) return
+    setValues(JSON.parse(initialKey))
+    setErrors({})
+  }, [open, initialKey])
+
+  async function save() {
+    const next: Record<string, string> = {}
+    for (const f of fields) {
+      const v = values[f.key]?.trim() ?? ''
+      if (f.type === 'money' && v && parseMoney(v) === null) next[f.key] = 'Escribe un importe, por ejemplo 549,90'
+      if (f.type === 'number' && v && !/^\d+$/.test(v.replace(/\./g, ''))) next[f.key] = 'Escribe solo cifras'
+    }
+    Object.assign(next, validate?.(values) ?? {})
+    setErrors(next)
+    if (Object.keys(next).length) return
+    setBusy(true)
+    try {
+      await onSave(values)
+      onClose()
+    } catch {
+      snackbar('No se pudo guardar')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={title}
+      footer={
+        <div className="add-sheet__actions">
+          {onRemove && (
+            <Button
+              variant="text"
+              className="btn--text-danger edit-sheet__remove"
+              onClick={async () => {
+                await onRemove()
+                onClose()
+              }}
+            >
+              {removeLabel}
+            </Button>
+          )}
+          <Button variant="filled" onClick={save} disabled={busy}>
+            Guardar
+          </Button>
+        </div>
+      }
+    >
+      <form
+        ref={first}
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save()
+        }}
+      >
+        {fields.map((f) => {
+          const common = {
+            label: f.label,
+            value: values[f.key] ?? '',
+            error: errors[f.key],
+            supporting: f.supporting,
+          }
+          const set = (v: string) => setValues((s) => ({ ...s, [f.key]: v }))
+          if (f.type === 'textarea') return <TextArea key={f.key} {...common} onChange={(e) => set(e.target.value)} />
+          if (f.type === 'date') return <TextField key={f.key} {...common} type="date" onChange={(e) => set(e.target.value)} />
+          if (f.type === 'money')
+            return <TextField key={f.key} {...common} inputMode="decimal" suffix="€" onChange={(e) => set(e.target.value)} />
+          if (f.type === 'number')
+            return <TextField key={f.key} {...common} inputMode="numeric" suffix={f.suffix} onChange={(e) => set(e.target.value)} />
+          return (
+            <TextField
+              key={f.key}
+              {...common}
+              suggestions={f.suggestions}
+              className={f.mono ? 'mono' : undefined}
+              onChange={(e) => set(e.target.value)}
+            />
+          )
+        })}
+        {/* Enter en el último campo guarda. */}
+        <button type="submit" hidden />
+        {footerNote}
+      </form>
+    </Sheet>
+  )
+}
+
+export interface Choice {
+  value: string
+  label: string
+  supporting?: string
+  icon?: IconName
+  leading?: ReactNode
+}
+
+/** Hoja para elegir una opción (habitación, categoría, persona): al tocarla se guarda. */
+export function ChoiceSheet({
+  open,
+  onClose,
+  title,
+  choices,
+  current,
+  onPick,
+  noneLabel,
+  footer,
+}: {
+  open: boolean
+  onClose: () => void
+  title: string
+  choices: Choice[]
+  current: string | null
+  onPick: (value: string | null) => Promise<void> | void
+  /** Si se puede dejar sin nada: el texto de esa opción. */
+  noneLabel?: string
+  footer?: ReactNode
+}) {
+  return (
+    <Sheet open={open} onClose={onClose} title={title}>
+      <ul className="sheet-list">
+        {choices.map((c) => (
+          <ListItem
+            key={c.value}
+            leading={c.leading ?? c.icon}
+            headline={c.label}
+            supporting={c.supporting}
+            trailing={c.value === current ? <Icon name="check" size="l" label="Elegida" /> : undefined}
+            onClick={async () => {
+              onClose()
+              if (c.value !== current) await onPick(c.value)
+            }}
+          />
+        ))}
+        {noneLabel && (
+          <ListItem
+            leading="block"
+            leadingTone="neutral"
+            headline={noneLabel}
+            trailing={current === null ? <Icon name="check" size="l" label="Elegida" /> : undefined}
+            onClick={async () => {
+              onClose()
+              if (current !== null) await onPick(null)
+            }}
+          />
+        )}
+      </ul>
+      {footer}
+    </Sheet>
+  )
+}
+
+/** Texto limpio de un campo, o null si está vacío. */
+export const valueOrNull = (v: string | undefined) => (v?.trim() ? v.trim() : null)
+
+/** Mantener pulsado (medio segundo) hace otra cosa que tocar: en la placa, copiar el dato. */
+export function useLongPress(onLong: () => void, ms = 500) {
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const fired = useRef(false)
+  const start = () => {
+    fired.current = false
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => {
+      fired.current = true
+      onLong()
+    }, ms)
+  }
+  const cancel = () => clearTimeout(timer.current)
+  return {
+    onPointerDown: start,
+    onPointerUp: cancel,
+    onPointerLeave: cancel,
+    onPointerCancel: cancel,
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    /** true si el toque que acaba de terminar fue largo (para no abrir además la hoja). */
+    wasLong: () => fired.current,
+  }
+}
+
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return false
+  }
+}

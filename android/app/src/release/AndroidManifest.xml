@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Versión de entrega: internet solo para el actualizador (decisión 0017), y nada de estadísticas.
+  El escáner de ML Kit trae el módulo de envío de estadísticas de Google (datatransport). Se le quita
+  aquí su único destino (el «backend» CCT): sin él, lo que apunte se descarta y no sale del móvil.
+  También se quita el estado de la red, que solo pedía ese módulo.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+
+    <application>
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="merge">
+            <meta-data
+                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+                tools:node="remove" />
+        </service>
+    </application>
+</manifest>

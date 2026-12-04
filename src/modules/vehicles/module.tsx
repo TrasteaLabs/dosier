@@ -1,0 +1,206 @@
+import type { AppModule } from '../../core/modules/types'
+import { iconFor } from '../../core/ui/icons'
+import { DEFAULT_KINDS } from '../../core/ui/AttachmentsSection'
+import { registerInventoryModule } from '../inventory/config'
+import { addFiles } from '../../core/attachments'
+import type { Db } from '../../core/db/types'
+import { displayName, formatDate } from '../../core/format'
+import { guessKind } from '../../core/share'
+import { addWebLink } from '../../core/webLinks'
+import { createItem, type Item, listCategories, listPendingItems, listRecentItems, searchItems, warrantiesEndingSoon } from '../inventory/repo'
+import { createVehicle, getVehicle, listVehicles, upcomingVehicleDates, vehicleRef, type Vehicle } from './repo'
+import { eventTypeInfo, getEvent, upcomingNext } from './events'
+import { eventHeadline } from './eventText'
+import { EventScreen } from './EventScreen'
+import { HistoryScreen } from './HistoryScreen'
+import { VehicleDetailScreen } from './VehicleDetailScreen'
+import { vehicleIcon, VehiclesScreen } from './VehiclesScreen'
+import './vehicles.css'
+
+registerInventoryModule({
+  module: 'vehicles',
+  name: 'Vehículos',
+  parent: {
+    label: 'Vehículo',
+    options: async (db) => (await listVehicles(db, true)).map((v) => ({ id: v.item.id, name: v.item.name })),
+    path: (id) => `/vehiculos/${id}`,
+  },
+  attachmentKinds: DEFAULT_KINDS,
+  homePath: '/vehiculos',
+})
+
+/** Con cuánta antelación aparecen ITV y seguro en Inicio (para dar tiempo a pedir cita). */
+const VEHICLE_NOTICE_DAYS = 90
+const WARRANTY_NOTICE_DAYS = 60
+
+const vehicleCard = (v: Vehicle) => ({
+  title: displayName(v.item.name, v.item.createdAt, 'm'),
+  subtitle: [v.item.brand, v.item.model, v.details.plate].filter(Boolean).join(' · '),
+  icon: vehicleIcon(v.details),
+  to: `/vehiculos/${v.item.id}`,
+})
+
+/** Vehículos y accesorios en las listas de Inicio: cada uno con su ficha. */
+async function vehicleItemCards(db: Db, items: Item[]) {
+  const vehicles = await listVehicles(db, true)
+  return items.map((i) => {
+    if (i.kind === 'vehicle') {
+      const v = vehicles.find((x) => x.item.id === i.id)
+      return {
+        key: `vehicles:vehicle:${i.id}`,
+        title: displayName(i.name, i.createdAt, 'm'),
+        subtitle: [i.brand, i.model, v?.details.plate].filter(Boolean).join(' · ') || 'Vehículo',
+        icon: v ? vehicleIcon(v.details) : ('directions_car' as const),
+        to: `/vehiculos/${i.id}`,
+        owner: vehicleRef(i.id),
+        item: i,
+      }
+    }
+    return {
+      key: `inventory:item:${i.id}`,
+      title: displayName(i.name, i.createdAt, 'm'),
+      subtitle: vehicles.find((v) => v.item.id === i.parentId)?.item.name ?? 'Accesorio',
+      icon: 'build' as const,
+      to: `/cosa/${i.id}`,
+      owner: { module: 'inventory', type: 'item', id: i.id },
+      item: i,
+    }
+  })
+}
+
+export const vehiclesModule: AppModule = {
+  id: 'vehicles',
+  name: 'Vehículos',
+  nav: { label: 'Vehículos', icon: 'directions_car', path: '/vehiculos', order: 20 },
+  async summary(db) {
+    const vehicles = await listVehicles(db)
+    if (!vehicles.length) return 'Añade tu coche y tu moto'
+    return vehicles.map((v) => v.item.name).join(' · ')
+  },
+  routes: [
+    { path: '/vehiculos', element: <VehiclesScreen /> },
+    { path: '/vehiculos/:id', element: <VehicleDetailScreen /> },
+    { path: '/vehiculos/:id/historial', element: <HistoryScreen /> },
+    { path: '/vehiculos/:id/apunte/:eventId', element: <EventScreen /> },
+  ],
+  settings: [
+    { label: 'Categorías de accesorios', description: 'Equipamiento, accesorios…', icon: 'sell', path: '/ajustes/categorias/vehicles' },
+  ],
+  async search(db, terms) {
+    const [vehicles, accessories, categories] = await Promise.all([
+      listVehicles(db, true),
+      searchItems(db, 'vehicles', terms, 'item'),
+      listCategories(db, 'vehicles'),
+    ])
+    // Los vehículos se buscan también por matrícula y bastidor, que están en sus datos propios.
+    const matchVehicle = (v: (typeof vehicles)[number]) => {
+      const text = [v.item.name, v.item.brand, v.item.model, v.details.plate, v.details.vin, v.details.trim, v.item.notes]
+        .filter(Boolean)
+        .join(' ')
+        .normalize('NFD')
+        .replace(/\p{Diacritic}/gu, '')
+        .toLowerCase()
+      return terms.every((t) => text.includes(t))
+    }
+    return [
+      ...vehicles.filter(matchVehicle).map((v) => ({
+        key: `vehicles:vehicle:${v.item.id}`,
+        title: displayName(v.item.name, v.item.createdAt, 'm'),
+        subtitle: [v.item.brand, v.item.model, v.details.plate].filter(Boolean).join(' · '),
+        icon: vehicleIcon(v.details),
+        to: `/vehiculos/${v.item.id}`,
+        archived: v.item.status !== 'active',
+        owner: { module: 'vehicles', type: 'vehicle', id: v.item.id },
+      })),
+      ...accessories.map((a) => ({
+        key: `inventory:item:${a.id}`,
+        title: displayName(a.name, a.createdAt, 'm'),
+        subtitle: [vehicles.find((v) => v.item.id === a.parentId)?.item.name, [a.brand, a.model].filter(Boolean).join(' ')].filter(Boolean).join(' · '),
+        icon: iconFor(categories.find((c) => c.id === a.categoryId)?.icon),
+        to: `/cosa/${a.id}`,
+        archived: a.status !== 'active',
+        owner: { module: 'inventory', type: 'item', id: a.id },
+      })),
+    ]
+  },
+  async describe(db, ref) {
+    // Un papel vinculado a un apunte del historial («Revisión · Coche · 3 dic 2026»).
+    if (ref.type === 'event') {
+      const e = await getEvent(db, ref.id)
+      const v = e ? await getVehicle(db, e.vehicleId) : null
+      if (!e || !v) return null
+      return {
+        title: eventHeadline(e),
+        subtitle: [displayName(v.item.name, v.item.createdAt, 'm'), formatDate(e.date)].join(' · '),
+        icon: eventTypeInfo(e.type).icon,
+        to: `/vehiculos/${v.item.id}/apunte/${e.id}`,
+      }
+    }
+    const v = ref.type === 'vehicle' ? await getVehicle(db, ref.id) : null
+    return v ? vehicleCard(v) : null
+  },
+  async linkTargets(db) {
+    return (await listVehicles(db)).map((v) => ({ ref: { module: 'vehicles', type: 'vehicle', id: v.item.id }, ...vehicleCard(v) }))
+  },
+  addKinds: [
+    {
+      id: 'vehicle',
+      label: 'Vehículo',
+      icon: 'directions_car',
+      order: 20,
+      paths: ['/vehiculos'],
+      async quickSave({ db, files }, input) {
+        const id = await createVehicle(db, { name: input.name }, undefined, { pending: input.pending })
+        await addFiles(db, files, vehicleRef(id), input.files, { kind: (f) => guessKind(f.fileName, f.mimeType), coverFirstImage: true })
+        if (input.url) await addWebLink(db, vehicleRef(id), { url: input.url })
+        return `/vehiculos/${id}`
+      },
+    },
+    {
+      // Un accesorio cuelga de su vehículo: se añade desde la ficha del vehículo.
+      id: 'vehicle-accessory',
+      label: 'Accesorio',
+      icon: 'build',
+      order: 25,
+      paths: [],
+      onlyWhenAsked: true,
+      async quickSave({ db, files }, input) {
+        const id = await createItem(db, 'vehicles', { name: input.name, parentId: input.preset?.parentId ?? null }, 'item', { pending: input.pending })
+        const ref = { module: 'inventory', type: 'item', id }
+        await addFiles(db, files, ref, input.files, { kind: (f) => guessKind(f.fileName, f.mimeType), coverFirstImage: true })
+        if (input.url) await addWebLink(db, ref, { url: input.url })
+        return `/cosa/${id}`
+      },
+    },
+  ],
+  async pending(db) {
+    return (await vehicleItemCards(db, await listPendingItems(db, 'vehicles'))).map(({ item, ...c }) => ({ ...c, since: item.pendingSince! }))
+  },
+  async recent(db, limit) {
+    return (await vehicleItemCards(db, await listRecentItems(db, 'vehicles', limit))).map(({ item, ...c }) => ({ ...c, createdAt: item.createdAt }))
+  },
+  async upcoming(db, today) {
+    const dates = await upcomingVehicleDates(db, today, VEHICLE_NOTICE_DAYS)
+    const warranties = await warrantiesEndingSoon(db, 'vehicles', today, WARRANTY_NOTICE_DAYS)
+    return [
+      // Lo que toca otra vez según el historial (la revisión del año que viene, el aceite a los 15.000 km).
+      ...(await upcomingNext(db, today, VEHICLE_NOTICE_DAYS)),
+      ...dates.map((d) => ({
+        key: `vehicles:${d.kind}:${d.vehicleId}`,
+        date: d.date,
+        kind: d.kind === 'itv' ? 'ITV' : 'Seguro',
+        title: d.vehicleName,
+        icon: d.kind === 'itv' ? ('directions_car' as const) : ('verified_user' as const),
+        to: `/vehiculos/${d.vehicleId}`,
+      })),
+      ...warranties.map((i) => ({
+        key: `vehicles:warranty:${i.id}`,
+        date: i.warrantyUntil!,
+        kind: 'Garantía',
+        title: i.name,
+        icon: 'verified_user' as const,
+        to: i.kind === 'vehicle' ? `/vehiculos/${i.id}` : `/cosa/${i.id}`,
+      })),
+    ]
+  },
+}

@@ -1,0 +1,47 @@
+# Sistema operativo
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Editores
+.vscode/
+.idea/
+
+# Dependencias y builds
+node_modules/
+dist/
+build/
+.venv/
+__pycache__/
+
+# Secretos y entorno local
+.env
+.env.*
+!.env.example
+*.local.json
+
+# Claude Code (ajustes locales)
+.claude/settings.local.json
+
+# Logs
+*.log
+
+# Vite / tests
+dist-ssr/
+coverage/
+*.tsbuildinfo
+
+# APK generadas
+entregas/
+
+# Generadores con datos personales del usuario (no se suben)
+src/dev/*.seed.ts
+
+# Este generador solo lleva datos inventados (encargo 008 de la web): se sube
+!src/dev/datos-inventados.seed.ts
+
+# La copia de ejemplo de la mudanza (encargo 004): solo datos inventados, se sube
+!src/dev/copia-0.5.0.seed.ts
+
+# Lo de casa de quien mantiene la app (encargo 004): fuera del repo público
+CLAUDE.local.md

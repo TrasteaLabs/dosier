@@ -1,0 +1,20 @@
+/* Elegir icono. Solo tokens. */
+
+.icon-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--touch), 1fr));
+  gap: var(--space-1);
+}
+.icon-picker__item {
+  display: grid;
+  place-items: center;
+  height: var(--touch);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-2);
+}
+.icon-picker__item--selected {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}

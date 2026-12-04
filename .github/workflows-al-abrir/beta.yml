@@ -1,0 +1,184 @@
+# Cada cambio de la app que llega a main sale como beta (encargo 004, decisión 0017): check, app compilada, `cap sync`,
+# release firmada, huella comprobada, etiqueta v<versión>-beta.<N> (N, el número de commits) y una «prerelease» con el
+# APK. Solo en push a main: un pull request (de un fork o no) nunca llega aquí, así que nunca ve los secretos. Los
+# secretos solo los ve el trabajo «beta», y solo en los pasos que los usan. Las rutas de abajo son las mismas que mira
+# tools/publicar.sh: si cambian, cambiar las dos.
+# Este fichero vive en .github/workflows-al-abrir/ hasta abrir el repositorio público; entonces pasa a .github/workflows/.
+name: beta
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "android/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "capacitor.config.ts"
+      - "vite.config.ts"
+      - "tsconfig*.json"
+      - "firma.sha256"
+      - ".github/workflows/beta.yml"
+
+permissions:
+  contents: read
+
+# De una en una: la que está en marcha no se corta. Si llegan varios pushes seguidos, GitHub deja en espera solo el
+# último y descarta los de en medio; no se pierde nada, porque la beta del último lleva todos los cambios.
+concurrency:
+  group: beta
+  cancel-in-progress: false
+
+env:
+  LANG: es_ES.UTF-8
+  LC_ALL: es_ES.UTF-8
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: check
+        run: npm run check
+
+  beta:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # crear la etiqueta y la release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # N es el número de commits: con un clonado superficial saldría 1. También trae las etiquetas.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+
+      # Antes de compilar nada: sin huella en firma.sha256 no se puede comprobar la firma, y no se publica.
+      - name: Huella de la firma
+        run: |
+          want=$(grep -v '^#' firma.sha256 | tr -d '[:space:]')
+          [ -n "$want" ] || { echo "::error::firma.sha256 no tiene huella (solo comentarios). Se escribe el día de abrir el repositorio: apksigner verify --print-certs sobre una APK firmada con la clave de Dosier. Sin ella no se publica ninguna beta."; exit 1; }
+
+      - name: Versión
+        id: version
+        run: |
+          name=$(node -p "require('./package.json').version")
+          n=$(git rev-list --count HEAD)
+          echo "$name" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::package.json: version no es X.Y.Z («$name»)"; exit 1; }
+          if git rev-parse -q --verify "refs/tags/v$name" >/dev/null; then
+            echo "::error::La $name ya tiene estable publicada (etiqueta v$name). Sube version en package.json: un encargo, el segundo número; un arreglo, el tercero."
+            exit 1
+          fi
+          build="$name-beta.$n"
+          if git rev-parse -q --verify "refs/tags/v$build" >/dev/null; then
+            echo "::error::La etiqueta v$build ya existe: esta beta ya salió."
+            exit 1
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "n=$n" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "Beta v$build"
+
+      - run: npm ci
+      - name: Compilar la app y sincronizar Android
+        run: |
+          npx vite build
+          npx cap sync android
+
+      - name: Clave de firma
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          [ -n "$RELEASE_KEYSTORE_BASE64" ] || { echo "::error::Falta el secreto RELEASE_KEYSTORE_BASE64 (tools/subir-secretos.ps1)"; exit 1; }
+          umask 077
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+
+      # build.gradle lee la firma de las propiedades DOSIER_* (en el PC, de ~/.gradle/gradle.properties; aquí, de
+      # las variables ORG_GRADLE_PROJECT_*, que Gradle convierte en propiedades).
+      - name: Compilar la release firmada
+        working-directory: android
+        env:
+          ORG_GRADLE_PROJECT_DOSIER_STORE_FILE: ${{ runner.temp }}/release.keystore
+          ORG_GRADLE_PROJECT_DOSIER_STORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_DOSIER_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_DOSIER_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease -PdosierBeta=${{ steps.version.outputs.n }} --console=plain
+
+      - name: Borrar la clave
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
+
+      - name: Comprobar la firma
+        id: apk
+        run: |
+          src="android/app/build/outputs/apk/release/app-release.apk"
+          [ -f "$src" ] || { echo "::error::No está $src"; ls -la android/app/build/outputs/apk/release/ || true; exit 1; }
+          apk="$RUNNER_TEMP/dosier-${{ steps.version.outputs.build }}.apk"
+          cp "$src" "$apk"
+          tools=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)
+          certs=$("$ANDROID_HOME/build-tools/$tools/apksigner" verify --print-certs "$apk")
+          # apksigner escribe una línea por esquema («V2 Signer: certificate SHA-256 digest: …», o «Signer #1 …»):
+          # todas tienen que dar la misma huella, y una sola.
+          digests=$(printf '%s\n' "$certs" | sed -n 's/.*certificate SHA-256 digest: *//p' | tr -d '\r' | tr 'A-F' 'a-f' | sort -u)
+          count=$(printf '%s\n' "$digests" | grep -c . || true)
+          [ "$count" = "1" ] || { echo "::error::El APK tiene $count certificados distintos, se espera 1"; printf '%s\n' "$certs"; exit 1; }
+          got=$(printf '%s' "$digests" | tr -d '[:space:]')
+          want=$(grep -v '^#' firma.sha256 | tr -d '[:space:]' | tr 'A-F' 'a-f')
+          [ -n "$want" ] || { echo "::error::firma.sha256 no tiene huella (solo comentarios): no se puede comprobar la firma"; exit 1; }
+          if [ "$got" != "$want" ]; then
+            echo "::error::El APK no está firmado con la clave de siempre (huella $got, se espera $want). No se publica."
+            exit 1
+          fi
+          # La versión de dentro tiene que ser la de la etiqueta: el actualizador compara las dos.
+          badging=$("$ANDROID_HOME/build-tools/$tools/aapt2" dump badging "$apk" | head -n 1)
+          echo "$badging" | grep -q "versionName='${{ steps.version.outputs.build }}'" || { echo "::error::El APK no dice versionName ${{ steps.version.outputs.build }}: $badging"; exit 1; }
+          echo "Firma correcta: $got"
+          echo "path=$apk" >> "$GITHUB_OUTPUT"
+
+      # La app enseña las notas tal cual, sin Markdown.
+      - name: Notas
+        run: |
+          prev=$(git describe --tags --abbrev=0 --match 'v*-beta.*' HEAD^ 2>/dev/null || true)
+          {
+            if [ -n "$prev" ]; then
+              echo "Cambios desde $prev:"
+              echo
+              git log --no-merges --pretty='- %s' "$prev..HEAD"
+            else
+              echo "Primera beta."
+            fi
+          } > "$RUNNER_TEMP/notas.md"
+          cat "$RUNNER_TEMP/notas.md"
+
+      - name: Publicar la beta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.version.outputs.build }}" "${{ steps.apk.outputs.path }}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "Dosier ${{ steps.version.outputs.name }} beta ${{ steps.version.outputs.n }}" \
+            --notes-file "$RUNNER_TEMP/notas.md"

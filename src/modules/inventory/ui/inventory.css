@@ -1,0 +1,144 @@
+/* Cosas: miniatura de su imagen en las listas. Solo tokens. */
+
+.item-thumb {
+  display: grid;
+  place-items: center;
+  width: var(--lead-size);
+  height: var(--lead-size);
+  border-radius: var(--r-sm);
+  background: var(--ctl-fill);
+  color: var(--ink-2);
+  overflow: hidden;
+}
+.item-thumb.has-image {
+  background: var(--ctl-fill);
+}
+.item-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* La ficha de una cosa (encargo 002): foto grande, nombre, placa de datos y bloques. */
+
+.ficha-photo .cover--banner {
+  aspect-ratio: 4 / 3;
+  margin-top: 0;
+}
+.ficha-photo .cover--banner:not(.has-image) {
+  aspect-ratio: 3 / 1;
+}
+
+.ficha-name {
+  display: block;
+  width: 100%;
+  min-height: var(--touch);
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+}
+.ficha-name h1 {
+  font: var(--type-headline-m);
+  overflow-wrap: anywhere;
+}
+.ficha-name--unnamed h1 {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.ficha-chips {
+  margin: var(--space-2) 0 var(--space-3);
+}
+
+/* Placa de datos: como la de características de un aparato. */
+.data-plate {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border: calc(var(--hairline) * 1.5) solid var(--line-strong);
+  border-radius: var(--r-md);
+}
+.data-plate__rows {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--space-4);
+}
+.data-plate__row {
+  display: contents;
+}
+.data-plate__label {
+  align-self: center;
+  font: var(--type-label-m);
+  color: var(--ink-2);
+}
+.data-plate__row dd {
+  min-width: 0;
+}
+.data-plate__value {
+  display: block;
+  width: 100%;
+  min-height: var(--touch);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: var(--type-body-l);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.data-plate__value--code {
+  font-family: var(--font-figures);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+[data-text='xl'] .data-plate__rows {
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-text='xl'] .data-plate__label {
+  margin-top: var(--space-2);
+}
+
+/* Bloques de la ficha: solo existen si tienen algo. */
+.block .section-header {
+  margin-top: var(--space-4);
+}
+.block-rows {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  padding: 0 var(--space-1);
+}
+.block-rows__row {
+  display: contents;
+}
+.block-rows dt {
+  font: var(--type-body-m);
+  color: var(--ink-2);
+}
+.block-rows dd {
+  min-width: 0;
+  font: var(--type-body-l);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+[data-text='xl'] .block-rows {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+[data-text='xl'] .block-rows dd {
+  margin-bottom: var(--space-2);
+}
+
+.add-data {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-6);
+}
+.warranty-card .icon-btn {
+  align-self: flex-start;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0 0;
+}

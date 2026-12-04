@@ -1,0 +1,111 @@
+import { Capacitor } from '@capacitor/core'
+import { Directory, Filesystem } from '@capacitor/filesystem'
+import { FileOpener } from '@capacitor-community/file-opener'
+import type { FileSource, FileStore } from './types'
+import { readBytes, readBytesFromUri, writeBase64, writeBytes } from './nativeIo'
+
+const DIR = 'attachments'
+const directory = Directory.Data
+
+async function blobToBase64(blob: Blob): Promise<string> {
+  const buffer = new Uint8Array(await blob.arrayBuffer())
+  let binary = ''
+  const chunk = 0x8000
+  for (let i = 0; i < buffer.length; i += chunk) {
+    binary += String.fromCharCode(...buffer.subarray(i, i + chunk))
+  }
+  return btoa(binary)
+}
+
+/**
+ * Archivos en el almacenamiento privado de la app (Android) o en IndexedDB (navegador).
+ * Nada sale del dispositivo.
+ */
+export function capacitorFileStore(): FileStore {
+  const native = Capacitor.isNativePlatform()
+
+  async function sizeOf(path: string): Promise<number> {
+    try {
+      return (await Filesystem.stat({ path, directory })).size
+    } catch {
+      return 0
+    }
+  }
+
+  async function writeFromSource(source: FileSource, path: string) {
+    if (source.kind === 'base64') {
+      await writeBase64(path, source.data, directory)
+      return
+    }
+    if (native) {
+      try {
+        // Copia directa: no pasa el archivo por memoria.
+        await Filesystem.copy({ from: source.path, to: path, toDirectory: directory })
+        return
+      } catch {
+        // Algunas URIs (content://) no se pueden copiar así; se leen y se escriben.
+      }
+    }
+    await writeBytes(path, await readBytesFromUri(source.path), directory)
+  }
+
+  return {
+    async save(source, storageName) {
+      try {
+        await Filesystem.mkdir({ path: DIR, directory, recursive: true })
+      } catch {
+        // Ya existe.
+      }
+      const path = `${DIR}/${storageName}`
+      await writeFromSource(source, path)
+      return { path, size: await sizeOf(path) }
+    },
+    async readBase64(path) {
+      const { data } = await Filesystem.readFile({ path, directory })
+      return typeof data === 'string' ? data : blobToBase64(data)
+    },
+    async readBytes(path) {
+      return readBytes(path, directory)
+    },
+    async displayUrl(path, mimeType) {
+      if (native) {
+        const { uri } = await Filesystem.getUri({ path, directory })
+        return Capacitor.convertFileSrc(uri)
+      }
+      return `data:${mimeType};base64,${await this.readBase64(path)}`
+    },
+    async open(path, mimeType) {
+      if (native) {
+        const { uri } = await Filesystem.getUri({ path, directory })
+        await FileOpener.open({ filePath: uri, contentType: mimeType, openWithDefault: true })
+        return
+      }
+      const bytes = Uint8Array.from(atob(await this.readBase64(path)), (c) => c.charCodeAt(0))
+      const url = URL.createObjectURL(new Blob([bytes], { type: mimeType }))
+      window.open(url, '_blank', 'noopener')
+    },
+    async exists(path) {
+      try {
+        await Filesystem.stat({ path, directory })
+        return true
+      } catch {
+        return false
+      }
+    },
+    async remove(path) {
+      try {
+        await Filesystem.deleteFile({ path, directory })
+      } catch {
+        // Si no existe, no hay nada que borrar.
+      }
+    },
+    async list() {
+      try {
+        const { files } = await Filesystem.readdir({ path: DIR, directory })
+        return files.filter((f) => f.type === 'file').map((f) => `${DIR}/${f.name}`)
+      } catch {
+        return []
+      }
+    },
+  }
+}

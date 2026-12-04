@@ -1,0 +1,8 @@
+/* La letra de la interfaz, dentro de la app (sin internet): Google Sans Flex recortada, con su licencia al lado. */
+@font-face {
+  font-family: 'Google Sans Flex';
+  src: url('./fonts/google-sans-flex.woff2') format('woff2');
+  font-weight: 200 700;
+  font-style: normal;
+  font-display: swap;
+}

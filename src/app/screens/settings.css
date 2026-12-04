@@ -1,0 +1,113 @@
+/* Ajustes y copia de seguridad. Solo tokens. */
+
+.backup-intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  font: var(--type-body-m);
+  color: var(--ink);
+}
+.stack-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+.stack-actions .btn {
+  min-height: var(--touch);
+}
+.warning-line {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  color: var(--ink);
+}
+.warning-line .icon {
+  flex: none;
+  color: var(--danger);
+  margin-top: var(--hairline);
+}
+
+/* Ajustes › Avisos (encargo 003). */
+.section-note + .switch-row {
+  margin-top: var(--space-4);
+}
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--r-lg);
+  font: var(--type-body-m);
+  color: var(--ink);
+}
+.notice > .icon {
+  flex: none;
+}
+.notice--warning {
+  background-color: var(--warm-soft);
+}
+.notice--warning > .icon {
+  color: var(--warm);
+}
+/* Ajustes › Avisos: la nota bajo los chips de antelación, separada de ellos. */
+.chip-row + .section-note {
+  margin-top: var(--space-3);
+}
+
+/* Ajustes › Actualizaciones (encargo 004): la tarjeta del estado, como una tarjeta de cristal con su icono. */
+.update-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, var(--glass-1), var(--glass-2));
+  border: var(--hairline) solid var(--glass-edge);
+  border-top-color: var(--glass-shine);
+  color: var(--ink);
+}
+.update-card > .icon {
+  flex: none;
+  color: var(--accent);
+}
+.update-card--alert > .icon {
+  color: var(--warm);
+}
+.update-card__title {
+  font: var(--type-title-m);
+}
+.update-card__title:focus {
+  outline: none;
+}
+.update-card__text {
+  font: var(--type-body-m);
+  color: var(--ink-2);
+  margin-top: var(--space-1);
+}
+.update-card + .progress {
+  margin-top: var(--space-3);
+}
+.stack-actions:empty {
+  display: none;
+}
+.stack-actions + .section-note {
+  margin-top: var(--space-3);
+}
+.update-notes {
+  font: var(--type-body-m);
+  color: var(--ink);
+  white-space: pre-line;
+  padding: 0 var(--space-1);
+}
+.switch-row + .section-note,
+section + .section-note {
+  margin-top: var(--space-6);
+}
+/* Un enlace dentro de una nota se ve como enlace (Actualizaciones › «Ver todas las versiones»). */
+.section-note a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  font-weight: 500;
+}

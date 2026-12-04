@@ -1,0 +1,148 @@
+import { useCallback, useEffect, useState } from 'react'
+import { App as CapApp } from '@capacitor/app'
+import { notifyPermission, remindersSupported, requestNotifyPermission, type NotifyPermission } from '../../core/notifications'
+import { getReminderSettings, REMINDER_OFFSETS, setReminderSettings, type ReminderSettings } from '../../core/reminders'
+import { useDbMutation, useDbQuery } from '../../core/services'
+import { Chip, SectionHeader, Skeleton, SwitchRow } from '../../core/ui/components'
+import { useScene } from '../../core/ui/scene'
+import { useSnackbar } from '../../core/ui/Snackbar'
+import { Icon } from '../../core/ui/symbols/Icon'
+import { Page, TopAppBar } from '../../core/ui/TopAppBar'
+import './settings.css'
+
+const OFFSET_LABEL: Record<number, string> = { 30: '30 días antes', 7: '7 días antes', 0: 'El mismo día' }
+
+/** «30 y 7 días antes y el mismo día» */
+export function offsetsText(offsets: number[]): string {
+  const days = offsets.filter((o) => o > 0)
+  const parts = days.length ? [`${days.join(' y ')} días antes`] : []
+  if (offsets.includes(0)) parts.push('el mismo día')
+  const s = parts.join(' y ')
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+export const remindersSummary = (s: ReminderSettings | undefined, permission?: NotifyPermission | null) =>
+  !s?.enabled ? 'Apagados' : permission === 'denied' || permission === 'prompt' ? 'Encendidos, pero falta el permiso de Android' : `Encendidos · ${offsetsText(s.offsets)}`
+
+/** El permiso de avisos de Android, mirado otra vez al volver a la app (se pudo cambiar en los ajustes del móvil). */
+export function usePermission() {
+  const [permission, setPermission] = useState<NotifyPermission | null>(null)
+  const refresh = useCallback(() => {
+    notifyPermission()
+      .then(setPermission)
+      .catch(() => setPermission('denied'))
+  }, [])
+  useEffect(() => {
+    refresh()
+    if (!remindersSupported()) return
+    const sub = CapApp.addListener('resume', refresh)
+    return () => void sub.then((s) => s.remove())
+  }, [refresh])
+  return [permission, setPermission] as const
+}
+
+/**
+ * Ajustes › Avisos (encargo 003): apagados por defecto. El permiso de Android se pide al
+ * encenderlos; si se niega, aquí se explica cómo darlo. Dentro, con cuánta antelación.
+ */
+export function RemindersSettingsScreen() {
+  useScene({ work: true })
+  const snackbar = useSnackbar()
+  const supported = remindersSupported()
+  const [permission, setPermission] = usePermission()
+  const [busy, setBusy] = useState(false)
+  const { data: settings } = useDbQuery(['settings', 'reminders'], ({ db }) => getReminderSettings(db))
+  const save = useDbMutation(({ db }, s: ReminderSettings) => setReminderSettings(db, s))
+
+  if (!settings) return <Skeleton />
+
+  async function toggle(next: boolean) {
+    if (!settings) return
+    if (!next) {
+      await save.mutateAsync({ ...settings, enabled: false })
+      snackbar('Avisos apagados')
+      return
+    }
+    setBusy(true)
+    try {
+      // Se pide aunque lo negara antes: Android vuelve a preguntar una vez más y, si ya no, contesta «no» sin diálogo.
+      let p = await notifyPermission()
+      if (p !== 'granted') p = await requestNotifyPermission()
+      setPermission(p)
+      if (p !== 'granted') return
+      await save.mutateAsync({ ...settings, enabled: true })
+      snackbar('Avisos encendidos')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function toggleOffset(o: number) {
+    if (!settings) return
+    const has = settings.offsets.includes(o)
+    // Al menos una: para no avisar nunca, se apaga el interruptor.
+    if (has && settings.offsets.length === 1) return
+    const offsets = has ? settings.offsets.filter((x) => x !== o) : [...settings.offsets, o]
+    void save.mutateAsync({ ...settings, offsets })
+  }
+
+  const denied = supported && permission === 'denied'
+  // Sin permiso no hay avisos aunque estén guardados como encendidos (p. ej., tras restaurar una copia en otro móvil).
+  const missing = supported && (permission === 'denied' || permission === 'prompt')
+  const on = settings.enabled && !missing
+  const status = on ? 'Hacia las 10 de la mañana' : settings.enabled && missing && !denied ? 'Enciéndelos para dar permiso a Android' : 'Apagados'
+
+  return (
+    <>
+      <TopAppBar title="Avisos" back large />
+      <Page>
+        <p className="section-note">
+          El móvil te avisa, sin abrir la app, de lo que va a vencer: la ITV, el seguro, garantías, documentos y lo que toque de mantenimiento. Se
+          programan en el propio móvil; no hace falta internet.
+        </p>
+
+        <SwitchRow
+          label="Avisos de vencimientos"
+          supporting={!supported ? 'En el navegador no hay avisos: funcionan en la app del móvil.' : status}
+          checked={on}
+          disabled={!supported || busy}
+          onChange={toggle}
+        />
+
+        {denied && (
+          <div className="notice notice--warning" role="status">
+            <Icon name="notifications_off" size="l" />
+            <p>
+              Android no deja a Dosier mostrar avisos. Para darle permiso, abre los ajustes del móvil › Aplicaciones › Dosier › Notificaciones y activa
+              «Permitir notificaciones». Después vuelve aquí y enciéndelos.
+            </p>
+          </div>
+        )}
+
+        {on && (
+          <>
+            <section aria-labelledby="rem-when">
+              <SectionHeader id="rem-when">Con cuánta antelación</SectionHeader>
+              <div className="chip-row chip-row--wrap" role="group" aria-label="Con cuánta antelación">
+                {REMINDER_OFFSETS.map((o) => (
+                  <Chip key={o} selected={settings.offsets.includes(o)} onClick={() => toggleOffset(o)}>
+                    {OFFSET_LABEL[o]}
+                  </Chip>
+                ))}
+              </div>
+              <p className="section-note">Si el mismo día toca avisar de varias cosas, llega un solo aviso que las cuenta. Lo que vence por kilómetros sale en Inicio, sin aviso.</p>
+            </section>
+
+            <section aria-labelledby="rem-help">
+              <SectionHeader id="rem-help">Si no llegan</SectionHeader>
+              <p className="section-note">
+                Algunos móviles paran las apps en segundo plano para ahorrar batería. En los ajustes del móvil, busca Dosier y deja activado el inicio
+                automático y la batería sin restricciones.
+              </p>
+            </section>
+          </>
+        )}
+      </Page>
+    </>
+  )
+}

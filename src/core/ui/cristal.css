@@ -1,0 +1,83 @@
+/*
+ * Lo común de Cristal: la escena, los materiales, la capa de estado al pulsar y el foco.
+ * Se carga después de tokens.css y base.css.
+ */
+
+/* ---------- La escena: quieta, detrás de todo ---------- */
+.scene {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  --scene-top: var(--scene-sage);
+  --scene-bottom: var(--scene-clay);
+  background:
+    radial-gradient(130% 55% at 18% -8%, var(--scene-top), transparent 72%),
+    radial-gradient(120% 50% at 88% 108%, var(--scene-bottom), transparent 70%),
+    radial-gradient(90% 40% at 75% 18%, var(--scene-glow), transparent 70%),
+    var(--paper);
+  transition:
+    --scene-top var(--dur-scene) var(--ease-standard),
+    --scene-bottom var(--dur-scene) var(--ease-standard);
+}
+
+.scene[data-tint] {
+  --scene-top: color-mix(in srgb, var(--scene-color) var(--scene-tint), transparent);
+}
+
+/* ---------- Materiales (cristal.md §5) ---------- */
+
+/* Translúcido: tarjetas, listas y chips sobre la escena. Sin desenfoque: se separan por tono, no por sombra. */
+.glass {
+  background: linear-gradient(180deg, var(--glass-1), var(--glass-2));
+  border: var(--hairline) solid var(--glass-edge);
+  border-top-color: var(--glass-shine);
+}
+
+/* Cristal: solo las dos barras fijas (la superior y la de navegación). Con reducir transparencia, opaco. */
+.glass--bar {
+  background: linear-gradient(180deg, var(--glass-bar-1), var(--glass-bar-2));
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+/* Opaco: hojas, diálogos, menús y avisos. */
+.glass--opaque {
+  background: var(--sheet);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ---------- Al pulsar: la capa de estado de M3 y el hundido a 0,97 (solo web), sin seguir al dedo ---------- */
+:where(button, a[href], [role='button'], [role='tab'], [role='link'], [role='radio'], [role='option']):not(:disabled, [aria-disabled='true'], [data-light='off']):active {
+  background-image: var(--state-layer);
+}
+
+@media (hover: hover) {
+  :where(button, a[href], [role='button'], [role='tab'], [role='link'], [role='radio'], [role='option']):not(:disabled, [aria-disabled='true'], [data-light='off']):hover:not(:active) {
+    background-image: var(--state-layer-hover);
+  }
+}
+
+:where(button, a[href], [role='button'], [role='tab'], [role='link'], [role='radio'], [role='option']) {
+  transition: scale var(--dur-sink) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, a[href], [role='button'], [role='tab'], [role='link'], [role='radio'], [role='option']):not(:disabled, [aria-disabled='true'], [data-light='off'], [data-gesture] *):active {
+    scale: var(--sink-scale);
+  }
+}
+
+/* ---------- Foco con teclado: aro de 2 px a 2 px de separación ---------- */
+:focus-visible {
+  outline: var(--focus-ring) solid var(--focus);
+  outline-offset: var(--focus-gap);
+}
+
+/* ---------- Esperar: esqueletos del tamaño de lo que viene ---------- */
+.bone {
+  display: block;
+  background: var(--skeleton);
+  border-radius: var(--r-mark);
+}

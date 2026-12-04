@@ -1,0 +1,56 @@
+/* Imagen principal de una ficha. Solo tokens. */
+
+.cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.cover img {
+  border-radius: inherit;
+}
+.cover--avatar {
+  width: var(--hero-icon);
+  height: var(--hero-icon);
+  border-radius: var(--r-lg);
+}
+.cover--banner {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin: var(--space-2) 0 var(--space-3);
+  border-radius: var(--r-card);
+  background: var(--ctl-fill);
+  color: var(--ink-2);
+}
+.cover.has-image {
+  background: var(--ctl-fill);
+}
+.cover--avatar.has-image img {
+  object-fit: cover;
+}
+.cover__badge {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  display: grid;
+  place-items: center;
+  width: var(--avatar-s);
+  height: var(--avatar-s);
+  border-radius: var(--r-full);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.cover--avatar .cover__badge {
+  right: calc(-1 * var(--hairline) * 2);
+  bottom: calc(-1 * var(--hairline) * 2);
+  width: calc(var(--avatar-s) - var(--space-1));
+  height: calc(var(--avatar-s) - var(--space-1));
+}
+.cover--avatar .cover__badge .icon {
+  width: calc(var(--icon-s) - var(--space-1));
+  height: calc(var(--icon-s) - var(--space-1));
+}

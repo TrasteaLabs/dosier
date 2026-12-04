@@ -20,7 +20,7 @@ import { addWebLink } from '../core/webLinks'
 import { createPerson } from '../core/people'
 
 /** El día de las capturas: se cambia aquí si se repiten otro día. */
-const HOY = '2026-11-29'
+const HOY = '2026-12-04'
 /** La fecha `dias` días después de HOY, en `AAAA-MM-DD`. */
 const en = (dias: number) => {
   const d = new Date(`${HOY}T12:00:00Z`)

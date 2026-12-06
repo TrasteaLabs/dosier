@@ -14,8 +14,10 @@ Actualizado: 2026-12-04
 - **001 · Dosier en Cristal** (0.3.0).
 - 0.2: módulo Documentos, escáner (ML Kit), «Compartir», buscador y copia con todo. 0.1: Hogar, Vehículos, adjuntos, buscador y copia `.zip`.
 
+## Del usuario
+- [fuera] Mira en Play Console si Dosier ya sale «Registrado» y avísame, que la web espera a eso para poner su enlace · 004 · 2026-12-04
+
 ## Siguiente
-- Mirar que el registro del paquete en Play Console pasa a «Registrado».
 - Después: Drive (0010) e IA (0011), ya con internet.
 - Retoques menores apuntados en las entregas 001 y 002, que no están en este repo (Deshacer desde el formulario y la persona, dos Esc con hojas apiladas, archivos sueltos si un alta falla a medias, «Documentos» cortado a 360 px).
 

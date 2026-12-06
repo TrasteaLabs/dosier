@@ -5,7 +5,7 @@ Actualizado: 2026-12-04
 ## Encargo en curso
 004-preparar-publicacion · fase: entregado (0.6.0 publicada)
 
-- **004 · Preparar la publicación, parte 1** (0.6.0): identificador `com.trastealabs.dosier`, actualizador desde GitHub (Ajustes › Actualizaciones), «Traer una copia» en Inicio para la mudanza, lo de casa fuera (`CLAUDE.local.md` y el cazador `src/casaFuera.test.ts`), licencia GPL-3.0 con permiso adicional, documentos públicos y Acerca de, flujos de GitHub y las guías del día de abrir. Decisión [0017](docs/decisiones/0017-publicar-en-trastea-labs.md). Vuelta atrás: etiqueta `antes-004`.
+- **004 · Preparar la publicación, parte 1** (0.6.0): identificador `com.trastealabs.dosier`, actualizador desde GitHub (Ajustes › Actualizaciones), «Traer una copia» en Inicio para la mudanza, lo de casa fuera (`CLAUDE.local.md` y el cazador `src/casaFuera.test.ts`), licencia GPL-3.0 con permiso adicional, documentos públicos y Acerca de, flujos de GitHub y las guías del día de abrir. Decisión [0017](docs/decisiones/0017-publicar-en-trastea-labs.md). Vuelta atrás: etiqueta `antes-004` (del historial de antes del corte; no está en este repo).
 - **Parte 2** (04/12/2026): repositorio público `TrasteaLabs/dosier` con el historial cortado, clave de firma nueva con su huella en `firma.sha256`, flujos activos, beta `v0.6.0-beta.2` y estable `v0.6.0` publicadas, ajustes de seguridad y reglas del repo puestos. Los datos de quien mantiene la app ya están en la app nueva y la de antes está desinstalada. El paquete está dado de alta en Play Console con la huella de `firma.sha256`, en revisión por Google desde el 04/12/2026.
 
 ## Hecho
@@ -17,7 +17,7 @@ Actualizado: 2026-12-04
 ## Siguiente
 - Mirar que el registro del paquete en Play Console pasa a «Registrado».
 - Después: Drive (0010) e IA (0011), ya con internet.
-- Retoques menores apuntados en las entregas 001 y 002 (Deshacer desde el formulario y la persona, dos Esc con hojas apiladas, archivos sueltos si un alta falla a medias, «Documentos» cortado a 360 px).
+- Retoques menores apuntados en las entregas 001 y 002, que no están en este repo (Deshacer desde el formulario y la persona, dos Esc con hojas apiladas, archivos sueltos si un alta falla a medias, «Documentos» cortado a 360 px).
 
 ## Decisiones y por qué
 - Los papeles del coche y de la casa están en Documentos, enlazados a su ficha: un solo sitio donde buscar. Los manuales y facturas de las cosas se quedan como adjuntos de la cosa.

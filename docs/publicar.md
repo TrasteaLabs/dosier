@@ -10,7 +10,7 @@ Todo lo que está en git, menos lo de casa:
 - **Lo que es solo de casa** va en `CLAUDE.local.md`, fuera de git.
 - **Los datos de prueba** son inventados. Los datos reales (copias de seguridad, semillas de desarrollo con el inventario de casa) no se suben nunca: `.gitignore` deja fuera `entregas/` y `src/dev/*.seed.ts`, salvo los generadores de datos inventados. La única copia del repo, `src/core/fixtures/copia-0.5.0.zip`, es de ejemplo.
 - **Claves y secretos**, nunca. La firma de las versiones vive fuera del repo; en GitHub, en los secretos del repositorio. En el repo solo está su huella pública, `firma.sha256`.
-- **Los encargos 001 a 004** (`docs/encargos/`) cuentan cómo se usa la app en casa y no van al repo público: el corte los deja fuera y se guardan aparte. Desde la publicación, los encargos nuevos se escriben en el repo público y el cazador los mira como todo lo demás (solo se salta esos cuatro).
+- **Los encargos 001 a 004** (`docs/encargos/`) cuentan cómo se usa la app en casa y no van al repo público: el corte los dejó fuera y no están en este repo ni en su historial. Desde la publicación, los encargos nuevos se escriben en el repo público y el cazador los mira como todo lo demás (solo se salta esos cuatro).
 
 ### Imágenes revisadas
 

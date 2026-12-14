@@ -15,7 +15,7 @@ Actualizado: 2026-12-04
 - 0.2: módulo Documentos, escáner (ML Kit), «Compartir», buscador y copia con todo. 0.1: Hogar, Vehículos, adjuntos, buscador y copia `.zip`.
 
 ## Del usuario
-- [fuera] Mira en Play Console si Dosier ya sale «Registrado» y avísame, que la web espera a eso para poner su enlace · 004 · 2026-12-04
+- Nada.
 
 ## Siguiente
 - Después: Drive (0010) e IA (0011), ya con internet.

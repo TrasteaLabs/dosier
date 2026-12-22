@@ -3,7 +3,7 @@
 Actualizado: 2026-12-22
 
 ## Encargo en curso
-006-a-mano · fase: construcción (bloque 6 de 8)
+006-a-mano · fase: construcción (bloque 7 de 8)
 
 - **006 · A mano** (0.8.0): diseño y funciones. Plan en [docs/encargos/006-a-mano/plan.md](docs/encargos/006-a-mano/plan.md).
 

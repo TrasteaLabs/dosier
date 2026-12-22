@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { useDbQuery } from '../../../core/services'
-import { listPeople, type Person } from '../../../core/people'
+import { useDbMutation, useDbQuery } from '../../../core/services'
+import { createPerson, listPeople, type Person } from '../../../core/people'
 import { Button, IconButton, ListItem, SectionHeader } from '../../../core/ui/components'
 import { ChoiceSheet, copyText, useLongPress } from '../../../core/ui/editSheets'
 import { TextField } from '../../../core/ui/fields'
@@ -216,6 +216,7 @@ export const PersonDot = ({ person }: { person: Pick<Person, 'name' | 'color'> }
 /** «De quién es»: elegir una persona (o nadie en concreto). */
 export function PersonSheet({ open, onClose, current, onPick }: { open: boolean; onClose: () => void; current: string | null; onPick: (id: string | null) => Promise<void> }) {
   const { data: people = [] } = usePeople()
+  const create = useDbMutation(({ db }, name: string) => createPerson(db, name))
   return (
     <ChoiceSheet
       open={open}
@@ -225,7 +226,7 @@ export function PersonSheet({ open, onClose, current, onPick }: { open: boolean;
       current={current}
       onPick={onPick}
       noneLabel="De nadie en concreto"
-      footer={!people.length ? <p className="section-note">Aún no hay personas. Añádelas en Ajustes › Personas.</p> : undefined}
+      create={{ label: 'Nueva persona', field: 'Nombre', onCreate: create.mutateAsync }}
     />
   )
 }

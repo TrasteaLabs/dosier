@@ -23,6 +23,7 @@ import { eventTypeInfo, getEvent, listAllEvents, upcomingNext, type VehicleEvent
 import { eventHeadline } from './eventText'
 import { paperFields } from '../../core/search'
 import { itemFields } from '../inventory/search'
+import { GoneScreen } from '../inventory/ui/GoneScreen'
 import { EventScreen } from './EventScreen'
 import { HistoryScreen } from './HistoryScreen'
 import { VehicleDetailScreen } from './VehicleDetailScreen'
@@ -95,6 +96,7 @@ export const vehiclesModule: AppModule = {
   },
   routes: [
     { path: '/vehiculos', element: <VehiclesScreen /> },
+    { path: '/vehiculos/ya-no-estan', element: <GoneScreen module="vehicles" /> },
     { path: '/vehiculos/:id', element: <VehicleDetailScreen /> },
     { path: '/vehiculos/:id/historial', element: <HistoryScreen /> },
     { path: '/vehiculos/:id/apunte/:eventId', element: <EventScreen /> },

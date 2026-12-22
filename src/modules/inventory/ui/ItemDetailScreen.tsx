@@ -8,7 +8,7 @@ import { Chip, EmptyState, IconButton, ListItem, ProgressBar, Skeleton, Tag } fr
 import { Dialog, useConfirm } from '../../../core/ui/Dialog'
 import { ChoiceSheet, FieldSheet, valueOrNull } from '../../../core/ui/editSheets'
 import { PendingBanner, useRememberOpened } from '../../../core/ui/entries'
-import { iconFor } from '../../../core/ui/icons'
+import { iconFor, roomIcon } from '../../../core/ui/icons'
 import { useSnackbar } from '../../../core/ui/Snackbar'
 import { Icon } from '../../../core/ui/symbols/Icon'
 import { Page, TopAppBar } from '../../../core/ui/TopAppBar'
@@ -18,6 +18,8 @@ import { useToday } from '../../../core/ui/today'
 import { addYears, daysBetween, todayIso } from '../../../core/util'
 import { inventoryConfig } from '../config'
 import {
+  createCategory,
+  createLocation,
   deleteItem,
   deletedAtOf,
   distinctValues,
@@ -128,6 +130,8 @@ export function ItemDetailScreen() {
   const { data: links = [] } = useWebLinks(owner)
 
   const patch = useDbMutation(({ db }, p: Partial<ItemInput>) => updateItem(db, id, p))
+  const newCategory = useDbMutation(({ db }, name: string) => createCategory(db, data!.item.module, name))
+  const newRoom = useDbMutation(({ db }, name: string) => createLocation(db, data!.item.module, name, roomIcon(name)))
   const done = useDbMutation(({ db }) => markItemDone(db, id))
   const undoDone = useDbMutation(({ db }, since: string) => markItemPending(db, id, since))
   const setStatus = useDbMutation(({ db }, s: ItemStatus) => setItemStatus(db, id, s))
@@ -335,6 +339,7 @@ export function ItemDetailScreen() {
         current={category?.id ?? null}
         onPick={(v) => save({ categoryId: v })}
         noneLabel="Sin categoría"
+        create={{ label: 'Nueva categoría', field: 'Nombre de la categoría', onCreate: newCategory.mutateAsync }}
       />
       <ChoiceSheet
         open={sheet === 'location'}
@@ -344,6 +349,7 @@ export function ItemDetailScreen() {
         current={location?.id ?? null}
         onPick={(v) => save({ locationId: v })}
         noneLabel="Sin indicar"
+        create={{ label: 'Nueva habitación', field: 'Nombre de la habitación', onCreate: newRoom.mutateAsync }}
       />
       <PersonSheet open={sheet === 'person'} onClose={close} current={item.personId} onPick={(v) => save({ personId: v })} />
       <ExtraSheet open={sheet === 'extra'} onClose={close} initial={item.extra} suggestions={suggestions?.labels ?? []} onSave={(extra) => save({ extra })} />

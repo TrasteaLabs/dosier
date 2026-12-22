@@ -42,6 +42,8 @@ export interface CasaSection {
   icon?: string | null
   /** La habitación o categoría de la sección, para añadir directamente en ella. */
   preset?: Record<string, string>
+  /** Su pantalla, con todo lo que hay en ella. */
+  to?: string
   items: Item[]
 }
 
@@ -66,13 +68,14 @@ export function casaSections(items: Item[], view: CasaView, locations: Location[
   if (view === 'az') return items.length ? [{ key: 'az', title: null, items: sortByName(items) }] : []
   const groups: { id: string; name: string; icon: string | null }[] = view === 'rooms' ? locations : categories
   const field = view === 'rooms' ? 'locationId' : 'categoryId'
+  const path = (id: string) => `/hogar/${view === 'rooms' ? 'estancia' : 'categoria'}/${id}`
   const sections: CasaSection[] = []
   for (const g of groups) {
     const mine = items.filter((i) => i[field] === g.id)
-    if (mine.length) sections.push({ key: g.id, title: g.name, icon: g.icon, preset: { [field]: g.id }, items: sortByName(mine) })
+    if (mine.length) sections.push({ key: g.id, title: g.name, icon: g.icon, preset: { [field]: g.id }, to: path(g.id), items: sortByName(mine) })
   }
   const known = new Set(groups.map((g) => g.id))
   const rest = items.filter((i) => !i[field] || !known.has(i[field]!))
-  if (rest.length) sections.push({ key: 'none', title: view === 'rooms' ? 'Sin habitación' : 'Sin categoría', items: sortByName(rest) })
+  if (rest.length) sections.push({ key: 'none', title: view === 'rooms' ? 'Sin habitación' : 'Sin categoría', to: path('ninguna'), items: sortByName(rest) })
   return sections
 }

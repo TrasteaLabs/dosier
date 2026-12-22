@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { SEARCH_SHOWN } from '../../core/search'
-import { EmptyState, IconButton, ListGroup, ListItem, SectionHeader, Tag } from '../../core/ui/components'
+import { EmptyState, IconButton, ListGroup, ListItem, SectionHeader, SkeletonRows, Tag } from '../../core/ui/components'
 import { PaperThumb } from '../../core/ui/PaperThumb'
 import { useScene } from '../../core/ui/scene'
 import { Page } from '../../core/ui/TopAppBar'
@@ -69,11 +69,7 @@ export function SearchScreen() {
             Cosas, vehículos y papeles, por su nombre o por lo que tengan apuntado: marca, matrícula, nº de póliza, taller, tienda, de quién es o las notas.
           </EmptyState>
         ) : loading ? (
-          <div className="skeleton" role="status" aria-busy="true">
-            <span className="skeleton__row" aria-hidden />
-            <span className="skeleton__row" aria-hidden />
-            <span className="sr-only">Buscando</span>
-          </div>
+          <SkeletonRows label="Buscando" />
         ) : total === 0 ? (
           <EmptyState icon="search_off" title="Sin resultados">
             No encuentro nada con «{searched}». Prueba con menos palabras o con otra forma de decirlo.

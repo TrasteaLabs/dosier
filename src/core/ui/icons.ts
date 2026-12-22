@@ -1,3 +1,5 @@
+import { normalizeText } from '../util'
+
 /**
  * Iconos que se pueden elegir para habitaciones, categorías, carpetas y tipos. Se guardan por nombre en la base de
  * datos (los nombres de siempre); `iconFor` (storedIcons.ts) los traduce a su Material Symbol al dibujarlos.
@@ -40,6 +42,9 @@ export const ROOM_SUGGESTIONS: { name: string; icon: string }[] = [
   { name: 'Terraza', icon: 'flower' },
   { name: 'Garaje', icon: 'car' },
 ]
+
+/** El icono de una habitación nueva por su nombre («Baño de abajo»), o la puerta de siempre. */
+export const roomIcon = (name: string) => ROOM_SUGGESTIONS.find((r) => normalizeText(name).startsWith(normalizeText(r.name)))?.icon ?? 'door'
 
 /** Nombres de los iconos para lectores de pantalla. */
 export const ICON_LABELS: Record<string, string> = {

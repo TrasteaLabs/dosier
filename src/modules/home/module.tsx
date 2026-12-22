@@ -20,6 +20,7 @@ import {
 } from '../inventory/repo'
 import { itemFields } from '../inventory/search'
 import { paperFields } from '../../core/search'
+import { GoneScreen } from '../inventory/ui/GoneScreen'
 import { HomeModuleScreen } from './HomeModuleScreen'
 import { PlaceScreen } from './PlaceScreen'
 import { RoomsSettingsScreen } from './RoomsSettingsScreen'
@@ -67,6 +68,7 @@ export const homeModule: AppModule = {
   },
   routes: [
     { path: '/hogar', element: <HomeModuleScreen /> },
+    { path: '/hogar/ya-no-estan', element: <GoneScreen module="home" /> },
     { path: '/hogar/vivienda', element: <DwellingScreen /> },
     { path: '/hogar/estancia/:id', element: <PlaceScreen by="location" /> },
     { path: '/hogar/categoria/:id', element: <PlaceScreen by="category" /> },

@@ -11,6 +11,7 @@ import type { IconName } from '../../core/ui/symbols/names'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
 import { useToday } from '../../core/ui/today'
 import { ATTENTION_DAYS, daysBetween } from '../../core/util'
+import { GoneLink } from '../inventory/ui/GoneScreen'
 import { listVehicles, type Vehicle } from './repo'
 
 export const vehicleIcon = (v: Pick<Vehicle['details'], 'vehicleType'>) : IconName => (v.vehicleType === 'motorcycle' ? 'two_wheeler' : 'directions_car')
@@ -91,6 +92,7 @@ export function VehiclesScreen() {
             })}
           </div>
         )}
+        <GoneLink module="vehicles" to="/vehiculos/ya-no-estan" />
       </Page>
       <Fab icon="add" label="Añadir vehículo" onClick={() => add({ kind: 'vehicle' })} />
     </>

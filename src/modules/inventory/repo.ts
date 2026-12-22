@@ -461,6 +461,11 @@ export async function listRecentItems(db: Db, module: string, limit: number, kin
   return rows.map(itemFromRow)
 }
 
+export async function listGone(db: Db, module: string): Promise<Item[]> {
+  const rows = await db.query<ItemRow>(`SELECT * FROM inv_items WHERE module = ? AND status <> 'active' AND deleted_at IS NULL ORDER BY updated_at DESC, name COLLATE NOCASE`, [module])
+  return rows.map(itemFromRow)
+}
+
 export async function setItemStatus(db: Db, id: string, status: ItemStatus): Promise<void> {
   await db.run('UPDATE inv_items SET status = ?, updated_at = ? WHERE id = ?', [status, nowIso(), id])
 }

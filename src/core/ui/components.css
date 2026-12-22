@@ -355,6 +355,17 @@
   font: var(--type-title-m);
   color: var(--ink);
 }
+.section-header__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--touch);
+  color: inherit;
+}
+.section-header__link .icon {
+  flex: none;
+  color: var(--ink-2);
+}
 
 .empty-state {
   display: flex;
@@ -527,6 +538,9 @@
   padding: calc(var(--safe-top) + var(--space-6)) var(--page-margin);
   max-width: var(--content-max);
   margin: 0 auto;
+}
+.skeleton--rows {
+  padding: var(--space-2) 0;
 }
 .skeleton__title,
 .skeleton__row {

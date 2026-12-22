@@ -16,6 +16,7 @@ import {
   extraLabelSuggestions,
   getItem,
   listCategories,
+  listGone,
   listItems,
   listLocations,
   reorderLocations,
@@ -120,6 +121,23 @@ describe('cosas', () => {
     expect(await listItems(db, { module: 'home' })).toHaveLength(0)
     expect(await listItems(db, { module: 'home', includeArchived: true })).toHaveLength(1)
     expect(await searchIn(db, homeModule, 'tele')).toHaveLength(1)
+  })
+
+  it('«Ya no están»: nada, varias (lo último primero) y sin las borradas ni las de otro módulo', async () => {
+    await createItem(db, 'home', { name: 'Horno' })
+    expect(await listGone(db, 'home')).toEqual([])
+    const [tele, silla, vaso] = [await createItem(db, 'home', { name: 'Tele' }), await createItem(db, 'home', { name: 'Silla' }), await createItem(db, 'home', { name: 'Vaso' })]
+    const moto = await createItem(db, 'vehicles', { name: 'Moto' }, 'vehicle')
+    await setItemStatus(db, tele, 'sold')
+    await setItemStatus(db, silla, 'gifted')
+    await setItemStatus(db, vaso, 'discarded')
+    await setItemStatus(db, moto, 'sold')
+    await db.run("UPDATE inv_items SET updated_at = '2026-01-01T00:00:00.000Z' WHERE id = ?", [tele])
+    await deleteItem(db, vaso)
+    expect((await listGone(db, 'home')).map((i) => [i.name, i.status])).toEqual([['Silla', 'gifted'], ['Tele', 'sold']])
+    expect((await listGone(db, 'vehicles')).map((i) => i.name)).toEqual(['Moto'])
+    await setItemStatus(db, silla, 'active') // vuelve a su sitio
+    expect((await listGone(db, 'home')).map((i) => i.name)).toEqual(['Tele'])
   })
 
   it('el borrado es lógico y se lleva los accesorios', async () => {

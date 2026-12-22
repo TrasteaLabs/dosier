@@ -158,10 +158,19 @@ export function Card({ children, variant = 'filled', className }: { children: Re
   return <section className={cx('card', `card--${variant}`, className)}>{children}</section>
 }
 
-export function SectionHeader({ children, action, id }: { children: ReactNode; action?: ReactNode; id?: string }) {
+export function SectionHeader({ children, action, id, to }: { children: ReactNode; action?: ReactNode; id?: string; /** Pantalla con todo lo de esta sección. */ to?: string }) {
   return (
     <div className="section-header">
-      <h2 id={id}>{children}</h2>
+      <h2 id={id}>
+        {to ? (
+          <Link to={to} className="section-header__link">
+            <span>{children}</span>
+            <Symbol name="chevron_right" size="m" />
+          </Link>
+        ) : (
+          children
+        )}
+      </h2>
       {action}
     </div>
   )
@@ -281,6 +290,18 @@ export function Skeleton({ label = 'Abriendo', rows = 4 }: { label?: string; row
   return (
     <div className="skeleton" role="status" aria-busy="true">
       <span className="skeleton__title" aria-hidden />
+      {Array.from({ length: rows }, (_, i) => (
+        <span key={i} className="skeleton__row" aria-hidden />
+      ))}
+      <span className="sr-only">{label}</span>
+    </div>
+  )
+}
+
+/** Mientras se lee una lista, con la barra de título ya puesta: el hueco de sus filas. */
+export function SkeletonRows({ label = 'Abriendo', rows = 4 }: { label?: string; rows?: number }) {
+  return (
+    <div className="skeleton skeleton--rows" role="status" aria-busy="true">
       {Array.from({ length: rows }, (_, i) => (
         <span key={i} className="skeleton__row" aria-hidden />
       ))}

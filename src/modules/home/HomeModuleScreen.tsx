@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type UIEvent } from 'react'
 import { Link } from 'react-router'
 import { listCovers } from '../../core/attachments'
 import { usePapers } from '../../core/ui/AttachmentsSection'
@@ -14,6 +14,7 @@ import { Page, TopAppBar } from '../../core/ui/TopAppBar'
 import { useToday } from '../../core/ui/today'
 import { createLocation, listCategories, listItems, listLocations, type Category, type Item } from '../inventory/repo'
 import { PersonDot, usePeople } from '../inventory/ui/blocks'
+import { GoneLink } from '../inventory/ui/GoneScreen'
 import { ItemRow } from '../inventory/ui/ItemRow'
 import { casaSections, loadCasaPrefs, saveCasaPrefs, type CasaPrefs, type CasaView } from './casa'
 import { DWELLING_OWNER, getDwelling } from './dwelling'
@@ -23,6 +24,15 @@ const plural = (n: number) => (n === 1 ? '1 cosa' : `${n} cosas`)
 function subtitleOf(item: Item, categories: Category[]) {
   return [item.brand, item.model].filter(Boolean).join(' ') || categories.find((c) => c.id === item.categoryId)?.name
 }
+
+/** Por dónde iba cada fila que se desliza de lado: al volver de una ficha sigue ahí (la pantalla se monta de nuevo). */
+const rowPositions = new Map<string, number>()
+const keepRow = (key: string) => ({
+  ref: (el: HTMLUListElement | null) => {
+    if (el) el.scrollLeft = rowPositions.get(key) ?? 0
+  },
+  onScroll: (e: UIEvent<HTMLUListElement>) => void rowPositions.set(key, e.currentTarget.scrollLeft),
+})
 
 /**
  * Casa (antes «Hogar»): las cosas con su foto, en cuadrícula o lista, por habitación, por
@@ -160,6 +170,7 @@ export function HomeModuleScreen() {
               <section key={s.key} className="casa-section" aria-label={s.title ?? 'Todas'}>
                 {s.title && (
                   <SectionHeader
+                    to={s.to}
                     action={
                       s.preset ? (
                         <IconButton icon="add" label={`Añadir en ${s.title}`} onClick={() => add({ kind: 'home-item', preset: s.preset })} />
@@ -170,7 +181,7 @@ export function HomeModuleScreen() {
                   </SectionHeader>
                 )}
                 {grid ? (
-                  <ul className={s.title ? 'thing-row' : 'thing-grid'} aria-label={s.title ?? 'Todas'}>
+                  <ul className={s.title ? 'thing-row' : 'thing-grid'} aria-label={s.title ?? 'Todas'} {...(s.title ? keepRow(`${prefs.view}:${s.key}`) : {})}>
                     {s.items.map((i) => (
                       <ThingCard
                         key={i.id}
@@ -207,6 +218,7 @@ export function HomeModuleScreen() {
           </span>
           <Icon name="chevron_right" size="s" />
         </Link>
+        <GoneLink module="home" to="/hogar/ya-no-estan" />
       </Page>
       <Sheet open={choosingPerson} onClose={() => setChoosingPerson(false)} title="Ver las cosas de">
         <div className="chip-row casa-people" role="group" aria-label="De quién">

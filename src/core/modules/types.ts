@@ -27,6 +27,8 @@ export interface QuickFile {
   fileName: string
   mimeType: string
   source: FileSource
+  /** Cómo se llama si su nombre de archivo no dice nada («Escaneo del 3 dic…»). */
+  title?: string
 }
 
 /** Lo que se guarda por el camino rápido: un nombre, unos archivos o un enlace, o varias cosas. */

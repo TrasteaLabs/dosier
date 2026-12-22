@@ -1,0 +1,94 @@
+// @vitest-environment jsdom
+/** Lo que entra en la app (encargo 005): lo compartido no se duplica, y la hoja «Añadir» no pierde nombres. */
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useState } from 'react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterEach, expect, it } from 'vitest'
+import { listAttachments } from '../core/attachments'
+import type { Db } from '../core/db/types'
+import { memoryFileStore } from '../core/files/memoryStore'
+import type { FileStore } from '../core/files/types'
+import { ServicesProvider } from '../core/services'
+import { attachShared, failedText, type SharedPayload } from '../core/share'
+import { AddProvider, useAdd } from '../core/ui/AddSheet'
+import { SnackbarProvider } from '../core/ui/Snackbar'
+import { listWebLinks } from '../core/webLinks'
+import { vehiclesModule } from '../modules/vehicles/module'
+import { listVehicles } from '../modules/vehicles/repo'
+import { createTestDb } from '../test/db'
+
+afterEach(cleanup)
+
+const shared = (names: string[], over: Partial<SharedPayload> = {}): SharedPayload => ({
+  files: names.map((name) => ({ path: `/cache/${name}`, name, mimeType: 'image/jpeg', size: 1 })),
+  url: null,
+  title: null,
+  failed: 0,
+  ...over,
+})
+const owner = { module: 'vehicles', type: 'vehicle', id: 'coche' }
+
+it('si un archivo falla no entra ninguno, y reintentar no duplica', async () => {
+  const db = await createTestDb()
+  const files = memoryFileStore()
+  let calls = 0
+  const flaky: FileStore = { ...files, save: async (s, n) => (++calls === 2 ? Promise.reject(new Error('sin espacio')) : files.save(s, n)) }
+  const payload = shared(['a.jpg', 'b.jpg', 'c.jpg'], { url: 'https://taller.example/f' })
+  await expect(attachShared(db, flaky, owner, payload, null)).rejects.toThrow()
+  expect(await listAttachments(db, owner)).toHaveLength(0)
+  await attachShared(db, flaky, owner, payload, null)
+  expect((await listAttachments(db, owner)).map((a) => a.fileName).sort()).toEqual(['a.jpg', 'b.jpg', 'c.jpg'])
+  expect(await listWebLinks(db, owner)).toHaveLength(1)
+})
+
+it('dice cuántos no llegaron', () => {
+  expect(failedText(shared(['a.jpg']))).toBeNull()
+  expect(failedText(shared(['a.jpg'], { failed: 1 }))).toBe('No llegó 1 de los 2 archivos')
+  expect(failedText(shared(['a.jpg'], { failed: 3 }))).toBe('No llegaron 3 de los 4 archivos')
+  expect(failedText(shared([], { failed: 1 }))).toBe('El archivo no llegó')
+  expect(failedText(shared([], { failed: 2 }))).toBe('No llegó ninguno de los 2 archivos')
+})
+
+function mount(db: Db, payload?: SharedPayload) {
+  const Open = () => {
+    const add = useAdd()
+    const [p] = useState(payload)
+    return <button onClick={() => add({ kind: 'vehicle', shared: p })}>Abrir</button>
+  }
+  const router = createMemoryRouter([
+    { path: '/', element: <AddProvider><Open /></AddProvider> },
+    { path: '*', element: <p>Ficha</p> },
+  ])
+  render(
+    <ServicesProvider services={{ db, files: memoryFileStore(), modules: [vehiclesModule] }}>
+      <QueryClientProvider client={new QueryClient()}>
+        <SnackbarProvider>
+          <RouterProvider router={router} />
+        </SnackbarProvider>
+      </QueryClientProvider>
+    </ServicesProvider>,
+  )
+  act(() => screen.getByText('Abrir').click())
+}
+
+it('lo compartido propone el nombre de su archivo; cerrar sin tocar nada no ofrece «Recuperar»', async () => {
+  const db = await createTestDb()
+  mount(db, shared(['moto_de_marta.jpg']))
+  expect(await screen.findByLabelText('Nombre')).toHaveValue('Moto de marta')
+  act(() => screen.getByRole('button', { name: 'Cerrar' }).click())
+  expect(screen.queryByText('Recuperar')).toBeNull()
+  act(() => screen.getByText('Abrir').click())
+  act(() => screen.getByRole('radio', { name: 'Moto' }).click())
+  act(() => screen.getByRole('button', { name: 'Guardar' }).click())
+  await waitFor(async () => expect(await listVehicles(db)).toHaveLength(1))
+  const [v] = await listVehicles(db)
+  expect(v.item.name).toBe('Moto de marta')
+  expect(v.details.vehicleType).toBe('motorcycle')
+})
+
+it('el coche viene ya elegido', async () => {
+  mount(await createTestDb())
+  expect(await screen.findByRole('radio', { name: 'Coche' })).toHaveAttribute('aria-checked', 'true')
+  expect(screen.getByLabelText('Nombre')).toHaveValue('')
+})

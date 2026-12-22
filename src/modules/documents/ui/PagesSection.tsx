@@ -6,7 +6,7 @@ import { useDbMutation, useDbQuery, useServices } from '../../../core/services'
 import { useThumbnailUrl } from '../../../core/ui/thumbnails'
 import { Button, SectionHeader } from '../../../core/ui/components'
 import { Dialog, useConfirm } from '../../../core/ui/Dialog'
-import type { PickedFile } from '../../../core/ui/pickers'
+import { scannerNotReady, type PickedFile } from '../../../core/ui/pickers'
 import { useSnackbar } from '../../../core/ui/Snackbar'
 import { Icon } from '../../../core/ui/symbols/Icon'
 import { documentRef } from '../repo'
@@ -59,8 +59,8 @@ export function PagesSection({ documentId }: { documentId: string }) {
       if (!picked) return
       await add.mutateAsync(picked)
       snackbar('Página añadida')
-    } catch {
-      snackbar('No se pudo añadir la página')
+    } catch (e) {
+      snackbar(scannerNotReady(e) ?? 'No se pudo añadir la página')
     }
   }
 

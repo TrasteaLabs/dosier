@@ -1,10 +1,10 @@
 import { useDeferredValue, useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { addFiles, formatBytes } from '../../core/attachments'
+import { formatBytes } from '../../core/attachments'
 import { useDbMutation, useDbQuery, useServices } from '../../core/services'
 import type { SearchHit } from '../../core/modules/types'
-import { clearPendingShare, getPendingShare, guessKind, hasPendingShare, sharedTextWithoutLink } from '../../core/share'
-import { addWebLink, titleFromUrl } from '../../core/webLinks'
+import { attachShared, clearPendingShare, failedText, getPendingShare, hasPendingShare, sharedTextWithoutLink } from '../../core/share'
+import { titleFromUrl } from '../../core/webLinks'
 import { useAdd } from '../../core/ui/AddSheet'
 import { Button, EmptyState, ListGroup, ListItem, SectionHeader } from '../../core/ui/components'
 import { Icon } from '../../core/ui/symbols/Icon'
@@ -32,10 +32,13 @@ function ShareContent() {
   const [query, setQuery] = useState('')
   const terms = searchTerms(useDeferredValue(query))
   const count = shared.files.length + (shared.url ? 1 : 0)
+  const missing = failedText(shared)
 
   const openAdd = () => add({ shared, replace: true, onSaved: () => clearPendingShare() })
   useEffect(() => {
     if (hasPendingShare()) openAdd()
+    // Con la hoja «Añadir» encima, el aviso de la pantalla no se ve.
+    if (missing && count) snackbar(missing)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al llegar
   }, [])
 
@@ -45,17 +48,10 @@ function ShareContent() {
     terms.length > 0,
   )
 
-  const attach = useDbMutation(async ({ db, files }, hit: SearchHit) => {
-    const only = hit.kinds?.length === 1 ? hit.kinds[0].value : null
-    await addFiles(
-      db,
-      files,
-      hit.owner!,
-      shared.files.map((f) => ({ fileName: f.name, mimeType: f.mimeType, source: { kind: 'path', path: f.path } })),
-      { kind: (f) => only ?? guessKind(f.fileName, f.mimeType) },
-    )
-    if (shared.url) await addWebLink(db, hit.owner!, { url: shared.url, title: shared.title ?? undefined })
-  }, null)
+  const attach = useDbMutation(
+    ({ db, files }, hit: SearchHit) => attachShared(db, files, hit.owner!, shared, hit.kinds?.length === 1 ? hit.kinds[0].value : null),
+    null,
+  )
 
   async function addTo(hit: SearchHit) {
     try {
@@ -73,7 +69,11 @@ function ShareContent() {
       <>
         <TopAppBar title="Compartir" back="/" />
         <Page>
-          {sharedTextWithoutLink() ? (
+          {missing ? (
+            <EmptyState icon="warning" title={missing}>
+              La otra app no lo dejó leer. Vuelve a compartirlo o guárdalo antes en el móvil y elígelo desde «Añadir».
+            </EmptyState>
+          ) : sharedTextWithoutLink() ? (
             <EmptyState icon="link_off" title="Ese texto no trae un enlace">
               Dosier guarda fotos, archivos y enlaces. Para guardar un texto, pégalo en las notas de lo que quieras.
             </EmptyState>
@@ -91,6 +91,12 @@ function ShareContent() {
     <>
       <TopAppBar title={count === 1 ? 'Guardar lo recibido' : `Guardar ${count} cosas recibidas`} back="/" />
       <Page>
+        {missing && (
+          <div className="notice notice--warning" role="status">
+            <Icon name="warning" size="l" />
+            <p>{missing}. Vuelve a compartir los que faltan desde la otra app.</p>
+          </div>
+        )}
         <ListGroup label="Recibido">
           {shared.files.map((f) => (
             <ListItem key={f.path} leading={f.mimeType.startsWith('image/') ? 'image' : 'description'} headline={f.name} supporting={formatBytes(f.size)} />

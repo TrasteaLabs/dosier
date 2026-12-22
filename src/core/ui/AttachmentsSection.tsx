@@ -22,7 +22,7 @@ import { Dialog, useConfirm } from './Dialog'
 import { SelectField, TextField } from './fields'
 import { useRecoverNotice } from './recover'
 import { useSnackbar } from './Snackbar'
-import { CameraSource, canScan, pickFile, scanDocument, takePhoto, type PickedFile } from './pickers'
+import { CameraSource, canScan, pickFile, scanDocument, scannerNotReady, takePhoto, type PickedFile } from './pickers'
 import { Sheet } from './Sheet'
 import { useThumbnailUrl } from './thumbnails'
 
@@ -135,8 +135,8 @@ export function PapersSection({
           setEditing(a)
         },
       })
-    } catch {
-      snackbar('No se pudo guardar el papel')
+    } catch (e) {
+      snackbar(scannerNotReady(e) ?? 'No se pudo guardar el papel')
     }
   }
 

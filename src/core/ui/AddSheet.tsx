@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useLocation, useNavigate } from 'react-router'
 import { Capacitor } from '@capacitor/core'
 import { Haptics, NotificationType } from '@capacitor/haptics'
+import { titleFromFileName } from '../attachments'
 import type { AddKind, QuickFile } from '../modules/types'
 import { quickSaveIsPending } from '../pending'
 import { useDbMutation, useServices } from '../services'
@@ -9,7 +10,7 @@ import type { SharedPayload } from '../share'
 import { titleFromUrl } from '../webLinks'
 import { Button, SegmentedButton } from './components'
 import { TextField } from './fields'
-import { CameraSource, canScan, pickFile, scanDocument, takePhoto, type PickedFile } from './pickers'
+import { CameraSource, canScan, pickFile, scanDocument, scannerNotReady, takePhoto, type PickedFile } from './pickers'
 import { useRecoverNotice } from './recover'
 import { Sheet } from './Sheet'
 import { useSnackbar } from './Snackbar'
@@ -57,7 +58,7 @@ export function AddProvider({ children }: { children: ReactNode }) {
   )
 }
 
-const fromPicked = (p: PickedFile): QuickFile => ({ fileName: p.fileName, mimeType: p.mimeType, source: p.source })
+const fromPicked = (p: PickedFile): QuickFile => ({ fileName: p.fileName, mimeType: p.mimeType, source: p.source, title: p.defaultTitle })
 
 /** Vista previa de una imagen capturada (las de la cámara y las compartidas son rutas del móvil). */
 function previewUrl(f: QuickFile): string | undefined {
@@ -96,7 +97,7 @@ function AddSheet({ options, onClose, onReopen }: { options: AddOptions | null; 
   const notice = useRecoverNotice()
   const recovering = useRef(false)
   /** Lo que venía ya puesto al abrirla (lo compartido desde otra app sigue en su pantalla: cerrar no lo pierde). */
-  const started = useRef<QuickFile[]>([])
+  const started = useRef<{ files: QuickFile[]; name: string }>({ files: [], name: '' })
 
   // Al abrir: qué es (el pedido, o el de la pantalla) y lo compartido.
   useEffect(() => {
@@ -109,12 +110,14 @@ function AddSheet({ options, onClose, onReopen }: { options: AddOptions | null; 
     const offered = kinds.filter((k) => !k.onlyWhenAsked)
     const here = offered.find((k) => k.paths.some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`)))
     setKindId(options.kind ?? here?.id ?? offered[0]?.id ?? null)
-    setName('')
     setVariant(null)
     const received = (options.shared?.files ?? []).map((f): QuickFile => ({ fileName: f.name, mimeType: f.mimeType, source: { kind: 'path', path: f.path } }))
     setCaptured(received)
     setUrl(options.shared?.url ?? null)
-    started.current = received
+    // Lo compartido se propone con el nombre de su archivo: se ve y se puede cambiar.
+    const suggested = received.length ? titleFromFileName(received[0].fileName) : ''
+    setName(suggested)
+    started.current = { files: received, name: suggested }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al abrir
   }, [options])
 
@@ -140,7 +143,7 @@ function AddSheet({ options, onClose, onReopen }: { options: AddOptions | null; 
   )
   const close = () => {
     const o = options
-    const added = !!name.trim() || captured.some((c) => !started.current.includes(c))
+    const added = (!!name.trim() && name !== started.current.name) || captured.some((c) => !started.current.files.includes(c))
     if (o && added && !busy) {
       notice(() => {
         recovering.current = true
@@ -155,8 +158,8 @@ function AddSheet({ options, onClose, onReopen }: { options: AddOptions | null; 
     try {
       const picked = await pick(how)
       if (picked) setCaptured((c) => [...c, fromPicked(picked)])
-    } catch {
-      snackbar('No se pudo abrir el archivo')
+    } catch (e) {
+      snackbar(scannerNotReady(e) ?? 'No se pudo abrir el archivo')
     }
   }
 

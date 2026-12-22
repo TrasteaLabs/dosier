@@ -9,6 +9,7 @@ import { listenForShares } from '../core/share'
 import { AddProvider } from '../core/ui/AddSheet'
 import { RemindersSync } from '../core/ui/RemindersSync'
 import { Scene } from '../core/ui/scene'
+import { useSnackbar } from '../core/ui/Snackbar'
 import { Icon } from '../core/ui/symbols/Icon'
 import { screenMotion } from './screenMotion'
 
@@ -23,6 +24,7 @@ export function AppShell() {
   const location = useLocation()
   const navigationType = useNavigationType()
   const navigate = useNavigate()
+  const snackbar = useSnackbar()
   const topLevel = useTopLevelPaths()
   const showNav = topLevel.includes(location.pathname)
 
@@ -53,7 +55,7 @@ export function AppShell() {
   }, [navigate])
 
   // Archivos compartidos desde otras apps: se abre la pantalla para elegir dónde guardarlos.
-  useEffect(() => listenForShares(() => navigate('/compartido')), [navigate])
+  useEffect(() => listenForShares(() => navigate('/compartido'), () => snackbar('Recibiendo lo compartido…')), [navigate, snackbar])
 
   const navItems = [
     { path: '/', label: 'Inicio', icon: 'home' as const, order: 0 },

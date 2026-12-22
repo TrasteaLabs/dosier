@@ -4,6 +4,7 @@ import { FilePicker } from '@capawesome/capacitor-file-picker'
 import type { FileSource } from '../files/types'
 import { bytesToBase64 } from '../files/bytes'
 import { formatDate } from '../format'
+import { heicToJpeg } from '../share'
 import { todayIso } from '../util'
 
 /** Selectores de archivos compartidos por los documentos y la imagen principal. */
@@ -54,6 +55,10 @@ export async function pickFile(types: string[] = ['application/pdf', 'image/*'])
     const f = files[0]
     if (!f) return null
     const mimeType = f.mimeType || 'application/octet-stream'
+    if (f.path && (/^image\/hei[cf]/i.test(mimeType) || /\.hei[cf]$/i.test(f.name))) {
+      const jpeg = await heicToJpeg(f.path, f.name).catch(() => null)
+      if (jpeg) return { fileName: jpeg.name, mimeType: 'image/jpeg', source: { kind: 'path', path: jpeg.path } }
+    }
     if (f.path) return { fileName: f.name, mimeType, source: { kind: 'path', path: f.path } }
     if (f.blob) return { fileName: f.name, mimeType, source: { kind: 'base64', data: bytesToBase64(new Uint8Array(await f.blob.arrayBuffer())) } }
     return null
@@ -62,6 +67,10 @@ export async function pickFile(types: string[] = ['application/pdf', 'image/*'])
     throw e
   }
 }
+
+/** Google baja su escáner la primera vez que se usa: mientras tanto, esto es lo que hay que decir. null si es otro fallo. */
+export const scannerNotReady = (e: unknown): string | null =>
+  (e as { code?: unknown } | null)?.code === 'UNAVAILABLE' ? 'Google está preparando el escáner. Prueba en un minuto o haz una foto.' : null
 
 /** Escanea un papel (una o varias páginas) con el escáner de Google y lo devuelve como un PDF. */
 export async function scanDocument(): Promise<(PickedFile & { pageCount: number }) | null> {

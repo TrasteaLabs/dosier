@@ -30,6 +30,9 @@ public class BackupFilePlugin extends Plugin {
 
     private static final String TAG = "BackupFile";
 
+    /** La misma carpeta que PARTIAL_DIR en src/core/files/nativeIo.ts: lo que quede de un corte se limpia al arrancar. */
+    private static final String PARTIAL_DIR = "a-medias";
+
     /** Abre «Guardar como» y copia allí `path`. Solo termina bien cuando el archivo está escrito entero. */
     @PluginMethod
     public void saveAs(PluginCall call) {
@@ -83,7 +86,10 @@ public class BackupFilePlugin extends Plugin {
         }).start();
     }
 
-    /** Trae a la caché el archivo elegido, para leerlo por posiciones (un archivo de Drive no lo permite). */
+    /**
+     * Trae a la app el archivo elegido, para leerlo por posiciones (un archivo de Drive no lo permite). No va a la
+     * caché: con el móvil casi lleno, Android la vacía aunque se esté leyendo de ella.
+     */
     @PluginMethod
     public void bring(PluginCall call) {
         String uri = call.getString("uri");
@@ -92,7 +98,7 @@ public class BackupFilePlugin extends Plugin {
             return;
         }
         new Thread(() -> {
-            File dir = new File(getContext().getCacheDir(), "imports");
+            File dir = new File(getContext().getFilesDir(), PARTIAL_DIR);
             String name = System.currentTimeMillis() + ".zip";
             File out = new File(dir, name);
             try {
@@ -102,7 +108,7 @@ public class BackupFilePlugin extends Plugin {
                     copy(in, os);
                 }
                 JSObject data = new JSObject();
-                data.put("path", "imports/" + name);
+                data.put("path", PARTIAL_DIR + "/" + name);
                 call.resolve(data);
             } catch (Exception e) {
                 Log.e(TAG, "No se pudo traer la copia", e);

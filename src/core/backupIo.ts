@@ -2,7 +2,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 import { FilePicker } from '@capawesome/capacitor-file-picker'
 import { memorySink, memorySource, type ByteSink, type ByteSource } from './files/bytes'
-import { fileSink, fileSource } from './files/nativeIo'
+import { fileSink, fileSource, PARTIAL_DIR } from './files/nativeIo'
 import { formatDate } from './format'
 
 /** Entrada y salida de copias de seguridad: guardar el .zip donde se elija, elegir uno y las copias internas. */
@@ -14,7 +14,7 @@ const KEEP_SAFETY = 3
 const BackupFile = registerPlugin<{
   /** «Guardar como» de Android: se elige el sitio y se copia allí. Si se cancela, falla con «cancelled». */
   saveAs(o: { path: string; name: string }): Promise<void>
-  /** Trae a la caché un archivo elegido (content://) para poder leerlo por trozos. */
+  /** Trae a la carpeta de lo que está a medias un archivo elegido (content://) para poder leerlo por trozos. */
   bring(o: { uri: string }): Promise<{ path: string }>
 }>('BackupFile')
 
@@ -43,17 +43,18 @@ export async function exportBackup(fileName: string, write: (sink: ByteSink) => 
     setTimeout(() => URL.revokeObjectURL(url), 10_000)
     return true
   }
-  const path = `exports/${fileName}`
-  await write(fileSink(path, Directory.Cache))
+  // En los datos de la app y no en la caché: con el móvil casi lleno, Android vacía la caché aunque se esté usando.
+  const path = `${PARTIAL_DIR}/${fileName}`
+  await write(fileSink(path, Directory.Data))
   try {
-    const { uri } = await Filesystem.getUri({ path, directory: Directory.Cache })
+    const { uri } = await Filesystem.getUri({ path, directory: Directory.Data })
     await BackupFile.saveAs({ path: uri, name: fileName })
     return true
   } catch (e) {
     if (cancelled(e)) return false
     throw e
   } finally {
-    await Filesystem.deleteFile({ path, directory: Directory.Cache }).catch(() => {})
+    await Filesystem.deleteFile({ path, directory: Directory.Data }).catch(() => {})
   }
 }
 
@@ -78,8 +79,8 @@ export async function pickBackupFile(onPicked?: () => void): Promise<PickedBacku
     if (!f.path) return null
     const { path } = await BackupFile.bring({ uri: f.path })
     return {
-      source: await fileSource(path, Directory.Cache),
-      done: () => Filesystem.deleteFile({ path, directory: Directory.Cache }).catch(() => {}),
+      source: await fileSource(path, Directory.Data),
+      done: () => Filesystem.deleteFile({ path, directory: Directory.Data }).catch(() => {}),
     }
   } catch (e) {
     if (cancelled(e)) return null

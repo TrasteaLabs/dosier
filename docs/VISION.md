@@ -31,13 +31,14 @@ Es una app de Trastea Labs, con el código abierto (GPL-3.0) y para quien quiera
 | 3 (0.3) | **Dosier en Cristal**: el nombre nuevo, el icono y la app entera en el lenguaje de diseño de la casa, con lo próximo que vence como protagonista de Inicio. Ver el encargo 001 y [0014](decisiones/0014-diseno-cristal.md) | Hecho |
 | 4 (0.4) | **Guardar fácil**: «Añadir» en un toque, «Por completar», la ficha como objeto con su placa de datos, personas en toda la app, Documentos por tipo sin carpetas y papeles vinculados que se ven desde los dos lados. Ver el encargo 002 y [0015](decisiones/0015-guardar-facil.md) | Hecho |
 | 5 (0.5) | **Vehículos a fondo**: historial de mantenimiento, kilómetros en el tiempo y averías; y **avisos en el móvil** cuando algo vence (ITV, seguro, garantías, papeles que caducan). Ver el encargo 003 y [0016](decisiones/0016-historial-y-avisos-locales.md) | Hecho (0.5.0) |
-| 6 (0.6) | **Publicación** en Trastea Labs (encargo 004): identificador `com.trastealabs.dosier`, actualizador desde GitHub, mudanza por la copia, licencia GPL-3.0 y documentos públicos (parte 1, hecha); clave nueva, repositorio público y primera versión publicada (parte 2) | En curso |
-| 7 | **IA con Gemini**, opcional: escaneas un papel o haces una foto y la app propone tipo, persona y datos. Ver [0011](decisiones/0011-ia-con-gemini.md) | Pendiente |
-| 8 | **Copia en Google Drive**, automática y legible desde el PC. Ver [0010](decisiones/0010-copia-en-google-drive.md) | Pendiente |
-| 9 | **Web para el PC**: requiere sincronizar los datos del móvil (por Google Drive, aprovechando la fase 8, o con un servidor pequeño) | Pendiente |
-| 10 | **Preguntas en lenguaje natural** sobre todo el archivador («¿qué sigue en garantía?», «¿cuándo caduca el pasaporte?») | Pendiente |
+| 6 (0.6) | **Publicación** en Trastea Labs (encargo 004): identificador `com.trastealabs.dosier`, actualizador desde GitHub, mudanza por la copia, licencia GPL-3.0 y documentos públicos (parte 1); clave nueva, repositorio público y primera versión publicada (parte 2) | Hecho |
+| 7 (0.7) | **Nada se pierde** (encargo 005): los errores se ven, la copia de seguridad por trozos con «Guardar como» y recordatorio, «Recuperar» al cerrar una hoja sin guardar y «Deshacer» al quitar, las cuentas de los vehículos (ITV, kilómetros del año), lo vencido se resuelve desde la lista y lo compartido entra sin duplicarse | Hecho |
+| 8 | **IA con Gemini**, opcional: escaneas un papel o haces una foto y la app propone tipo, persona y datos. Ver [0011](decisiones/0011-ia-con-gemini.md) | Pendiente |
+| 9 | **Copia en Google Drive**, automática y legible desde el PC. Ver [0010](decisiones/0010-copia-en-google-drive.md) | Pendiente |
+| 10 | **Web para el PC**: requiere sincronizar los datos del móvil (por Google Drive, aprovechando la fase 9, o con un servidor pequeño) | Pendiente |
+| 11 | **Preguntas en lenguaje natural** sobre todo el archivador («¿qué sigue en garantía?», «¿cuándo caduca el pasaporte?») | Pendiente |
 
-Las fases 5 y 6 van en ese orden. La IA y Drive llegan después de publicar, y el orden de las fases 7 a 10 no está fijado: se decidirá según el uso real. Las ideas aparcadas de abajo siguen aparcadas.
+Las fases 5 y 6 van en ese orden. La IA y Drive llegan después de publicar, y el orden de las fases 8 a 11 no está fijado: se decidirá según el uso real. Las ideas aparcadas de abajo siguen aparcadas.
 
 ## Ideas de módulos futuros
 

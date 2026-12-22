@@ -1,5 +1,6 @@
 import type { Migration } from '../../core/db/migrate'
 import type { Db } from '../../core/db/types'
+import { displayName } from '../../core/format'
 import { addDays, nowIso, todayIso } from '../../core/util'
 import { createItem, type Item, type ItemInput, itemFromRow, updateItem } from '../inventory/repo'
 import { addEvent, convertOdometerReadings } from './events'
@@ -60,13 +61,22 @@ CREATE TABLE veh_events (
 CREATE INDEX veh_events_vehicle ON veh_events (vehicle_id, date);`,
     run: convertOdometerReadings,
   },
+  {
+    // Para que borrar una «ITV pasada» devuelva la fecha que había en la ficha (y deshacerlo, la otra).
+    version: 4,
+    description: 'Cada ITV pasada recuerda la próxima que puso y la que había',
+    sql: `
+ALTER TABLE veh_events ADD COLUMN itv_set TEXT;
+ALTER TABLE veh_events ADD COLUMN itv_before TEXT;`,
+  },
 ]
 
 /**
  * Versión de Vehículos en la copia. 2: historial (veh_events). Las copias anteriores no lo traen:
  * al importarlas, su lectura de kilómetros se convierte igual que en la migración 3.
+ * 3: cada ITV pasada recuerda la próxima que puso y la que había (en las anteriores, vacío).
  */
-export const VEHICLES_BACKUP_VERSION = 2
+export const VEHICLES_BACKUP_VERSION = 3
 export const vehicleBackupTables = ['veh_details', 'veh_events']
 
 export async function afterVehiclesRestore(tx: Db, fromVersion: number): Promise<void> {
@@ -217,6 +227,15 @@ export async function createVehicle(
 export async function updateVehicle(db: Db, id: string, item: Partial<ItemInput>, details: VehicleDetails): Promise<void> {
   await db.transaction(async (tx) => {
     await updateItem(tx, id, item)
+    // El año que salía de la matriculación la sigue; el que se ha escrito aparte, no.
+    const [was] = await tx.query<{ year: number | null; registration_date: string | null }>(
+      'SELECT year, registration_date FROM veh_details WHERE item_id = ?',
+      [id],
+    )
+    const from = was?.registration_date
+    if (from && details.registrationDate && details.registrationDate !== from && details.year === was.year && was.year === Number(from.slice(0, 4))) {
+      details = { ...details, year: null }
+    }
     await tx.run(
       `UPDATE veh_details SET vehicle_type = ?, plate = ?, vin = ?, trim = ?, year = ?,
         next_itv = ?, insurance_until = ?, eco_label = ?, registration_date = ?, updated_at = ?
@@ -226,8 +245,9 @@ export async function updateVehicle(db: Db, id: string, item: Partial<ItemInput>
   })
 }
 
-/** Nombre corto para mostrar: el nombre que puso el usuario, o marca + modelo. */
-export const vehicleTitle = (v: Vehicle) => v.item.name
+/** Nombre para mostrar fuera de su ficha: el que puso el usuario, o marca y modelo, o «Sin nombre · añadido el…». */
+export const vehicleTitle = (i: Pick<Item, 'name' | 'brand' | 'model' | 'createdAt'>) =>
+  i.name.trim() || [i.brand, i.model].filter(Boolean).join(' ') || displayName(i.name, i.createdAt, 'm')
 
 export interface VehicleDate {
   vehicleId: string
@@ -245,10 +265,10 @@ export async function upcomingVehicleDates(db: Db, today: string, days: number):
   const out: VehicleDate[] = []
   for (const v of await listVehicles(db)) {
     if (v.details.nextItv && v.details.nextItv <= limit) {
-      out.push({ vehicleId: v.item.id, vehicleName: v.item.name, kind: 'itv', date: v.details.nextItv })
+      out.push({ vehicleId: v.item.id, vehicleName: vehicleTitle(v.item), kind: 'itv', date: v.details.nextItv })
     }
     if (v.details.insuranceUntil && v.details.insuranceUntil <= limit) {
-      out.push({ vehicleId: v.item.id, vehicleName: v.item.name, kind: 'insurance', date: v.details.insuranceUntil })
+      out.push({ vehicleId: v.item.id, vehicleName: vehicleTitle(v.item), kind: 'insurance', date: v.details.insuranceUntil })
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date))

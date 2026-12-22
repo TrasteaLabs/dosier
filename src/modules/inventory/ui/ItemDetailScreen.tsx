@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { displayName, formatDate, formatMoney, moneyInput, parseMoney, remaining } from '../../../core/format'
+import { displayName, formatDate, formatMoney, moneyInput, parseMoney, remainingText } from '../../../core/format'
 import { useDbMutation, useDbQuery } from '../../../core/services'
 import { PapersSection } from '../../../core/ui/AttachmentsSection'
 import { CoverPicker, usePhotoScene } from '../../../core/ui/CoverImage'
@@ -60,7 +60,7 @@ export function WarrantyCard({ item, today, onEdit }: { item: Item; today: strin
     <div className={`warranty-card${soon ? ' warranty-card--soon' : ''}`}>
       <Icon name="verified_user" size="l" />
       <div>
-        <strong>En garantía · quedan {remaining(item.warrantyUntil, today)}</strong>
+        <strong>En garantía · {remainingText(item.warrantyUntil, today)}</strong>
         <span>Hasta el {formatDate(item.warrantyUntil)}</span>
         {elapsed !== null && <ProgressBar value={elapsed} label="Tiempo de garantía transcurrido" tone={soon ? 'warning' : 'primary'} />}
       </div>

@@ -53,6 +53,8 @@ export interface AddKind {
   order: number
   /** Pantallas desde las que la hoja se abre con esto ya elegido (p. ej. '/casa'). */
   paths: string[]
+  /** Una elección de un toque dentro de esto (coche o moto), con la primera ya puesta. Llega a `quickSave` en `preset[key]`. */
+  variant?: { key: string; label: string; options: { value: string; label: string; icon?: IconName }[] }
   /** Solo cuando una pantalla lo pide (el accesorio de un vehículo): no se ofrece entre los demás. */
   onlyWhenAsked?: boolean
   /** Guarda lo capturado y devuelve la ruta de la ficha nueva. */
@@ -98,6 +100,8 @@ export interface UpcomingEntry {
    * 90.000 km · faltan 500 km») y `date` es la de hoy, solo para ordenar. No se avisa en el móvil.
    */
   dueText?: string
+  /** Si vence por uso pero también tiene fecha, esa fecha: es con la que avisa el móvil. */
+  remindDate?: string
 }
 
 /** Cómo se muestra una ficha a la que apunta un enlace. */

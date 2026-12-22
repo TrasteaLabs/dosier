@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useParams } from 'react-router'
-import { displayName, formatInt, formatMoney } from '../../core/format'
+import { displayName, formatDayMonth, formatInt, formatMoney } from '../../core/format'
 import { useDbQuery } from '../../core/services'
 import { Chip, EmptyState, Fab, ListGroup, SectionHeader, Skeleton } from '../../core/ui/components'
 import { useScene } from '../../core/ui/scene'
@@ -65,7 +65,10 @@ export function HistoryScreen() {
               <div className="history-summary__item">
                 <span className="history-summary__label">Kilómetros en {year}</span>
                 <span className="history-summary__value tnum">{s.km != null ? `${formatInt(s.km)} km` : 'Sin datos'}</span>
-                {s.km == null && <span className="history-summary__note">Hacen falta dos lecturas</span>}
+                {s.km == null && (
+                  <span className="history-summary__note">{s.mismatch ? 'Las lecturas no cuadran: la última es menor' : 'Hacen falta dos lecturas'}</span>
+                )}
+                {s.kmSince && <span className="history-summary__note">Desde el {formatDayMonth(s.kmSince)}</span>}
               </div>
               <div className="history-summary__item">
                 <span className="history-summary__label">Gasto en {year}</span>

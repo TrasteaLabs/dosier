@@ -2,8 +2,8 @@ import type { Db } from '../../core/db/types'
 import type { UpcomingEntry } from '../../core/modules/types'
 import type { IconName } from '../../core/ui/symbols/names'
 import { formatInt } from '../../core/format'
-import { addDays, addYears, newId, nowIso } from '../../core/util'
-import type { VehicleDetails } from './repo'
+import { addDays, addYears, daysBetween, newId, nowIso } from '../../core/util'
+import { vehicleTitle, type VehicleDetails } from './repo'
 
 /**
  * Historial de un vehículo (encargo 003): lo que se le va haciendo y le va pasando, con sus
@@ -166,8 +166,13 @@ export async function getEvent(db: Db, id: string): Promise<VehicleEvent | null>
 
 export async function updateEvent(db: Db, id: string, input: EventInput): Promise<void> {
   await db.transaction(async (tx) => {
-    const [row] = await tx.query<{ vehicle_id: string }>('SELECT vehicle_id FROM veh_events WHERE id = ?', [id])
+    const [row] = await tx.query<{ vehicle_id: string; type: string }>('SELECT vehicle_id, type FROM veh_events WHERE id = ?', [id])
     if (!row) return
+    // Ya no es una ITV: la próxima vuelve a ser la que había, como si se borrara.
+    if (row.type === 'itv' && input.type !== 'itv') {
+      await swapNextItv(tx, id, 'itv_set', 'itv_before')
+      await tx.run('UPDATE veh_events SET itv_set = NULL, itv_before = NULL WHERE id = ?', [id])
+    }
     await tx.run(
       `UPDATE veh_events SET date = ?, type = ?, title = ?, km = ?, cost_cents = ?, place = ?, notes = ?, next_date = ?,
         next_km = ?, resolved_on = ?, updated_at = ? WHERE id = ?`,
@@ -184,6 +189,7 @@ export async function deleteEvent(db: Db, id: string): Promise<string | null> {
     if (!row) return null
     const now = nowIso()
     await tx.run('UPDATE veh_events SET deleted_at = ?, updated_at = ? WHERE id = ?', [now, now, id])
+    await swapNextItv(tx, id, 'itv_set', 'itv_before')
     await syncOdometer(tx, row.vehicle_id)
     return now
   })
@@ -194,6 +200,7 @@ export async function restoreEvent(db: Db, id: string, deletedAt: string): Promi
     const [row] = await tx.query<{ vehicle_id: string }>('SELECT vehicle_id FROM veh_events WHERE id = ? AND deleted_at = ?', [id, deletedAt])
     if (!row) return
     await tx.run('UPDATE veh_events SET deleted_at = NULL, updated_at = ? WHERE id = ?', [nowIso(), id])
+    await swapNextItv(tx, id, 'itv_before', 'itv_set')
     await syncOdometer(tx, row.vehicle_id)
   })
 }
@@ -215,14 +222,45 @@ export async function listPlaces(db: Db): Promise<string[]> {
   return rows.map((r) => r.place)
 }
 
+/** La última «ITV pasada» apuntada, o null si no hay ninguna. */
+export async function lastItvOn(db: Db, vehicleId: string): Promise<string | null> {
+  const [row] = await db.query<{ date: string | null }>(
+    `SELECT MAX(date) AS date FROM veh_events WHERE vehicle_id = ? AND deleted_at IS NULL AND type = 'itv'`,
+    [vehicleId],
+  )
+  return row?.date ?? null
+}
+
+/**
+ * Cambia la próxima ITV de la ficha entre la que puso este apunte (`itv_set`) y la que había (`itv_before`),
+ * solo si sigue siendo la que dejó: una cambiada a mano después, o por otra ITV más reciente, no se toca.
+ */
+async function swapNextItv(tx: Db, eventId: string, from: 'itv_set' | 'itv_before', to: 'itv_set' | 'itv_before'): Promise<void> {
+  const [e] = await tx.query<{ vehicle_id: string; itv_set: string | null; itv_before: string | null }>(
+    'SELECT vehicle_id, itv_set, itv_before FROM veh_events WHERE id = ?',
+    [eventId],
+  )
+  if (!e?.itv_set) return
+  await tx.run('UPDATE veh_details SET next_itv = ?, updated_at = ? WHERE item_id = ? AND next_itv IS ?', [e[to], nowIso(), e.vehicle_id, e[from]])
+}
+
 /**
  * Apunta «ITV pasada» y deja la fecha de la siguiente en la ficha, en una sola transacción.
  * La fecha la propone la app (`nextItvDate`) y el usuario la ve y la puede cambiar antes.
+ * Si ya hay apuntada una más reciente, esta es historia: la próxima no cambia.
  */
 export async function addItvPassed(db: Db, vehicleId: string, input: EventInput, nextItv: string | null): Promise<string> {
   return db.transaction(async (tx) => {
+    const last = await lastItvOn(tx, vehicleId)
     const id = await addEvent(tx, vehicleId, { ...input, type: 'itv' })
-    if (nextItv) await tx.run('UPDATE veh_details SET next_itv = ?, updated_at = ? WHERE item_id = ?', [nextItv, nowIso(), vehicleId])
+    if (nextItv && !(last && last > input.date)) {
+      await tx.run('UPDATE veh_events SET itv_set = ?, itv_before = (SELECT next_itv FROM veh_details WHERE item_id = ?) WHERE id = ?', [
+        nextItv,
+        vehicleId,
+        id,
+      ])
+      await tx.run('UPDATE veh_details SET next_itv = ?, updated_at = ? WHERE item_id = ?', [nextItv, nowIso(), vehicleId])
+    }
     return id
   })
 }
@@ -263,11 +301,20 @@ export async function odometerConflict(db: Db, vehicleId: string, date: string, 
 
 /** «lo siguiente» por kilómetros entra en los vencimientos cuando faltan esta distancia o menos. */
 export const NEXT_KM_NOTICE = 1000
+/** Lo que se tarda, a ojo, en hacer esos kilómetros: solo para comparar con una fecha y ver qué urge más. */
+const NEXT_KM_NOTICE_DAYS = 30
+
+interface VehicleNameRow {
+  v_name: string
+  v_brand: string | null
+  v_model: string | null
+  v_created_at: string
+}
 
 /** Lo que toca otra vez (por fecha, o por kilómetros con la última lectura). */
 export async function upcomingNext(db: Db, today: string, days: number): Promise<UpcomingEntry[]> {
-  const rows = await db.query<EventRow & { vehicle_name: string; odometer_km: number | null }>(
-    `SELECT e.*, i.name AS vehicle_name, d.odometer_km FROM veh_events e
+  const rows = await db.query<EventRow & VehicleNameRow & { odometer_km: number | null }>(
+    `SELECT e.*, i.name AS v_name, i.brand AS v_brand, i.model AS v_model, i.created_at AS v_created_at, d.odometer_km FROM veh_events e
      JOIN inv_items i ON i.id = e.vehicle_id
      JOIN veh_details d ON d.item_id = e.vehicle_id
      WHERE e.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status = 'active'
@@ -289,16 +336,19 @@ export async function upcomingNext(db: Db, today: string, days: number): Promise
       key: `vehicles:next:${e.id}`,
       // Los que llevan título se distinguen por él («Correa · Coche»), como en la regla de arriba.
       kind: (e.type === 'other' || e.type === 'repair' || e.type === 'fault') && e.title ? e.title : info.label,
-      title: r.vehicle_name,
+      title: vehicleTitle({ name: r.v_name, brand: r.v_brand, model: r.v_model, createdAt: r.v_created_at }),
       icon: info.icon,
       to: `/vehiculos/${e.vehicleId}`,
     }
-    if (e.nextDate && e.nextDate <= limit) {
+    const left = e.nextKm != null && r.odometer_km != null ? e.nextKm - r.odometer_km : null
+    const byKm = left != null && left <= NEXT_KM_NOTICE
+    // Si toca por las dos cosas, manda la que urge más.
+    const kmFirst = byKm && (!e.nextDate || (e.nextDate > today && daysBetween(today, e.nextDate) > (left / NEXT_KM_NOTICE) * NEXT_KM_NOTICE_DAYS))
+    if (e.nextDate && e.nextDate <= limit && !kmFirst) {
       out.push({ ...base, date: e.nextDate })
-    } else if (e.nextKm != null && r.odometer_km != null && e.nextKm - r.odometer_km <= NEXT_KM_NOTICE) {
-      const left = e.nextKm - r.odometer_km
+    } else if (kmFirst) {
       const state = left > 0 ? `faltan ${formatInt(left)} km` : left === 0 ? 'ya toca' : `pasado por ${formatInt(-left)} km`
-      out.push({ ...base, date: today, dueText: `a los ${formatInt(e.nextKm)} km · ${state}` })
+      out.push({ ...base, date: today, dueText: `a los ${formatInt(e.nextKm!)} km · ${state}`, remindDate: e.nextDate ?? undefined })
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key))
@@ -306,12 +356,19 @@ export async function upcomingNext(db: Db, today: string, days: number): Promise
 
 export interface YearSummary {
   year: number
-  /** Kilómetros hechos en el año (null si no hay dos lecturas con que contarlos). */
+  /** Kilómetros hechos en el año (null si no hay dos lecturas con que contarlos, o no cuadran). */
   km: number | null
+  /** Desde qué lectura se cuentan, si no es desde el principio del año. */
+  kmSince: string | null
+  /** Hay lecturas, pero la última es menor que la primera. */
+  mismatch: boolean
   spentCents: number
   /** Gasto del año anterior (null si ese año no tiene apuntes). */
   previousSpentCents: number | null
 }
+
+/** Una lectura del año anterior vale como la del 1 de enero si es de estos días antes o menos. */
+const YEAR_START_DAYS = 30
 
 /** Resumen de un año a partir del historial (en cualquier orden). */
 export function yearSummary(events: VehicleEvent[], year: number): YearSummary {
@@ -319,14 +376,18 @@ export function yearSummary(events: VehicleEvent[], year: number): YearSummary {
   const to = `${year}-12-31`
   const readings = events.filter((e) => e.km != null).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt))
   const inYear = readings.filter((e) => e.date >= from && e.date <= to)
-  const before = readings.filter((e) => e.date < from).pop()
-  const start = before ?? (inYear.length > 1 ? inYear[0] : undefined)
+  const previous = readings.filter((e) => e.date < from).pop()
+  const near = previous && daysBetween(previous.date, from) <= YEAR_START_DAYS ? previous : undefined
+  const start = near ?? (inYear.length > 1 ? inYear[0] : undefined)
   const end = inYear[inYear.length - 1]
+  const made = start && end && end !== start ? end.km! - start.km! : null
   const spent = (y: number) => events.filter((e) => e.date.startsWith(`${y}-`)).reduce((n, e) => n + (e.costCents ?? 0), 0)
   const previousHas = events.some((e) => e.date.startsWith(`${year - 1}-`))
   return {
     year,
-    km: start && end && end !== start ? end.km! - start.km! : null,
+    km: made != null && made >= 0 ? made : null,
+    kmSince: made != null && made >= 0 && !near && start!.date !== from ? start!.date : null,
+    mismatch: made != null && made < 0,
     spentCents: spent(year),
     previousSpentCents: previousHas ? spent(year - 1) : null,
   }

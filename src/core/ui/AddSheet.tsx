@@ -7,7 +7,7 @@ import { quickSaveIsPending } from '../pending'
 import { useDbMutation, useServices } from '../services'
 import type { SharedPayload } from '../share'
 import { titleFromUrl } from '../webLinks'
-import { Button } from './components'
+import { Button, SegmentedButton } from './components'
 import { TextField } from './fields'
 import { CameraSource, canScan, pickFile, scanDocument, takePhoto, type PickedFile } from './pickers'
 import { useRecoverNotice } from './recover'
@@ -91,6 +91,7 @@ function AddSheet({ options, onClose, onReopen }: { options: AddOptions | null; 
   const [name, setName] = useState('')
   const [captured, setCaptured] = useState<QuickFile[]>([])
   const [url, setUrl] = useState<string | null>(null)
+  const [variant, setVariant] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const notice = useRecoverNotice()
   const recovering = useRef(false)
@@ -109,6 +110,7 @@ function AddSheet({ options, onClose, onReopen }: { options: AddOptions | null; 
     const here = offered.find((k) => k.paths.some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`)))
     setKindId(options.kind ?? here?.id ?? offered[0]?.id ?? null)
     setName('')
+    setVariant(null)
     const received = (options.shared?.files ?? []).map((f): QuickFile => ({ fileName: f.name, mimeType: f.mimeType, source: { kind: 'path', path: f.path } }))
     setCaptured(received)
     setUrl(options.shared?.url ?? null)
@@ -119,9 +121,21 @@ function AddSheet({ options, onClose, onReopen }: { options: AddOptions | null; 
   const kind = kinds.find((k) => k.id === kindId) ?? kinds[0]
   // Lo que solo se añade desde su pantalla (un accesorio) no se cambia por otra cosa.
   const tiles = kind?.onlyWhenAsked ? [kind] : kinds.filter((k) => !k.onlyWhenAsked)
+  const variantValue = kind?.variant ? (variant ?? kind.variant.options[0].value) : null
   // Todo o nada: si falla un archivo, no queda la ficha a medias (y reintentar no la repite).
   const save = useDbMutation(({ db, files }, later: boolean) =>
-    db.transaction((tx) => kind.quickSave({ db: tx, files }, { name, files: captured, url, pending: quickSaveIsPending(name, later), preset: kind.id === options?.kind ? options?.preset : undefined })),
+    db.transaction((tx) =>
+      kind.quickSave(
+        { db: tx, files },
+        {
+          name,
+          files: captured,
+          url,
+          pending: quickSaveIsPending(name, later),
+          preset: { ...(kind.id === options?.kind ? options?.preset : undefined), ...(kind.variant && { [kind.variant.key]: variantValue! }) },
+        },
+      ),
+    ),
     null,
   )
   const close = () => {
@@ -201,6 +215,8 @@ function AddSheet({ options, onClose, onReopen }: { options: AddOptions | null; 
             </button>
           ))}
         </div>
+
+        {kind?.variant && <SegmentedButton label={kind.variant.label} options={kind.variant.options} value={variantValue!} onChange={setVariant} />}
 
         {(captured.length > 0 || url) && (
           <ul className="add-sheet__captured" aria-label="Lo que se va a guardar">

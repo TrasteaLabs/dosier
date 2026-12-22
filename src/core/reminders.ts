@@ -64,11 +64,11 @@ const dayId = (day: string) => Number(day.replace(/-/g, ''))
  * Con `catchUpToday`, el aviso de hoy pasadas las 10 (se acaba de apuntar algo, o se acaban de
  * encender) sale al minuto en vez de perderse.
  */
-export function planReminders(entries: UpcomingEntry[], now: Date, offsets: readonly number[], catchUpToday = false): PlannedReminder[] {
+export function planReminders(all: UpcomingEntry[], now: Date, offsets: readonly number[], catchUpToday = false): PlannedReminder[] {
   const today = todayIso(now)
+  const entries = all.filter((e) => !e.dueText || e.remindDate).map((e) => (e.dueText ? { ...e, date: e.remindDate!, dueText: undefined } : e))
   const byDay = new Map<string, UpcomingEntry[]>()
   for (const e of entries) {
-    if (e.dueText) continue
     for (const off of new Set(offsets)) {
       const day = addDays(e.date, -off)
       if (at(day) <= now && !(catchUpToday && day === today)) continue
@@ -130,7 +130,7 @@ const HORIZON_STEPS = [0, 60, 120, 180]
 async function collectForReminders(db: Db, modules: AppModule[], today: string): Promise<UpcomingEntry[]> {
   const seen = new Map<string, UpcomingEntry>()
   for (const step of HORIZON_STEPS)
-    for (const e of await collectUpcoming(db, modules, addDays(today, step))) if (!e.dueText) seen.set(`${e.key}|${e.date}`, e)
+    for (const e of await collectUpcoming(db, modules, addDays(today, step))) seen.set(`${e.key}|${e.remindDate ?? e.date}`, e)
   return [...seen.values()]
 }
 

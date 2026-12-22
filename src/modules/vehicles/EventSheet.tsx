@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { formatDayMonth, formatInt, moneyInput, parseMoney } from '../../core/format'
-import { useDbMutation, useServices } from '../../core/services'
+import { formatDate, formatDayMonth, formatInt, moneyInput, parseMoney } from '../../core/format'
+import { useDbMutation, useDbQuery, useServices } from '../../core/services'
 import { Button, ListItem } from '../../core/ui/components'
 import { TextArea, TextField } from '../../core/ui/fields'
 import { useRecoverable } from '../../core/ui/recover'
@@ -13,6 +13,7 @@ import {
   addItvPassed,
   EVENT_TYPES,
   eventTypeInfo,
+  lastItvOn,
   nextItvDate,
   odometerConflict,
   updateEvent,
@@ -92,8 +93,13 @@ export function EventSheet(props: {
     setWarned(null)
   }, [props.open, props.event, props.initialType])
 
-  // La próxima ITV se propone con la fecha de la que se acaba de pasar, y se puede cambiar.
-  const proposedItv = type === 'itv' && !editing && values.date ? nextItvDate(vehicle.details, values.date) : ''
+  // La próxima ITV se propone con la fecha de la que se acaba de pasar, y se puede cambiar. Si ya hay
+  // apuntada una más reciente, esta es historia y la próxima no cambia; y nunca se propone adelantarla.
+  const { data: lastItv } = useDbQuery(['vehicle-last-itv', vehicleId], ({ db }) => lastItvOn(db, vehicleId))
+  const newerItv = type === 'itv' && !editing && lastItv && values.date && lastItv > values.date ? lastItv : null
+  const fromPassed = type === 'itv' && !editing && values.date && !newerItv ? nextItvDate(vehicle.details, values.date) : ''
+  const kept = !!fromPassed && !!vehicle.details.nextItv && vehicle.details.nextItv > fromPassed
+  const proposedItv = kept ? vehicle.details.nextItv! : fromPassed
   const nextItv = itvTouched ? values.nextItv : proposedItv
 
   const set = (k: keyof Values) => (v: string) => {
@@ -146,7 +152,7 @@ export function EventSheet(props: {
     }
     setBusy(true)
     try {
-      const id = await save.mutateAsync({ input, nextItv: nextItv || null })
+      const id = await save.mutateAsync({ input, nextItv: (!newerItv && nextItv) || null })
       finish()
       onSaved?.(id, type)
     } catch {
@@ -215,12 +221,19 @@ export function EventSheet(props: {
               onChange={(e) => set('place')(e.target.value)}
             />
           )}
-          {type === 'itv' && !editing && (
+          {newerItv && (
+            <p className="section-note">Ya hay una ITV más reciente, la del {formatDate(newerItv)}. La próxima no cambia.</p>
+          )}
+          {type === 'itv' && !editing && !newerItv && (
             <TextField
               label="Próxima ITV"
               type="date"
               value={nextItv}
-              supporting="La propone la app según la antigüedad del vehículo. Cámbiala si en la tarjeta pone otra."
+              supporting={
+                kept
+                  ? 'Es la que ya tiene la ficha. Cámbiala si en la tarjeta pone otra.'
+                  : 'La propone la app según la antigüedad del vehículo. Cámbiala si en la tarjeta pone otra.'
+              }
               onChange={(e) => {
                 setItvTouched(true)
                 set('nextItv')(e.target.value)

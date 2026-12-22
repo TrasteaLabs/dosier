@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, formatMoney, moneyInput, parseMoney, relativeDays, remaining } from './format'
+import { formatDate, formatMoney, moneyInput, parseMoney, relativeDays, remaining, remainingText } from './format'
 
 describe('formato', () => {
   it('fechas en español sin puntos de abreviatura', () => {
@@ -33,5 +33,9 @@ describe('formato', () => {
     expect(remaining('2027-11-15', '2026-10-04')).toBe('13 meses')
     expect(remaining('2026-10-24', '2026-10-04')).toBe('20 días')
     expect(remaining('2026-10-01', '2026-10-04')).toBe('vencida')
+    expect(remainingText('2026-10-24', '2026-10-04')).toBe('quedan 20 días')
+    expect(remainingText('2026-10-05', '2026-10-04')).toBe('queda 1 día')
+    expect(remainingText('2026-10-04', '2026-10-04')).toBe('vence hoy')
+    expect(remainingText('2028-03-01', '2028-02-28')).toBe('quedan 2 días')
   })
 })

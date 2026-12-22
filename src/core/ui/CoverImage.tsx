@@ -76,6 +76,7 @@ export function CoverPicker({ owner, icon, label, variant = 'avatar' }: { owner:
 
   const add = useDbMutation(({ db, files }, p: PickedFile) =>
     addAttachment(db, files, { owner, kind: 'photo', title: label, fileName: p.fileName, mimeType: p.mimeType, source: p.source, cover: true }),
+    null,
   )
   const unset = useDbMutation(({ db }, id: string) => setCover(db, id, false))
 

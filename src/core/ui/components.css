@@ -639,20 +639,20 @@
 /* ═════════ Diálogos (M3, opacos) ═════════ */
 
 .dialog {
-  border: 0;
-  padding: 0;
-  background: transparent;
-  max-width: min(var(--sheet-max), calc(100vw - var(--space-12)));
-  width: 100%;
+  position: fixed;
+  inset: 0;
+  z-index: 61;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  background-color: var(--scrim);
   color: var(--ink);
 }
-.dialog::backdrop {
-  background-color: var(--scrim);
-}
-.dialog[open] {
-  animation: dialog-in var(--dur) var(--ease-enter);
-}
 .dialog__surface {
+  width: 100%;
+  max-width: var(--sheet-max);
+  animation: dialog-in var(--dur) var(--ease-enter);
   background-color: var(--sheet);
   border: var(--hairline) solid var(--sheet-edge);
   border-radius: var(--r-card);
@@ -796,6 +796,10 @@
 }
 .has-nav .snackbar-host {
   bottom: calc(var(--nav-h) + var(--space-4) + var(--safe-bottom));
+}
+/* Con una hoja abierta, por encima de sus botones: el aviso no tapa «Guardar». */
+body:has(.sheet:not([inert])) .snackbar-host {
+  bottom: calc(var(--touch) + var(--space-8) + var(--safe-bottom));
 }
 .snackbar {
   pointer-events: auto;

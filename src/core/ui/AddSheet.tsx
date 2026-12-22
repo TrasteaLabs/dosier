@@ -112,6 +112,7 @@ function AddSheet({ options, onClose }: { options: AddOptions | null; onClose: (
   // Todo o nada: si falla un archivo, no queda la ficha a medias (y reintentar no la repite).
   const save = useDbMutation(({ db, files }, later: boolean) =>
     db.transaction((tx) => kind.quickSave({ db: tx, files }, { name, files: captured, url, pending: quickSaveIsPending(name, later), preset: kind.id === options?.kind ? options?.preset : undefined })),
+    null,
   )
   const empty = !name.trim() && captured.length === 0 && !url
 

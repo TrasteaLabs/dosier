@@ -48,7 +48,7 @@ export function PagesSection({ documentId }: { documentId: string }) {
   const [sheet, setSheet] = useState(false)
   // Al pulsar una página se abre aquí: las fotos se ven; los PDF, con la app que haya para ellos.
   const [viewing, setViewing] = useState<{ page: Attachment; url?: string } | null>(null)
-  const add = useDbMutation(({ db, files }, picked: PickedFile) => addPages(db, files, documentId, [picked]))
+  const add = useDbMutation(({ db, files }, picked: PickedFile) => addPages(db, files, documentId, [picked]), null)
   const remove = useDbMutation(({ db }, id: string) => removeAttachment(db, id))
 
   async function choose(how: PageSource) {

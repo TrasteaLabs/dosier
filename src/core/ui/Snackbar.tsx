@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 interface SnackbarMessage {
   id: number
@@ -10,7 +11,10 @@ type Show = (text: string, action?: SnackbarMessage['action']) => void
 
 const SnackbarContext = createContext<Show>(() => {})
 
-/** Mensajes breves en la parte inferior («Guardado», «Se ha borrado…» con «Deshacer»). */
+/**
+ * Mensajes breves en la parte inferior («Guardado», «Se ha borrado…» con «Deshacer»). Van a `body`, fuera de la app, y
+ * con `data-layer-keep`: así se leen y se tocan también con una hoja o un diálogo abierto (layers.ts).
+ */
 export function SnackbarProvider({ children }: { children: ReactNode }) {
   const [msg, setMsg] = useState<SnackbarMessage | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -30,25 +34,28 @@ export function SnackbarProvider({ children }: { children: ReactNode }) {
   return (
     <SnackbarContext.Provider value={show}>
       {children}
-      <div className="snackbar-host" aria-live="polite" aria-atomic="true">
-        {msg && (
-          <div className="snackbar" key={msg.id}>
-            <span>{msg.text}</span>
-            {msg.action && (
-              <button
-                type="button"
-                className="snackbar__action"
-                onClick={() => {
-                  msg.action!.onClick()
-                  setMsg(null)
-                }}
-              >
-                {msg.action.label}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+      {createPortal(
+        <div className="snackbar-host" aria-live="polite" aria-atomic="true" data-layer-keep="">
+          {msg && (
+            <div className="snackbar" key={msg.id}>
+              <span>{msg.text}</span>
+              {msg.action && (
+                <button
+                  type="button"
+                  className="snackbar__action"
+                  onClick={() => {
+                    msg.action!.onClick()
+                    setMsg(null)
+                  }}
+                >
+                  {msg.action.label}
+                </button>
+              )}
+            </div>
+          )}
+        </div>,
+        document.body,
+      )}
     </SnackbarContext.Provider>
   )
 }

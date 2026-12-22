@@ -3,7 +3,6 @@ import { parseMoney } from '../format'
 import { Button, ListItem } from './components'
 import { TextArea, TextField } from './fields'
 import { Sheet } from './Sheet'
-import { useSnackbar } from './Snackbar'
 import { Icon, type IconName } from './symbols/Icon'
 
 /**
@@ -46,7 +45,6 @@ export function FieldSheet({
   /** Comprobaciones propias: campo → error. */
   validate?: (values: FieldValues) => Record<string, string>
 }) {
-  const snackbar = useSnackbar()
   const [values, setValues] = useState<FieldValues>(initial)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
@@ -74,7 +72,7 @@ export function FieldSheet({
       await onSave(values)
       onClose()
     } catch {
-      snackbar('No se pudo guardar')
+      // El aviso lo da la propia escritura (useDbMutation); la hoja sigue abierta con lo escrito.
     } finally {
       setBusy(false)
     }

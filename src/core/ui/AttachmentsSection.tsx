@@ -110,7 +110,7 @@ export function PapersSection({
       mimeType: p.mimeType,
       source: p.source,
     })
-  })
+  }, null)
   const update = useDbMutation(({ db }, a: { id: string; title: string; kind: string }) => updateAttachment(db, a.id, a))
   const toggleCover = useDbMutation(({ db }, a: Attachment) => setCover(db, a.id, !a.isCover))
   const remove = useDbMutation(({ db }, id: string) => removeAttachment(db, id))

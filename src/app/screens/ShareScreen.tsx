@@ -55,7 +55,7 @@ function ShareContent() {
       { kind: (f) => only ?? guessKind(f.fileName, f.mimeType) },
     )
     if (shared.url) await addWebLink(db, hit.owner!, { url: shared.url, title: shared.title ?? undefined })
-  })
+  }, null)
 
   async function addTo(hit: SearchHit) {
     try {

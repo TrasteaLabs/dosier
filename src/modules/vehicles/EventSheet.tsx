@@ -108,7 +108,7 @@ export function EventSheet({
       return event!.id
     }
     return p.input.type === 'itv' ? addItvPassed(db, vehicleId, p.input, p.nextItv) : addEvent(db, vehicleId, p.input)
-  })
+  }, null)
 
   async function submit() {
     if (!type) return

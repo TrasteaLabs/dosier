@@ -204,6 +204,9 @@ export function EventSheet(props: {
             {info!.label}
           </button>
           <TextField label="Fecha" type="date" value={values.date} error={errors.date} onChange={(e) => set('date')(e.target.value)} />
+          {newerItv && (
+            <p className="section-note">Ya hay una ITV más reciente, la del {formatDate(newerItv)}. La próxima no cambia.</p>
+          )}
           {has('title') && (
             <TextField label={TITLE_LABEL[type] ?? 'Qué se ha hecho'} value={values.title} onChange={(e) => set('title')(e.target.value)} />
           )}
@@ -220,9 +223,6 @@ export function EventSheet(props: {
               suggestions={places}
               onChange={(e) => set('place')(e.target.value)}
             />
-          )}
-          {newerItv && (
-            <p className="section-note">Ya hay una ITV más reciente, la del {formatDate(newerItv)}. La próxima no cambia.</p>
           )}
           {type === 'itv' && !editing && !newerItv && (
             <TextField

@@ -45,6 +45,9 @@
 .notice > .icon {
   flex: none;
 }
+.notice + * {
+  margin-top: var(--space-4);
+}
 .notice--warning {
   background-color: var(--warm-soft);
 }

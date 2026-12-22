@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core'
 import { Directory, Filesystem } from '@capacitor/filesystem'
-import { base64ToBytes, bytesToBase64, CHUNK, memorySink, memorySource, type ByteSink, type ByteSource } from './bytes'
+import { base64ToBytes, bytesToBase64, CHUNK, concatBytes, memorySink, memorySource, type ByteSink, type ByteSource } from './bytes'
 
 /**
  * Lectura y escritura de archivos grandes sin pasarlos enteros por el puente nativo.
@@ -54,6 +54,13 @@ async function readWebFile(path: string, directory: Directory): Promise<Uint8Arr
 }
 
 /**
+ * Lo que se pide al plugin en cada lectura, y cuántas a la vez. Su lectura con posición se vuelve mucho más lenta
+ * cuanto mayor es el trozo (3 MB de una vez tardan seis veces más que en trozos de 128 KB).
+ */
+const READ_PIECE = 128 * 1024
+const READS_AT_ONCE = 4
+
+/**
  * Un archivo de la app para leerlo por trozos. En el móvil, cada lectura pide al plugin solo su trozo: pedirlo por el
  * servidor del WebView con `Range` trae el archivo entero (Capacitor ignora dónde empieza).
  */
@@ -63,10 +70,21 @@ export async function fileSource(path: string, directory: Directory): Promise<By
   return {
     size,
     async read(offset, length) {
-      const take = Math.min(length, size - offset)
-      if (take <= 0) return new Uint8Array(0)
-      const { data } = await Filesystem.readFile({ path, directory, offset, length: take })
-      return base64ToBytes(data as string)
+      const end = Math.min(offset + length, size)
+      if (end <= offset) return new Uint8Array(0)
+      const starts: number[] = []
+      for (let at = offset; at < end; at += READ_PIECE) starts.push(at)
+      const pieces: Uint8Array[] = []
+      for (let i = 0; i < starts.length; i += READS_AT_ONCE) {
+        const read = await Promise.all(
+          starts.slice(i, i + READS_AT_ONCE).map(async (at) => {
+            const { data } = await Filesystem.readFile({ path, directory, offset: at, length: Math.min(READ_PIECE, end - at) })
+            return base64ToBytes(data as string)
+          }),
+        )
+        pieces.push(...read)
+      }
+      return concatBytes(pieces)
     },
   }
 }

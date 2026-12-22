@@ -113,6 +113,37 @@ it('un envío nuevo no pisa al anterior: guardado uno, le toca al otro, salvo qu
   expect(announce).toHaveBeenCalledTimes(1)
   clearPendingShare(a)
   expect(hasPendingShare()).toBe(false)
+  await new Promise((r) => setTimeout(r, 150))
+})
+
+it('salir de uno sin guardarlo, o de uno que no traía nada, enseña el que esperaba', async () => {
+  const announce = vi.fn()
+  listenForShares(announce, () => {})
+  setPendingShare(shared(['a.jpg']))
+  setPendingShare(shared(['b.jpg']))
+  const b = getPendingShare()
+  markShare(b, true)
+  markShare(b, false)
+  await waitFor(() => expect(announce).toHaveBeenCalledTimes(1))
+  const a = getPendingShare()
+  expect(a.files[0].name).toBe('a.jpg')
+  // Con el primero a la vista llega un texto sin enlace: se dice, y al salir vuelve el que esperaba.
+  markShare(a, true)
+  setPendingShare({ onlyText: true })
+  const text = getPendingShare()
+  expect(text.onlyText).toBe(true)
+  markShare(a, false)
+  markShare(text, true)
+  markShare(text, false)
+  await waitFor(() => expect(announce).toHaveBeenCalledTimes(2))
+  expect(getPendingShare()).toBe(a)
+  // Vistos y dejados los dos, no sale ninguno más.
+  markShare(a, true)
+  markShare(a, false)
+  await new Promise((r) => setTimeout(r, 200))
+  expect(announce).toHaveBeenCalledTimes(2)
+  clearPendingShare(a)
+  clearPendingShare(b)
 })
 
 it('lo escrito se recupera aunque antes se haya abierto otra vez «Añadir»', async () => {

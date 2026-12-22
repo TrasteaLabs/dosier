@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { formatBytes } from '../../core/attachments'
 import { useDbMutation, useDbQuery, useServices } from '../../core/services'
 import type { SearchHit } from '../../core/modules/types'
-import { attachShared, clearPendingShare, failedText, getPendingShare, hasPendingShare, markShare, sharedTextWithoutLink } from '../../core/share'
+import { attachShared, clearPendingShare, failedText, getPendingShare, hasPendingShare, markShare } from '../../core/share'
 import { titleFromUrl } from '../../core/webLinks'
 import { useAdd } from '../../core/ui/AddSheet'
 import { Button, EmptyState, ListGroup, ListItem, SectionHeader } from '../../core/ui/components'
@@ -78,7 +78,7 @@ function ShareContent() {
             <EmptyState icon="warning" title={missing}>
               La otra app no lo dejó leer. Vuelve a compartirlo o guárdalo antes en el móvil y elígelo desde «Añadir».
             </EmptyState>
-          ) : sharedTextWithoutLink() ? (
+          ) : shared.onlyText ? (
             <EmptyState icon="link_off" title="Ese texto no trae un enlace">
               Dosier guarda fotos, archivos y enlaces. Para guardar un texto, pégalo en las notas de lo que quieras.
             </EmptyState>

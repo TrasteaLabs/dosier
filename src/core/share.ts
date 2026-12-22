@@ -22,6 +22,8 @@ export interface SharedPayload {
   failed: number
   /** El envío de Android del que viene, para no volver a ofrecerlo una vez guardado. */
   id?: string
+  /** Era un texto sin ningún enlace. */
+  onlyText?: boolean
 }
 
 interface ShareTargetPlugin {
@@ -50,39 +52,56 @@ let queue: SharedPayload[] = []
 const left = new WeakSet<SharedPayload>()
 /** El último envío no traía nada que guardar (un texto sin enlace, o archivos que no se pudieron leer), pero se dice. */
 let nothing: SharedPayload | null = null
-let textWithoutLink = false
+/** El que se está viendo en su pantalla. */
+let showing: SharedPayload | null = null
+let turn: ReturnType<typeof setTimeout> | undefined
 /** Quien enseña lo recibido (listenForShares). */
 let announce: () => void = () => {}
 
-export const sharedTextWithoutLink = () => textWithoutLink
-
-export const getPendingShare = (): SharedPayload => nothing ?? queue.at(-1) ?? EMPTY
+const waiting = () => queue.findLast((p) => !left.has(p))
+export const getPendingShare = (): SharedPayload => nothing ?? waiting() ?? queue.at(-1) ?? EMPTY
 export const hasPendingShare = () => !nothing && queue.length > 0
 
 /** Ya está guardado. Si queda otro que llegó antes o mientras tanto, le toca. */
 export function clearPendingShare(done: SharedPayload) {
   queue = queue.filter((p) => p !== done)
-  nothing = null
-  textWithoutLink = false
-  if (Capacitor.isNativePlatform()) void ShareTarget.clear({ id: done.id }).catch(() => {})
-  const next = queue.at(-1)
-  // Un momento después, cuando la hoja desde la que se ha guardado ya se ha cerrado.
-  if (next && !left.has(next)) setTimeout(() => announce(), 100)
+  if (nothing === done) nothing = null
+  settle(done)
 }
 
-/** Se ha llegado a la pantalla de lo recibido (`seen`) o se ha salido de ella sin guardarlo. */
+/** Android ya no lo vuelve a dar, y se enseña el siguiente que espere. */
+function settle(done: SharedPayload) {
+  if (Capacitor.isNativePlatform()) void ShareTarget.clear({ id: done.id }).catch(() => {})
+  // Un momento después, cuando la hoja desde la que se ha guardado ya se ha cerrado.
+  clearTimeout(turn)
+  turn = setTimeout(() => {
+    if (waiting() && (!showing || showing === done)) announce()
+  }, 100)
+}
+
+/**
+ * Se ha llegado a la pantalla de lo recibido (`seen`) o se ha salido de ella sin guardarlo. Al salir, le toca al siguiente,
+ * y Android ya no lo vuelve a dar si cierra la app. Si se sale porque ha llegado otro, este espera su turno.
+ */
 export function markShare(p: SharedPayload, seen: boolean) {
-  if (seen) left.delete(p)
-  else if (getPendingShare() === p) left.add(p)
+  if (seen) {
+    left.delete(p)
+    showing = p
+    return
+  }
+  if (showing === p) showing = null
+  if (p === EMPTY || getPendingShare() !== p) return
+  if (p === nothing) nothing = null
+  else left.add(p)
+  settle(p)
 }
 
 /** Lo que acaba de llegar (también para la demo y las pruebas en el navegador). */
-export function setPendingShare(p: Partial<SharedPayload>, onlyText = false) {
+export function setPendingShare(p: Partial<SharedPayload>) {
   const share = { ...EMPTY, ...p }
   const empty = !share.files.length && !share.url
   nothing = empty ? share : null
   if (!empty) queue.push(share)
-  textWithoutLink = onlyText
 }
 
 /**
@@ -95,7 +114,7 @@ export function listenForShares(onShare: () => void, onSlow: () => void): () => 
   const handle = ShareTarget.addListener('shareReceived', ({ id, files, failed = 0, title, text }) => {
     const url = text ? findUrl(text) : null
     if (!files?.length && !url && !text?.trim() && !failed) return
-    setPendingShare({ id, files: files ?? [], url, title: title?.trim() || null, failed }, !files?.length && !url && !failed)
+    setPendingShare({ id, files: files ?? [], url, title: title?.trim() || null, failed, onlyText: !files?.length && !url && !failed })
     onShare()
   })
   const slow = ShareTarget.addListener('shareSlow', onSlow)

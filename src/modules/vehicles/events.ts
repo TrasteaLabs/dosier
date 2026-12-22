@@ -255,7 +255,8 @@ const setNextItv = (tx: Db, vehicleId: string, next: string | null) =>
 
 /**
  * La próxima ITV según los apuntes, vista desde `e`: la que puso una posterior; si no hay, la de `e` si cuenta; y si no
- * cuenta (borrada, o ya es otra cosa), la que había antes de ella, saltando las que tampoco cuentan ya.
+ * cuenta (borrada, ya es otra cosa, o hay una posterior que no dice cuál puso, como las de antes de la 0.7), la que había
+ * antes de ella, saltando las que tampoco cuentan ya.
  */
 async function itvFromEvents(tx: Db, e: VehicleEvent): Promise<string | null> {
   const [later] = await tx.query<{ itv_set: string }>(
@@ -265,7 +266,8 @@ async function itvFromEvents(tx: Db, e: VehicleEvent): Promise<string | null> {
   )
   if (later) return later.itv_set
   const [self] = await tx.query<{ itv_set: string }>(`SELECT itv_set FROM veh_events WHERE id = ? AND ${ITV_COUNTS}`, [e.id])
-  if (self) return self.itv_set
+  const newest = await lastItvOn(tx, e.vehicleId, e.id)
+  if (self && !(newest && newest > e.date)) return self.itv_set
   const gone = await tx.query<{ id: string; itv_set: string; itv_before: string | null; counts: number }>(
     `SELECT id, itv_set, itv_before, (${ITV_COUNTS}) AS counts FROM veh_events WHERE vehicle_id = ? AND itv_set IS NOT NULL ORDER BY created_at DESC`,
     [e.vehicleId],
@@ -457,6 +459,31 @@ export function nextItvDate(v: Pick<VehicleDetails, 'vehicleType' | 'registratio
   if (!registered) return addYears(passedOn, 1)
   const age = Math.round((Date.parse(passedOn) - Date.parse(registered)) / (365.25 * 86_400_000))
   return addYears(passedOn, age >= 10 ? 1 : 2)
+}
+
+/**
+ * La próxima ITV que se propone al apuntar una pasada el `date`, o al corregir la fecha de `event` (`newest`, la última de
+ * las demás; esta tiene que ser la más reciente). `kept`: es la que ya había. No se adelanta la de la ficha, y tampoco se
+ * cambia la que alguien puso a mano, al apuntar esta o después: la de la tarjeta manda sobre la que calcula la app.
+ */
+export function proposeNextItv(
+  details: Pick<VehicleDetails, 'vehicleType' | 'registrationDate' | 'year' | 'nextItv'>,
+  event: Pick<VehicleEvent, 'type' | 'date' | 'itvSet' | 'itvBefore'> | null,
+  date: string,
+  newest: string | null,
+): { next: string; kept: boolean } {
+  const calculated = nextItvDate(details, date)
+  let had = details.nextItv
+  if (event?.type === 'itv') {
+    if (date === event.date) return { next: had ?? '', kept: true }
+    // Si la próxima la puso esta, se parte de la que había antes de ella: la suya puede ser justo el error.
+    const own = !!event.itvSet && event.itvSet === had
+    const wasNewest = !(newest && newest > event.date)
+    const byHand = !!event.itvSet && wasNewest && had !== nextItvDate(details, event.date) && !(own && had === event.itvBefore)
+    if (had && byHand) return { next: had, kept: true }
+    if (own) had = event.itvBefore
+  }
+  return had && had > calculated ? { next: had, kept: true } : { next: calculated, kept: false }
 }
 
 /**

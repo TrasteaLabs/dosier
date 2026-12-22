@@ -14,8 +14,8 @@ import {
   EVENT_TYPES,
   eventTypeInfo,
   lastItvOn,
-  nextItvDate,
   odometerConflict,
+  proposeNextItv,
   updateEvent,
   type EventField,
   type EventInput,
@@ -97,15 +97,12 @@ export function EventSheet(props: {
   // apuntada una más reciente, esta es historia y la próxima no cambia; y nunca se propone adelantarla.
   const { data: lastItv } = useDbQuery(['vehicle-last-itv', vehicleId, event?.id], ({ db }) => lastItvOn(db, vehicleId, event?.id))
   const newerItv = type === 'itv' && lastItv && values.date && lastItv > values.date ? lastItv : null
-  const fromPassed = type === 'itv' && values.date && !newerItv ? nextItvDate(vehicle.details, values.date) : ''
-  // Al corregir la ITV que puso la próxima, se parte de la que había antes de ella: la suya puede ser justo el error.
   const wasItv = event?.type === 'itv'
   const own = wasItv && !!event.itvSet && event.itvSet === vehicle.details.nextItv
-  const hadItv = own ? event.itvBefore : vehicle.details.nextItv
   const sameItv = wasItv && values.date === event.date
-  const kept = sameItv || (!!fromPassed && !!hadItv && hadItv > fromPassed)
-  const proposedItv = sameItv ? (vehicle.details.nextItv ?? '') : kept ? hadItv! : fromPassed
-  const nextItv = itvTouched ? values.nextItv : proposedItv
+  const proposed =
+    type === 'itv' && values.date && !newerItv ? proposeNextItv(vehicle.details, event ?? null, values.date, lastItv ?? null) : { next: '', kept: false }
+  const nextItv = itvTouched ? values.nextItv : proposed.next
 
   const set = (k: keyof Values) => (v: string) => {
     setValues((s) => ({ ...s, [k]: v }))
@@ -221,7 +218,7 @@ export function EventSheet(props: {
           </button>
           <TextField label="Fecha" type="date" value={values.date} error={errors.date} onChange={(e) => set('date')(e.target.value)} />
           {newerItv && (
-            <p className="section-note">Ya hay una ITV más reciente, la del {formatDate(newerItv)}. {own ? 'La próxima será la suya.' : 'La próxima no cambia.'}</p>
+            <p className="section-note">Ya hay una ITV más reciente, la del {formatDate(newerItv)}. {own ? 'La próxima será la que había antes de este apunte.' : 'La próxima no cambia.'}</p>
           )}
           {has('title') && (
             <TextField label={TITLE_LABEL[type] ?? 'Qué se ha hecho'} value={values.title} onChange={(e) => set('title')(e.target.value)} />
@@ -246,7 +243,7 @@ export function EventSheet(props: {
               type="date"
               value={nextItv}
               supporting={
-                kept
+                proposed.kept
                   ? 'Es la que ya tiene la ficha. Cámbiala si en la tarjeta pone otra.'
                   : 'La propone la app según la antigüedad del vehículo. Cámbiala si en la tarjeta pone otra.'
               }

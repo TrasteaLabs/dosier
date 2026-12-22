@@ -178,8 +178,8 @@ function AddSheet({ options, onClose, onReopen }: { options: AddOptions | null; 
     null,
   )
   const close = () => {
-    // Guardando no se cierra: si falla, lo capturado sigue ahí.
-    if (busy) return
+    // Guardando no se cierra: si falla, lo capturado sigue ahí. Y preparando una foto, tampoco: se quedaría fuera.
+    if (busy || preparing) return
     if (options) offer(options)
     onClose()
   }

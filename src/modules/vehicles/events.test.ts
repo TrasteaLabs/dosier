@@ -9,6 +9,7 @@ import {
   lastItvOn,
   listEvents,
   nextItvDate,
+  proposeNextItv,
   odometerConflict,
   odometerReadings,
   restoreEvent,
@@ -409,6 +410,16 @@ describe('ITV pasada y la próxima de la ficha', () => {
     expect(await nextItv(id)).toBe('2026-10-20')
   })
 
+  it('corregida a una fecha anterior a otra ITV de antes de la 0.7, vuelve la que había, y borrarla no la cambia', async () => {
+    const id = await createVehicle(db, { name: 'Coche' }, details({ nextItv: '2027-10-20' }))
+    await addEvent(db, id, itv('2026-10-20'))
+    const wrong = await addItvPassed(db, id, itv('2026-12-22'), '2027-12-22')
+    await updateEvent(db, wrong, itv('2022-10-20'), null)
+    expect(await nextItv(id)).toBe('2027-10-20')
+    await deleteEvent(db, wrong)
+    expect(await nextItv(id)).toBe('2027-10-20')
+  })
+
   it('un apunte de otro tipo corregido a ITV pone la próxima', async () => {
     const id = await createVehicle(db, { name: 'Coche' }, details({ nextItv: '2026-11-01' }))
     const e = await addEvent(db, id, { date: '2026-10-20', type: 'service' })
@@ -420,6 +431,21 @@ describe('ITV pasada y la próxima de la ficha', () => {
 })
 
 describe('próxima ITV que propone la app', () => {
+  it('al corregir la fecha recalcula la suya, pero respeta la puesta a mano', () => {
+    const v = (nextItv: string | null) => ({ vehicleType: 'car' as const, registrationDate: '2005-06-15', year: 2005, nextItv })
+    const e = (date: string, itvSet: string | null, itvBefore: string | null) => ({ type: 'itv' as const, date, itvSet, itvBefore })
+    // Nueva: la calculada, sin adelantar la que hay.
+    expect(proposeNextItv(v('2026-11-01'), null, '2026-10-20', null)).toEqual({ next: '2027-10-20', kept: false })
+    expect(proposeNextItv(v('2028-01-01'), null, '2026-10-20', null)).toEqual({ next: '2028-01-01', kept: true })
+    // La fecha era un error, y la próxima, la que salía de ella.
+    expect(proposeNextItv(v('2028-10-20'), e('2027-10-20', '2028-10-20', '2026-11-01'), '2026-10-20', null)).toEqual({ next: '2027-10-20', kept: false })
+    // Puesta a mano al apuntarla, o en la ficha después (aunque sea antes de la calculada).
+    expect(proposeNextItv(v('2027-11-01'), e('2026-10-20', '2027-11-01', '2026-11-01'), '2026-10-21', null)).toEqual({ next: '2027-11-01', kept: true })
+    expect(proposeNextItv(v('2027-09-15'), e('2026-10-20', '2027-10-20', '2026-11-01'), '2026-10-21', null)).toEqual({ next: '2027-09-15', kept: true })
+    // Era historia y pasa a ser la más reciente: la calculada.
+    expect(proposeNextItv(v('2027-10-20'), e('2022-10-20', '2027-12-22', '2027-10-20'), '2026-11-20', '2026-10-20')).toEqual({ next: '2027-11-20', kept: false })
+  })
+
   it('coche: cada 2 años hasta los 10, después cada año', () => {
     expect(nextItvDate({ vehicleType: 'car', registrationDate: '2018-06-15', year: 2018 }, '2026-06-10')).toBe('2028-06-10')
     expect(nextItvDate({ vehicleType: 'car', registrationDate: '2016-06-15', year: 2016 }, '2026-06-10')).toBe('2027-06-10')

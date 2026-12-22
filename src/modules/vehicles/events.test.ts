@@ -183,9 +183,9 @@ describe('«lo siguiente» en los vencimientos', () => {
     const entries = await upcomingNext(db, today, 90)
     expect(entries.map((e) => e.title).sort()).toEqual(['A 0', 'A 1.000', 'Pasado'])
     const byTitle = Object.fromEntries(entries.map((e) => [e.title, e]))
-    expect(byTitle['A 1.000']).toMatchObject({ kind: 'Cambio de aceite', date: today, dueText: 'a los 90.000 km · faltan 1000 km' })
-    expect(byTitle['A 0'].dueText).toBe('a los 90.000 km · ya toca')
-    expect(byTitle.Pasado.dueText).toBe('a los 90.000 km · pasado por 400 km')
+    expect(byTitle['A 1.000']).toMatchObject({ kind: 'Cambio de aceite', date: '2027-01-02', dueText: 'faltan 1000 km', overdue: false })
+    expect(byTitle['A 0']).toMatchObject({ date: today, dueText: 'ya toca', overdue: true })
+    expect(byTitle.Pasado.dueText).toBe('pasado por 400 km')
   })
 
   it('sin lectura de kilómetros, lo que toca por kilómetros no sale', async () => {
@@ -229,12 +229,12 @@ describe('«lo siguiente» en los vencimientos', () => {
     const by = Object.fromEntries((await upcomingNext(db, today, 90)).map((e) => [e.title, e]))
     expect(Object.keys(by)).toHaveLength(5)
     // El que manda por kilómetros guarda su fecha: es la que avisa en el móvil.
-    expect(by['Pasado de km']).toMatchObject({ date: today, dueText: 'a los 90.000 km · pasado por 400 km', remindDate: '2027-02-20' })
+    expect(by['Pasado de km']).toMatchObject({ date: today, dueText: 'pasado por 400 km', remindDate: '2027-02-20' })
     expect(by['Pasado de fecha']).toMatchObject({ date: '2026-11-20' })
     expect(by['Pasado de fecha'].dueText).toBeUndefined()
     expect(by['Fecha cerca, km lejos'].dueText).toBeUndefined()
     expect(by['Fecha cerca, km casi'].dueText).toBeUndefined()
-    expect(by['Fecha lejos, km casi'].dueText).toBe('a los 90.000 km · faltan 100 km')
+    expect(by['Fecha lejos, km casi'].dueText).toBe('faltan 100 km')
   })
 
   it('un vehículo sin nombre sale con su marca y modelo', async () => {

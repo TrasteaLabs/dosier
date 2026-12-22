@@ -52,7 +52,7 @@ const vehicleCard = (v: Vehicle) => ({
 
 /** Vehículos y accesorios en las listas de Inicio: cada uno con su ficha. */
 async function vehicleItemCards(db: Db, items: Item[]) {
-  const vehicles = await listVehicles(db, true)
+  const [vehicles, categories] = await Promise.all([listVehicles(db, true), listCategories(db, 'vehicles')])
   const parentTitle = (id: string | null) => {
     const parent = vehicles.find((v) => v.item.id === id)
     return parent && vehicleTitle(parent.item)
@@ -74,7 +74,7 @@ async function vehicleItemCards(db: Db, items: Item[]) {
       key: `inventory:item:${i.id}`,
       title: displayName(i.name, i.createdAt, 'm'),
       subtitle: parentTitle(i.parentId) ?? 'Accesorio',
-      icon: 'build' as const,
+      icon: iconFor(categories.find((c) => c.id === i.categoryId)?.icon, 'build'),
       to: `/cosa/${i.id}`,
       owner: { module: 'inventory', type: 'item', id: i.id },
       item: i,

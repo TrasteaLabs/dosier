@@ -10,7 +10,7 @@ import { Icon } from '../../core/ui/symbols/Icon'
 import type { IconName } from '../../core/ui/symbols/names'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
 import { useToday } from '../../core/ui/today'
-import { daysBetween } from '../../core/util'
+import { ATTENTION_DAYS, daysBetween } from '../../core/util'
 import { listVehicles, type Vehicle } from './repo'
 
 export const vehicleIcon = (v: Pick<Vehicle['details'], 'vehicleType'>) : IconName => (v.vehicleType === 'motorcycle' ? 'two_wheeler' : 'directions_car')
@@ -19,7 +19,7 @@ export const vehicleIcon = (v: Pick<Vehicle['details'], 'vehicleType'>) : IconNa
 export function dateTone(date: string | null, today: string): 'error' | 'warning' | 'ok' | 'none' {
   if (!date) return 'none'
   const d = daysBetween(today, date)
-  return d < 0 ? 'error' : d <= 30 ? 'warning' : 'ok'
+  return d < 0 ? 'error' : d <= ATTENTION_DAYS ? 'warning' : 'ok'
 }
 
 export function KeyDate({ label, date, today, onClick }: { label: string; date: string | null; today: string; onClick?: () => void }) {

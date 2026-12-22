@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
-import { displayName, formatDate, formatInt, formatMoney } from '../../core/format'
+import { displayName, formatDate, formatInt, formatMoney, shortDate } from '../../core/format'
 import { useDbMutation, useDbQuery } from '../../core/services'
 import { DEFAULT_KINDS, PapersSection } from '../../core/ui/AttachmentsSection'
 import { Button, EmptyState, IconButton, ListItem, Skeleton } from '../../core/ui/components'
@@ -11,7 +11,7 @@ import { useToday } from '../../core/ui/today'
 import { AddDataButton, AddDataSheet, Block, Plate } from '../inventory/ui/blocks'
 import { deleteEvent, eventRef, eventTypeInfo, getEvent, listPlaces, restoreEvent, updateEvent, type VehicleEvent } from './events'
 import { EventSheet } from './EventSheet'
-import { eventHeadline, isOpenFault, nextText, shortDate } from './eventText'
+import { eventHeadline, isOpenFault, nextText } from './eventText'
 import { getVehicle } from './repo'
 
 const inputOf = (e: VehicleEvent) => ({

@@ -6,14 +6,11 @@ import { ColorTag } from '../../../core/ui/ColorPicker'
 import { ListItem } from '../../../core/ui/components'
 import { iconFor } from '../../../core/ui/icons'
 import { CameraSource, canScan, pickFile, scanDocument, takePhoto, type PickedFile } from '../../../core/ui/pickers'
-import { daysBetween } from '../../../core/util'
+import { ATTENTION_DAYS, daysBetween } from '../../../core/util'
 import { listTypes, type Document, type DocType } from '../repo'
 
 /** Con cuánta antelación se avisa de que un documento caduca. */
 export const EXPIRY_NOTICE_DAYS = 60
-
-/** Desde cuántos días antes de caducar pide atención (el tono cálido), como en Inicio. */
-export const ATTENTION_DAYS = 30
 
 /** Tipos y personas, para mostrar los documentos. */
 export function useDocMeta() {

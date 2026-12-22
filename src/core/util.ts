@@ -37,6 +37,9 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((toUtc(to) - toUtc(from)) / 86_400_000)
 }
 
+/** Lo que vence en estos días o menos «pide tu atención»: el tono cálido de Inicio y de las listas. */
+export const ATTENTION_DAYS = 30
+
 /** Minúsculas y sin tildes, para buscar sin que importen los acentos. */
 export function normalizeText(text: string): string {
   return text

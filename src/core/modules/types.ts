@@ -95,11 +95,13 @@ export interface UpcomingEntry {
   /** Etiqueta corta: «ITV», «Seguro», «Garantía»… */
   kind: string
   title: string
+  /** Lo que vence es la propia ficha (un documento), no algo de ella: en las listas, su título va primero. */
+  itself?: boolean
   icon: IconName
   to: string
   /**
-   * Vence por uso, no por fecha (el aceite a los 90.000 km): este texto dice cuándo («a los
-   * 90.000 km · faltan 500 km») y `date` es la de hoy, solo para ordenar. No se avisa en el móvil.
+   * Vence por uso, no por fecha (el aceite a los 90.000 km): este texto dice cuánto falta («faltan 500 km») y `date` es
+   * el día en que se calcula que tocará (hoy, si ya toca), solo para ordenar. No se avisa en el móvil.
    */
   dueText?: string
   /** Si vence por uso pero también tiene fecha, esa fecha: es con la que avisa el móvil. */

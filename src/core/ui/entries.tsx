@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { getCover, type Attachment, type Owner } from '../attachments'
 import { formatDayMonth } from '../format'
 import { parseRef, refKey } from '../links'
@@ -83,10 +84,14 @@ export function rememberOpened(owner: Owner) {
 /** Apunta que se ha abierto esta ficha, para «Lo último» de Inicio. */
 export function useRememberOpened(owner: Owner | null | undefined) {
   const key = owner ? refKey(owner) : null
+  const client = useQueryClient()
   useEffect(() => {
     const ref = key ? parseRef(key) : null
-    if (ref) rememberOpened(ref)
-  }, [key])
+    if (!ref) return
+    rememberOpened(ref)
+    // Al volver a Inicio, «Lo último» ya la trae la primera.
+    void client.invalidateQueries({ queryKey: ['recent'] })
+  }, [key, client])
 }
 
 /** Lo último dado de alta o abierto en todos los módulos, lo más reciente primero. */

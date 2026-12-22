@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { formatDayMonth, formatToday, relativeDays } from '../../core/format'
+import { formatToday, relativeDays, shortDate } from '../../core/format'
 import type { UpcomingEntry } from '../../core/modules/types'
-import { collectUpcoming, dismissDue, isOverdue, undismissDue } from '../../core/reminders'
+import { remindersSupported } from '../../core/notifications'
+import { collectUpcoming, dismissDue, getReminderSettings, isOverdue, undismissDue } from '../../core/reminders'
 import { useDbMutation, useDbQuery } from '../../core/services'
 import { useAdd } from '../../core/ui/AddSheet'
 import { Button, EmptyState, ListGroup, ListItem, SectionHeader } from '../../core/ui/components'
@@ -13,10 +14,11 @@ import { Page, TopAppBar } from '../../core/ui/TopAppBar'
 import { useScene } from '../../core/ui/scene'
 import { useSnackbar } from '../../core/ui/Snackbar'
 import { useToday } from '../../core/ui/today'
-import { daysBetween } from '../../core/util'
-import { ATTENTION_DAYS, dueLine, sortUpcoming } from '../home/hero'
+import { ATTENTION_DAYS, daysBetween } from '../../core/util'
+import { dueGroups, dueLine, dueNames, dueWhen } from '../home/hero'
 import { backupReminder, backupState } from '../backupReminder'
 import { isFreshInstall } from '../fresh'
+import { usePermission } from './RemindersSettingsScreen'
 import { useBackupImport } from './useBackupImport'
 import './home.css'
 
@@ -27,7 +29,7 @@ const RECENT_MAX = 6
 
 function useUpcoming() {
   const today = useToday()
-  return useDbQuery(['upcoming', today], async ({ db, modules }) => sortUpcoming(await collectUpcoming(db, modules, today)))
+  return useDbQuery(['upcoming', today], ({ db, modules }) => collectUpcoming(db, modules, today))
 }
 
 /**
@@ -42,6 +44,8 @@ export function HomeScreen() {
   const { data: recent } = useRecentEntries(RECENT_MAX)
   const { data: upcoming } = useUpcoming()
   const due = upcoming ? dueLine(upcoming, today) : null
+  const withPhoto = recent?.filter((e) => e.cover) ?? []
+  const withoutPhoto = recent?.filter((e) => !e.cover) ?? []
   const empty = recent && !recent.length && pending && !pending.length
   const { data: fresh } = useDbQuery(['fresh-install'], ({ db }) => isFreshInstall(db))
   const { data: backup } = useDbQuery(['backup', 'state'], ({ db }) => backupState(db))
@@ -72,6 +76,7 @@ export function HomeScreen() {
             leading="event"
             leadingTone={due.attention ? 'warning' : 'neutral'}
             headline={due.text}
+            supporting={due.more}
             chevron
           />
         </ListGroup>
@@ -104,11 +109,15 @@ export function HomeScreen() {
       {recent && recent.length > 0 && (
         <section aria-labelledby="recent-title">
           <SectionHeader id="recent-title">Lo último</SectionHeader>
-          <ul className="thing-grid" aria-label="Lo último">
-            {recent.map((e) => (
-              <ThingCard key={e.key} cover={e.cover} icon={e.icon} title={e.title} subtitle={e.subtitle} to={e.to} />
-            ))}
-          </ul>
+          {withPhoto.length > 0 && (
+            <ul className="thing-grid home-photos" aria-label="Lo último, con foto">
+              {withPhoto.map((e) => (
+                <ThingCard key={e.key} cover={e.cover} icon={e.icon} title={e.title} subtitle={e.subtitle} to={e.to} />
+              ))}
+            </ul>
+          )}
+          {/* Un papel o algo sin foto no ocupa un cuadrado vacío: va en una fila. */}
+          {withoutPhoto.length > 0 && <EntryList entries={withoutPhoto} label="Lo último, sin foto" />}
         </section>
       )}
 
@@ -121,8 +130,8 @@ export function HomeScreen() {
       {fresh && (
         // La mudanza (encargo 004): la app recién instalada ofrece traer la copia de la de antes.
         <section className="home-bring" aria-labelledby="bring-title">
-          <h2 id="bring-title">¿Vienes de una versión anterior?</h2>
-          <p>Haz una copia en la app de antes (Ajustes › Copia de seguridad) y tráela aquí: vuelve todo, documentos y fotos incluidos.</p>
+          <h2 id="bring-title">¿Tienes una copia de Dosier?</h2>
+          <p>Tráela aquí y vuelve todo, documentos y fotos incluidos. Se hace en Ajustes › Copia de seguridad, por ejemplo en tu móvil de antes.</p>
           <Button variant="tonal" icon="upload" onClick={importer.choose} disabled={importer.busy}>
             {importer.reading ? 'Leyendo la copia…' : 'Traer una copia'}
           </Button>
@@ -133,8 +142,15 @@ export function HomeScreen() {
   )
 }
 
-/** «venció hace 3 días», «vence mañana», o a cuántos kilómetros. */
-const dueText = (e: UpcomingEntry, today: string) => e.dueText ?? `${e.date < today ? 'venció' : 'vence'} ${relativeDays(e.date, today)}`
+/** «Coche · faltan 600 km», «Coche · venció el 3 dic». */
+const dueSupporting = (e: UpcomingEntry, today: string) => [dueNames(e).of, dueWhen(e, today)].filter(Boolean).join(' · ')
+
+/** Si el móvil no va a avisar de lo que vence (apagados, o sin el permiso de Android), se dice al final de la lista. */
+function useRemindersOff() {
+  const [permission] = usePermission()
+  const { data } = useDbQuery(['settings', 'reminders'], ({ db }) => getReminderSettings(db))
+  return remindersSupported() && !!data && !!permission && (!data.enabled || permission !== 'granted')
+}
 
 /** Todo lo que vence, de lo ya vencido a lo más lejano (se llega desde la línea de Inicio). Lo ya vencido se resuelve
  * aquí mismo: se pone la fecha nueva, o ya no hace falta. */
@@ -149,51 +165,58 @@ export function DueScreen() {
   const [shown, setShown] = useState<UpcomingEntry | null>(null)
   const dismiss = useDbMutation(({ db }, e: UpcomingEntry) => dismissDue(db, e))
   const undismiss = useDbMutation(({ db }, e: UpcomingEntry) => undismissDue(db, e))
+  const remindersOff = useRemindersOff()
   const close = () => setOpen(null)
 
   async function onDismiss(e: UpcomingEntry) {
     close()
     await dismiss.mutateAsync(e)
-    snackbar(`«${e.title}» ya no sale en lo que vence`, { label: 'Deshacer', onClick: () => undismiss.mutate(e) })
+    snackbar(`«${dueNames(e).what}» ya no sale en lo que vence`, { label: 'Deshacer', onClick: () => undismiss.mutate(e) })
   }
   return (
     <>
       <TopAppBar title="Lo que vence" back large />
       <Page>
         {data && !data.length && <EmptyState icon="event" title="Nada vence" />}
-        {data && data.length > 0 && (
-          <ListGroup label="Lo que vence">
-            {data.map((e) => {
-              const d = daysBetween(today, e.date)
-              return (
-                <ListItem
-                  key={e.key}
-                  {...(isOverdue(e, today)
-                    ? {
-                        onClick: () => {
-                          setShown(e)
-                          setOpen(e)
-                        },
-                      }
-                    : { to: e.to })}
-                  leading={e.icon}
-                  leadingTone={d <= ATTENTION_DAYS ? 'warning' : 'secondary'}
-                  headline={e.title}
-                  supporting={`${e.kind} · ${dueText(e, today)}`}
-                  trailing={e.dueText ? undefined : <span className="tnum">{formatDayMonth(e.date)}</span>}
-                />
-              )
-            })}
-          </ListGroup>
+        {data &&
+          dueGroups(data, today).map((g) => (
+            <section key={g.key} aria-labelledby={`due-${g.key}`}>
+              <SectionHeader id={`due-${g.key}`}>{g.title}</SectionHeader>
+              <ListGroup label={g.title}>
+                {g.entries.map((e) => (
+                  <ListItem
+                    key={e.key}
+                    {...(isOverdue(e, today)
+                      ? {
+                          onClick: () => {
+                            setShown(e)
+                            setOpen(e)
+                          },
+                        }
+                      : { to: e.to })}
+                    leading={e.icon}
+                    leadingTone={daysBetween(today, e.date) <= ATTENTION_DAYS ? 'warning' : 'secondary'}
+                    headline={dueNames(e).what}
+                    supporting={[dueNames(e).of, e.dueText ?? relativeDays(e.date, today)].filter(Boolean).join(' · ')}
+                    trailing={e.dueText ? undefined : <span className="tnum">{shortDate(e.date, today)}</span>}
+                  />
+                ))}
+              </ListGroup>
+            </section>
+          ))}
+        {data && data.length > 0 && remindersOff && (
+          <div className="due-reminders">
+            <ListGroup label="Avisos del móvil">
+              <ListItem to="/ajustes/avisos" leading="notifications_off" leadingTone="neutral" headline="Avisos apagados" trailing="Encender" chevron />
+            </ListGroup>
+          </div>
         )}
       </Page>
 
-      <Dialog open={!!open} onClose={close} title={shown?.title ?? ''} sheet>
+      <Dialog open={!!open} onClose={close} title={shown ? dueNames(shown).what : ''} sheet>
         {shown && (
           <>
-            <p className="section-note">
-              {shown.kind} · {dueText(shown, today)}
-            </p>
+            <p className="section-note">{dueSupporting(shown, today)}</p>
             <ul className="sheet-list">
               {shown.renew && (
                 <ListItem

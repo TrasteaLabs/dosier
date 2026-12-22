@@ -112,6 +112,7 @@ export const documentsModule: AppModule = {
         date: d.expiresOn!,
         kind: type && type.code !== 'other' ? type.name : 'Caducidad',
         title: displayName(d.title, d.createdAt, 'm'),
+        itself: true,
         icon: typeIcon(type),
         to: `/documentos/${d.id}`,
         renew: { label: 'Poner la fecha nueva', to: `/documentos/${d.id}?dato=expiry` },

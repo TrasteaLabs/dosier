@@ -354,8 +354,11 @@ export async function odometerConflict(db: Db, vehicleId: string, date: string, 
 
 /** «lo siguiente» por kilómetros entra en los vencimientos cuando faltan esta distancia o menos. */
 export const NEXT_KM_NOTICE = 1000
-/** Lo que se tarda, a ojo, en hacer esos kilómetros: solo para comparar con una fecha y ver qué urge más. */
+/** Lo que se tarda, a ojo, en hacer esos kilómetros: para compararlo con una fecha y ver qué va antes. */
 const NEXT_KM_NOTICE_DAYS = 30
+
+/** «faltan 600 km», «ya toca», «pasado por 400 km». */
+export const kmLeftText = (left: number) => (left > 0 ? `${left === 1 ? 'falta' : 'faltan'} ${formatInt(left)} km` : left === 0 ? 'ya toca' : `pasado por ${formatInt(-left)} km`)
 
 interface VehicleNameRow {
   v_name: string
@@ -399,12 +402,12 @@ export async function upcomingNext(db: Db, today: string, days: number): Promise
     const left = e.nextKm != null && r.odometer_km != null ? e.nextKm - r.odometer_km : null
     const byKm = left != null && left <= NEXT_KM_NOTICE
     // Si toca por las dos cosas, manda la que urge más.
-    const kmFirst = byKm && (!e.nextDate || (e.nextDate > today && daysBetween(today, e.nextDate) > (left / NEXT_KM_NOTICE) * NEXT_KM_NOTICE_DAYS))
+    const kmDays = left != null && left > 0 ? (left / NEXT_KM_NOTICE) * NEXT_KM_NOTICE_DAYS : 0
+    const kmFirst = byKm && (!e.nextDate || (e.nextDate > today && daysBetween(today, e.nextDate) > kmDays))
     if (e.nextDate && e.nextDate <= limit && !kmFirst) {
       out.push({ ...base, date: e.nextDate })
     } else if (kmFirst) {
-      const state = left > 0 ? `faltan ${formatInt(left)} km` : left === 0 ? 'ya toca' : `pasado por ${formatInt(-left)} km`
-      out.push({ ...base, date: today, dueText: `a los ${formatInt(e.nextKm!)} km · ${state}`, overdue: left <= 0, remindDate: e.nextDate ?? undefined })
+      out.push({ ...base, date: addDays(today, Math.ceil(kmDays)), dueText: kmLeftText(left), overdue: left <= 0, remindDate: e.nextDate ?? undefined })
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key))

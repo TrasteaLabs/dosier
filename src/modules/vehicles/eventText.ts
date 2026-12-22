@@ -1,8 +1,5 @@
-import { formatDate, formatDayMonth, formatInt } from '../../core/format'
+import { formatInt, shortDate } from '../../core/format'
 import { eventTypeInfo, type VehicleEvent } from './events'
-
-/** «3 nov» este año; «3 nov 2025» otro año. */
-export const shortDate = (date: string, today: string) => (date.slice(0, 4) === today.slice(0, 4) ? formatDayMonth(date) : formatDate(date))
 
 /** Lo que se lee de un apunte: su título si lo tiene; si no, su tipo. */
 export const eventHeadline = (e: Pick<VehicleEvent, 'title' | 'type'>) => e.title ?? eventTypeInfo(e.type).label

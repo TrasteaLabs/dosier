@@ -19,6 +19,8 @@ export const formatDate = (iso: string) => stripDot(dateFmt.format(parse(iso)))
 export const formatDateLong = (iso: string) => dateLongFmt.format(parse(iso))
 /** «15 nov» */
 export const formatDayMonth = (iso: string) => stripDot(dayMonthFmt.format(parse(iso)))
+/** «3 nov» este año; «3 nov 2025» otro año. */
+export const shortDate = (date: string, today: string) => (date.slice(0, 4) === today.slice(0, 4) ? formatDayMonth(date) : formatDate(date))
 /** «Domingo, 4 de octubre» */
 export function formatToday(now: Date = new Date()) {
   const s = weekdayFmt.format(now)

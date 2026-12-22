@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { Capacitor } from '@capacitor/core'
 import { Haptics, NotificationType } from '@capacitor/haptics'
@@ -10,6 +10,7 @@ import { titleFromUrl } from '../webLinks'
 import { Button } from './components'
 import { TextField } from './fields'
 import { CameraSource, canScan, pickFile, scanDocument, takePhoto, type PickedFile } from './pickers'
+import { useRecoverNotice } from './recover'
 import { Sheet } from './Sheet'
 import { useSnackbar } from './Snackbar'
 import { Icon, type IconName } from './symbols/Icon'
@@ -51,7 +52,7 @@ export function AddProvider({ children }: { children: ReactNode }) {
   return (
     <AddContext.Provider value={open}>
       {children}
-      <AddSheet options={options} onClose={() => setOptions(null)} />
+      <AddSheet options={options} onClose={() => setOptions(null)} onReopen={setOptions} />
     </AddContext.Provider>
   )
 }
@@ -79,7 +80,7 @@ function pick(how: How): Promise<PickedFile | null> {
   return takePhoto(how === 'camera' ? CameraSource.Camera : CameraSource.Photos)
 }
 
-function AddSheet({ options, onClose }: { options: AddOptions | null; onClose: () => void }) {
+function AddSheet({ options, onClose, onReopen }: { options: AddOptions | null; onClose: () => void; onReopen: (o: AddOptions) => void }) {
   const kinds = useAddKinds()
   const location = useLocation()
   const navigate = useNavigate()
@@ -91,18 +92,27 @@ function AddSheet({ options, onClose }: { options: AddOptions | null; onClose: (
   const [captured, setCaptured] = useState<QuickFile[]>([])
   const [url, setUrl] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const notice = useRecoverNotice()
+  const recovering = useRef(false)
+  /** Lo que venía ya puesto al abrirla (lo compartido desde otra app sigue en su pantalla: cerrar no lo pierde). */
+  const started = useRef<QuickFile[]>([])
 
   // Al abrir: qué es (el pedido, o el de la pantalla) y lo compartido.
   useEffect(() => {
     if (!options) return
+    // Recuperada: se queda con lo que tenía.
+    if (recovering.current) {
+      recovering.current = false
+      return
+    }
     const offered = kinds.filter((k) => !k.onlyWhenAsked)
     const here = offered.find((k) => k.paths.some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`)))
     setKindId(options.kind ?? here?.id ?? offered[0]?.id ?? null)
     setName('')
-    setCaptured(
-      (options.shared?.files ?? []).map((f) => ({ fileName: f.name, mimeType: f.mimeType, source: { kind: 'path', path: f.path } })),
-    )
+    const received = (options.shared?.files ?? []).map((f): QuickFile => ({ fileName: f.name, mimeType: f.mimeType, source: { kind: 'path', path: f.path } }))
+    setCaptured(received)
     setUrl(options.shared?.url ?? null)
+    started.current = received
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al abrir
   }, [options])
 
@@ -114,6 +124,17 @@ function AddSheet({ options, onClose }: { options: AddOptions | null; onClose: (
     db.transaction((tx) => kind.quickSave({ db: tx, files }, { name, files: captured, url, pending: quickSaveIsPending(name, later), preset: kind.id === options?.kind ? options?.preset : undefined })),
     null,
   )
+  const close = () => {
+    const o = options
+    const added = !!name.trim() || captured.some((c) => !started.current.includes(c))
+    if (o && added && !busy) {
+      notice(() => {
+        recovering.current = true
+        onReopen(o)
+      })
+    }
+    onClose()
+  }
   const empty = !name.trim() && captured.length === 0 && !url
 
   async function capture(how: How) {
@@ -151,7 +172,7 @@ function AddSheet({ options, onClose }: { options: AddOptions | null; onClose: (
   return (
     <Sheet
       open={open}
-      onClose={onClose}
+      onClose={close}
       title="Añadir"
       footer={
         <div className="add-sheet__actions">

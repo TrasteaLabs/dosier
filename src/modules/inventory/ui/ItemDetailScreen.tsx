@@ -325,7 +325,7 @@ export function ItemDetailScreen() {
         onClose={close}
         title="Categoría"
         choices={categories.map((c) => ({ value: c.id, label: c.name, icon: iconFor(c.icon) }))}
-        current={item.categoryId}
+        current={category?.id ?? null}
         onPick={(v) => save({ categoryId: v })}
         noneLabel="Sin categoría"
       />
@@ -334,7 +334,7 @@ export function ItemDetailScreen() {
         onClose={close}
         title="Dónde está"
         choices={locations.map((l) => ({ value: l.id, label: l.name, icon: iconFor(l.icon, 'door_front') }))}
-        current={item.locationId}
+        current={location?.id ?? null}
         onPick={(v) => save({ locationId: v })}
         noneLabel="Sin indicar"
       />

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { parseMoney } from '../format'
 import { Button, ListItem } from './components'
 import { TextArea, TextField } from './fields'
+import { useRecoverable } from './recover'
 import { Sheet } from './Sheet'
 import { Icon, type IconName } from './symbols/Icon'
 
@@ -20,18 +21,7 @@ export type FieldSpec =
 export type FieldValues = Record<string, string>
 
 /** Hoja con unos campos y «Guardar». Los valores van y vienen como texto; `money` se comprueba. */
-export function FieldSheet({
-  open,
-  onClose,
-  title,
-  fields,
-  initial,
-  onSave,
-  onRemove,
-  removeLabel = 'Quitar',
-  footerNote,
-  validate,
-}: {
+export function FieldSheet(props: {
   open: boolean
   onClose: () => void
   title: string
@@ -45,17 +35,20 @@ export function FieldSheet({
   /** Comprobaciones propias: campo → error. */
   validate?: (values: FieldValues) => Record<string, string>
 }) {
+  const { view, close, finish } = useRecoverable(props)
+  const { open, title, fields, initial, onSave, onRemove, removeLabel = 'Quitar', footerNote, validate } = view
   const [values, setValues] = useState<FieldValues>(initial)
+  const dirty = fields.some((f) => (values[f.key] ?? '') !== (initial[f.key] ?? ''))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const first = useRef<HTMLFormElement>(null)
   const initialKey = JSON.stringify(initial)
 
   useEffect(() => {
-    if (!open) return
+    if (!props.open) return
     setValues(JSON.parse(initialKey))
     setErrors({})
-  }, [open, initialKey])
+  }, [props.open, initialKey])
 
   async function save() {
     const next: Record<string, string> = {}
@@ -70,7 +63,7 @@ export function FieldSheet({
     setBusy(true)
     try {
       await onSave(values)
-      onClose()
+      finish()
     } catch {
       // El aviso lo da la propia escritura (useDbMutation); la hoja sigue abierta con lo escrito.
     } finally {
@@ -81,7 +74,7 @@ export function FieldSheet({
   return (
     <Sheet
       open={open}
-      onClose={onClose}
+      onClose={() => close(dirty)}
       title={title}
       footer={
         <div className="add-sheet__actions">
@@ -91,7 +84,7 @@ export function FieldSheet({
               className="btn--text-danger edit-sheet__remove"
               onClick={async () => {
                 await onRemove()
-                onClose()
+                finish()
               }}
             >
               {removeLabel}

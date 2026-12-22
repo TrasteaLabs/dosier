@@ -198,6 +198,19 @@ export async function removeAttachment(db: Db, id: string): Promise<void> {
   await db.run('UPDATE core_attachments SET deleted_at = ?, updated_at = ? WHERE id = ?', [now, now, id])
 }
 
+/** Deshace el borrado. Si era la foto principal y ya hay otra, vuelve como una más. */
+export async function restoreAttachment(db: Db, id: string): Promise<void> {
+  await db.run(
+    `UPDATE core_attachments SET deleted_at = NULL, updated_at = ?,
+       is_cover = CASE WHEN EXISTS (
+         SELECT 1 FROM core_attachments o WHERE o.owner_module = core_attachments.owner_module AND o.owner_type = core_attachments.owner_type
+           AND o.owner_id = core_attachments.owner_id AND o.is_cover = 1 AND o.deleted_at IS NULL AND o.id <> core_attachments.id
+       ) THEN 0 ELSE is_cover END
+     WHERE id = ?`,
+    [nowIso(), id],
+  )
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   const units = ['KB', 'MB', 'GB']

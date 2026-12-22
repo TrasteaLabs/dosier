@@ -8,13 +8,15 @@ import { SelectField, TextField } from '../../core/ui/fields'
 import { iconFor, ROOM_ICONS } from '../../core/ui/icons'
 import { IconPicker } from '../../core/ui/IconPicker'
 import { useScene } from '../../core/ui/scene'
+import { useRecoverNotice } from '../../core/ui/recover'
 import { useSnackbar } from '../../core/ui/Snackbar'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
-import { countItemsBy, createLocation, deleteLocation, listLocations, reorderLocations, updateLocation, type Location } from '../inventory/repo'
+import { countItemsBy, createLocation, deleteLocation, listLocations, reorderLocations, restoreLocation, updateLocation, type Location } from '../inventory/repo'
 
 export function RoomsSettingsScreen() {
   useScene({ work: true })
   const snackbar = useSnackbar()
+  const notice = useRecoverNotice()
   const [params] = useSearchParams()
   // ?nueva=1 abre directamente el diálogo de nueva estancia (desde Hogar).
   const [editing, setEditing] = useState<{ id?: string; name: string; icon: string } | null>(() =>
@@ -31,6 +33,7 @@ export function RoomsSettingsScreen() {
   )
   const reorder = useDbMutation(({ db }, ids: string[]) => reorderLocations(db, ids))
   const remove = useDbMutation(({ db }, d: { id: string; moveTo: string | null }) => deleteLocation(db, d.id, d.moveTo))
+  const undo = useDbMutation(({ db }, d: { id: string; moved: string[]; moveTo: string | null }) => restoreLocation(db, d.id, d.moved, d.moveTo))
 
   const rooms = data?.locations.filter((l) => l.kind === 'room') ?? []
   const specials = data?.locations.filter((l) => l.kind !== 'room') ?? []
@@ -40,6 +43,15 @@ export function RoomsSettingsScreen() {
     const [it] = ids.splice(index, 1)
     ids.splice(index + delta, 0, it)
     reorder.mutate(ids)
+  }
+
+  /** Al cerrarla sin «Guardar» ni «Cancelar» (tocando fuera, con atrás), lo escrito se puede recuperar. */
+  const closeEditing = () => {
+    const was = editing
+    setEditing(null)
+    if (!was) return
+    const saved = data?.locations.find((l) => l.id === was.id)
+    if (was.name.trim() !== (saved?.name ?? '') || (saved && was.icon !== saved.icon)) notice(() => setEditing(was))
   }
 
   return (
@@ -81,7 +93,7 @@ export function RoomsSettingsScreen() {
 
       <Dialog
         open={!!editing}
-        onClose={() => setEditing(null)}
+        onClose={closeEditing}
         title={editing?.id ? 'Editar habitación' : 'Nueva habitación'}
         actions={
           <>
@@ -134,9 +146,10 @@ export function RoomsSettingsScreen() {
               className="btn--danger"
               onClick={async () => {
                 if (!deleting) return
-                await remove.mutateAsync({ id: deleting.room.id, moveTo: deleting.moveTo || null })
+                const d = { id: deleting.room.id, moveTo: deleting.moveTo || null }
+                const moved = await remove.mutateAsync(d)
                 setDeleting(null)
-                snackbar('Habitación borrada')
+                snackbar('Habitación borrada', { label: 'Deshacer', onClick: () => undo.mutate({ ...d, moved }) })
               }}
             >
               Borrar

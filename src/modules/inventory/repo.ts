@@ -223,14 +223,31 @@ export async function reorderLocations(db: Db, orderedIds: string[]): Promise<vo
 }
 
 /**
- * Borrado lógico de una habitación. Las cosas que contenga pasan a `moveItemsTo`
- * (o se quedan sin ubicación si es null). Las ubicaciones especiales no se borran.
+ * Borrado lógico de una habitación. Las cosas que contenga pasan a `moveItemsTo`; si es null, conservan la referencia
+ * y se enseñan «Sin habitación» (así se puede deshacer). Las ubicaciones especiales no se borran. Devuelve las cosas
+ * movidas, para `restoreLocation`.
  */
-export async function deleteLocation(db: Db, id: string, moveItemsTo: string | null): Promise<void> {
+export async function deleteLocation(db: Db, id: string, moveItemsTo: string | null): Promise<string[]> {
+  return db.transaction(async (tx) => {
+    const now = nowIso()
+    const [room] = await tx.query(`SELECT id FROM inv_locations WHERE id = ? AND kind = 'room' AND deleted_at IS NULL`, [id])
+    if (!room) return []
+    let moved: string[] = []
+    if (moveItemsTo) {
+      moved = (await tx.query<{ id: string }>('SELECT id FROM inv_items WHERE location_id = ?', [id])).map((r) => r.id)
+      await tx.run('UPDATE inv_items SET location_id = ?, updated_at = ? WHERE location_id = ?', [moveItemsTo, now, id])
+    }
+    await tx.run('UPDATE inv_locations SET deleted_at = ?, updated_at = ? WHERE id = ?', [now, now, id])
+    return moved
+  })
+}
+
+/** Deshace el borrado de una habitación: vuelven las cosas que se movieron a `movedTo`, salvo las que ya estén en otra. */
+export async function restoreLocation(db: Db, id: string, moved: string[], movedTo: string | null): Promise<void> {
   await db.transaction(async (tx) => {
     const now = nowIso()
-    await tx.run('UPDATE inv_items SET location_id = ?, updated_at = ? WHERE location_id = ?', [moveItemsTo, now, id])
-    await tx.run(`UPDATE inv_locations SET deleted_at = ?, updated_at = ? WHERE id = ? AND kind = 'room'`, [now, now, id])
+    await tx.run('UPDATE inv_locations SET deleted_at = NULL, updated_at = ? WHERE id = ?', [now, id])
+    for (const item of moved) await tx.run('UPDATE inv_items SET location_id = ?, updated_at = ? WHERE id = ? AND location_id = ?', [id, now, item, movedTo])
   })
 }
 
@@ -290,13 +307,14 @@ export async function updateCategory(db: Db, id: string, patch: { name?: string;
   ])
 }
 
-/** Borrado lógico. Las cosas de esa categoría se quedan sin categoría. */
+/** Borrado lógico. Las cosas de esa categoría conservan la referencia y se enseñan «Sin categoría». */
 export async function deleteCategory(db: Db, id: string): Promise<void> {
-  await db.transaction(async (tx) => {
-    const now = nowIso()
-    await tx.run('UPDATE inv_items SET category_id = NULL, updated_at = ? WHERE category_id = ?', [now, id])
-    await tx.run('UPDATE inv_categories SET deleted_at = ?, updated_at = ? WHERE id = ?', [now, now, id])
-  })
+  const now = nowIso()
+  await db.run('UPDATE inv_categories SET deleted_at = ?, updated_at = ? WHERE id = ?', [now, now, id])
+}
+
+export async function restoreCategory(db: Db, id: string): Promise<void> {
+  await db.run('UPDATE inv_categories SET deleted_at = NULL, updated_at = ? WHERE id = ?', [nowIso(), id])
 }
 
 /* ─────────────── Cosas ─────────────── */
@@ -332,8 +350,11 @@ export async function listItems(db: Db, f: ItemFilter): Promise<Item[]> {
       params.push(value)
     }
   }
-  eqOrNull('location_id', f.locationId)
-  eqOrNull('category_id', f.categoryId)
+  // Sin habitación o sin categoría: también lo que apunta a una borrada.
+  if (f.locationId === null) where.push('(location_id IS NULL OR location_id NOT IN (SELECT id FROM inv_locations WHERE deleted_at IS NULL))')
+  else eqOrNull('location_id', f.locationId)
+  if (f.categoryId === null) where.push('(category_id IS NULL OR category_id NOT IN (SELECT id FROM inv_categories WHERE deleted_at IS NULL))')
+  else eqOrNull('category_id', f.categoryId)
   eqOrNull('parent_id', f.parentId)
   eqOrNull('person_id', f.personId)
   if (!f.includeArchived) where.push(`status = 'active'`)

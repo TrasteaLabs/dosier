@@ -5,14 +5,16 @@ import { Dialog } from '../../../core/ui/Dialog'
 import { TextField } from '../../../core/ui/fields'
 import { DOC_TYPE_ICONS } from '../../../core/ui/icons'
 import { IconPicker } from '../../../core/ui/IconPicker'
+import { useRecoverNotice } from '../../../core/ui/recover'
 import { useSnackbar } from '../../../core/ui/Snackbar'
 import { Page, TopAppBar } from '../../../core/ui/TopAppBar'
 import { useScene } from '../../../core/ui/scene'
-import { createType, listTypes, removeType, updateType } from '../repo'
+import { createType, listTypes, removeType, restoreType, updateType } from '../repo'
 import { typeIcon } from './common'
 
 export function TypesSettingsScreen() {
   const snackbar = useSnackbar()
+  const notice = useRecoverNotice()
   useScene({ work: true })
   const [editing, setEditing] = useState<{ id?: string; name: string; icon: string } | null>(null)
   const { data: types = [] } = useDbQuery(['doc-types'], ({ db }) => listTypes(db))
@@ -21,9 +23,19 @@ export function TypesSettingsScreen() {
     else await createType(db, t.name, t.icon)
   })
   const remove = useDbMutation(({ db }, id: string) => removeType(db, id))
+  const undo = useDbMutation(({ db }, id: string) => restoreType(db, id))
 
   const own = types.filter((t) => !t.builtin)
   const builtin = types.filter((t) => t.builtin)
+
+  /** Al cerrarla sin «Guardar» ni «Cancelar» (tocando fuera, con atrás), lo escrito se puede recuperar. */
+  const closeEditing = () => {
+    const was = editing
+    setEditing(null)
+    if (!was) return
+    const saved = types.find((t) => t.id === was.id)
+    if (was.name.trim() !== (saved?.name ?? '') || (saved && was.icon !== saved.icon)) notice(() => setEditing(was))
+  }
 
   return (
     <>
@@ -55,7 +67,7 @@ export function TypesSettingsScreen() {
 
       <Dialog
         open={!!editing}
-        onClose={() => setEditing(null)}
+        onClose={closeEditing}
         title={editing?.id ? 'Editar tipo' : 'Nuevo tipo'}
         actions={
           <>
@@ -67,7 +79,7 @@ export function TypesSettingsScreen() {
                   const t = editing
                   setEditing(null)
                   await remove.mutateAsync(t.id!)
-                  snackbar(`«${t.name}» quitado. Los documentos que lo tenían lo conservan.`)
+                  snackbar(`«${t.name}» quitado. Sus documentos quedan sin tipo.`, { label: 'Deshacer', onClick: () => undo.mutate(t.id!) })
                 }}
               />
             )}

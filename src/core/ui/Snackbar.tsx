@@ -4,12 +4,14 @@ import { createPortal } from 'react-dom'
 interface SnackbarMessage {
   id: number
   text: string
-  action?: { label: string; onClick: () => void }
+  /** `long`: se queda más rato, porque sin tocarlo se pierde algo. */
+  action?: { label: string; onClick: () => void; long?: boolean }
 }
 
-type Show = (text: string, action?: SnackbarMessage['action']) => void
+/** Enseña un mensaje y devuelve cómo quitarlo antes de tiempo (si sigue siendo ese el que se ve). */
+type Show = (text: string, action?: SnackbarMessage['action']) => () => void
 
-const SnackbarContext = createContext<Show>(() => {})
+const SnackbarContext = createContext<Show>(() => () => {})
 
 /**
  * Mensajes breves en la parte inferior («Guardado», «Se ha borrado…» con «Deshacer»). Van a `body`, fuera de la app, y
@@ -22,12 +24,14 @@ export function SnackbarProvider({ children }: { children: ReactNode }) {
 
   const show = useCallback<Show>((text, action) => {
     clearTimeout(timer.current)
-    setMsg({ id: ++counter.current, text, action })
+    const id = ++counter.current
+    setMsg({ id, text, action })
+    return () => setMsg((m) => (m?.id === id ? null : m))
   }, [])
 
   useEffect(() => {
     if (!msg) return
-    timer.current = setTimeout(() => setMsg(null), msg.action ? 6000 : 3500)
+    timer.current = setTimeout(() => setMsg(null), msg.action?.long ? 12_000 : msg.action ? 6000 : 3500)
     return () => clearTimeout(timer.current)
   }, [msg])
 
@@ -44,8 +48,8 @@ export function SnackbarProvider({ children }: { children: ReactNode }) {
                   type="button"
                   className="snackbar__action"
                   onClick={() => {
-                    msg.action!.onClick()
                     setMsg(null)
+                    msg.action!.onClick()
                   }}
                 >
                   {msg.action.label}

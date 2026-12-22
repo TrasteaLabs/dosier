@@ -287,10 +287,14 @@ export async function updateType(db: Db, id: string, patch: { name?: string; ico
   ])
 }
 
-/** Borrado lógico de un tipo propio (los de serie no se quitan). Sus documentos lo conservan. */
+/** Borrado lógico de un tipo propio (los de serie no se quitan). Sus documentos guardan la referencia y salen sin tipo. */
 export async function removeType(db: Db, id: string): Promise<void> {
   const now = nowIso()
   await db.run('UPDATE doc_types SET deleted_at = ?, updated_at = ? WHERE id = ? AND builtin = 0', [now, now, id])
+}
+
+export async function restoreType(db: Db, id: string): Promise<void> {
+  await db.run('UPDATE doc_types SET deleted_at = NULL, updated_at = ? WHERE id = ?', [nowIso(), id])
 }
 
 /* ─────────────── Documentos ─────────────── */

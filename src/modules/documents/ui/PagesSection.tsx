@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { addAttachment, formatBytes, isImage, listAttachments, removeAttachment, titleFromFileName, type Attachment } from '../../../core/attachments'
+import { addAttachment, formatBytes, isImage, listAttachments, removeAttachment, restoreAttachment, titleFromFileName, type Attachment } from '../../../core/attachments'
 import type { Db } from '../../../core/db/types'
 import type { FileStore } from '../../../core/files/types'
 import { useDbMutation, useDbQuery, useServices } from '../../../core/services'
@@ -50,6 +50,7 @@ export function PagesSection({ documentId }: { documentId: string }) {
   const [viewing, setViewing] = useState<{ page: Attachment; url?: string } | null>(null)
   const add = useDbMutation(({ db, files }, picked: PickedFile) => addPages(db, files, documentId, [picked]), null)
   const remove = useDbMutation(({ db }, id: string) => removeAttachment(db, id))
+  const undoRemove = useDbMutation(({ db }, id: string) => restoreAttachment(db, id))
 
   async function choose(how: PageSource) {
     setSheet(false)
@@ -77,7 +78,7 @@ export function PagesSection({ documentId }: { documentId: string }) {
     if (!(await confirm({ title: '¿Quitar esta página?', message: `«${page.title}» dejará de verse en el documento.`, confirmLabel: 'Quitar', destructive: true }))) return
     setViewing(null)
     await remove.mutateAsync(page.id)
-    snackbar('Página quitada')
+    snackbar('Página quitada', { label: 'Deshacer', onClick: () => undoRemove.mutate(page.id) })
   }
 
   return (

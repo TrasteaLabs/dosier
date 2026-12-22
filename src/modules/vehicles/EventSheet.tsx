@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { formatDayMonth, formatInt, moneyInput, parseMoney } from '../../core/format'
 import { useDbMutation, useServices } from '../../core/services'
 import { Button, ListItem } from '../../core/ui/components'
 import { TextArea, TextField } from '../../core/ui/fields'
+import { useRecoverable } from '../../core/ui/recover'
 import { Sheet } from '../../core/ui/Sheet'
 import { useSnackbar } from '../../core/ui/Snackbar'
 import { Icon } from '../../core/ui/symbols/Icon'
@@ -51,15 +52,7 @@ const TITLE_LABEL: Partial<Record<EventType, string>> = { fault: 'Qué le pasa',
  * los kilómetros; una revisión, kilómetros, coste y taller). Todo es opcional menos el tipo y la
  * fecha, que viene puesta a hoy; «Más datos» enseña el resto. Sirve también para corregir un apunte.
  */
-export function EventSheet({
-  open,
-  onClose,
-  vehicle,
-  event,
-  initialType,
-  places,
-  onSaved,
-}: {
+export function EventSheet(props: {
   open: boolean
   onClose: () => void
   vehicle: Vehicle
@@ -70,6 +63,8 @@ export function EventSheet({
   places: string[]
   onSaved?: (id: string, type: EventType) => void
 }) {
+  const { view, close, finish } = useRecoverable(props)
+  const { open, vehicle, event, initialType, places, onSaved } = view
   const { db } = useServices()
   const snackbar = useSnackbar()
   const [type, setType] = useState<EventType | null>(null)
@@ -80,18 +75,22 @@ export function EventSheet({
   // La lectura que no cuadra se avisa una vez; si se vuelve a pulsar «Guardar» sin cambiarla, se guarda.
   const [warned, setWarned] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  /** Lo que había al abrirla, para saber si se ha escrito algo. */
+  const started = useRef('')
   const editing = !!event
   const vehicleId = vehicle.item.id
 
   useEffect(() => {
-    if (!open) return
-    setType(event?.type ?? initialType ?? null)
-    setValues(event ? valuesOf(event) : { ...EMPTY, date: todayIso() })
+    if (!props.open) return
+    const start = { type: props.event?.type ?? props.initialType ?? null, values: props.event ? valuesOf(props.event) : { ...EMPTY, date: todayIso() } }
+    started.current = JSON.stringify(start.values)
+    setType(start.type)
+    setValues(start.values)
     setShowAll(false)
     setItvTouched(false)
     setErrors({})
     setWarned(null)
-  }, [open, event, initialType])
+  }, [props.open, props.event, props.initialType])
 
   // La próxima ITV se propone con la fecha de la que se acaba de pasar, y se puede cambiar.
   const proposedItv = type === 'itv' && !editing && values.date ? nextItvDate(vehicle.details, values.date) : ''
@@ -148,7 +147,7 @@ export function EventSheet({
     setBusy(true)
     try {
       const id = await save.mutateAsync({ input, nextItv: nextItv || null })
-      onClose()
+      finish()
       onSaved?.(id, type)
     } catch {
       snackbar('No se pudo guardar')
@@ -168,7 +167,7 @@ export function EventSheet({
   return (
     <Sheet
       open={open}
-      onClose={onClose}
+      onClose={() => close(JSON.stringify(values) !== started.current || type !== (event?.type ?? initialType ?? null))}
       title={choosing ? 'Apuntar' : editing ? 'Corregir el apunte' : info!.label}
       footer={
         choosing ? undefined : (

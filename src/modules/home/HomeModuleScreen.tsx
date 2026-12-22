@@ -110,8 +110,7 @@ export function HomeModuleScreen() {
                       disabled={adding === s.name}
                       onClick={async () => {
                         setAdding(s.name)
-                        await addRoom.mutateAsync(s)
-                        setAdding(null)
+                        await addRoom.mutateAsync(s).finally(() => setAdding(null))
                       }}
                     >
                       <Icon name="add" size="s" />

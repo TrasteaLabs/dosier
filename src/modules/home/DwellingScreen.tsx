@@ -6,6 +6,7 @@ import { Button, Card, DataList, DataRow, IconButton, SectionHeader, Skeleton } 
 import { Dialog } from '../../core/ui/Dialog'
 import { TextArea, TextField } from '../../core/ui/fields'
 import { Icon } from '../../core/ui/symbols/Icon'
+import { useRecoverNotice } from '../../core/ui/recover'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
 import { todayIso } from '../../core/util'
 import { DWELLING_OWNER, getDwelling, saveDwelling, type Dwelling } from './dwelling'
@@ -14,6 +15,7 @@ export function DwellingScreen() {
   const today = todayIso()
   const { data } = useDbQuery(['dwelling'], ({ db }) => getDwelling(db))
   const save = useDbMutation(({ db }, d: Dwelling) => saveDwelling(db, d))
+  const notice = useRecoverNotice()
   const [editing, setEditing] = useState<Dwelling | null>(null)
   const [addingPaper, setAddingPaper] = useState(false)
 
@@ -57,7 +59,11 @@ export function DwellingScreen() {
 
       <Dialog
         open={!!editing}
-        onClose={() => setEditing(null)}
+        onClose={() => {
+          const was = editing
+          setEditing(null)
+          if (was && (was.name !== data.name || was.notes !== data.notes || (was.purchaseDate ?? null) !== (data.purchaseDate ?? null))) notice(() => setEditing(was))
+        }}
         title="Editar vivienda"
         actions={
           <>

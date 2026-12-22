@@ -3,7 +3,7 @@ import { TAG_COLORS, type TagColor } from '../../core/colors'
 import { createPerson, listPeople, removePerson, reorderPeople, restorePerson, updatePerson } from '../../core/people'
 import { useDbMutation, useDbQuery } from '../../core/services'
 import { ColorPicker } from '../../core/ui/ColorPicker'
-import { Button, EmptyState, Fab, IconButton, ListGroup, ListItem } from '../../core/ui/components'
+import { Button, EmptyState, Fab, IconButton, ListGroup, ListItem, SkeletonRows } from '../../core/ui/components'
 import { Dialog, useConfirm } from '../../core/ui/Dialog'
 import { TextField } from '../../core/ui/fields'
 import { useRecoverNotice } from '../../core/ui/recover'
@@ -47,8 +47,18 @@ export function PeopleSettingsScreen() {
     <>
       <TopAppBar title="Personas" back />
       <Page withFab>
-        {people && list.length === 0 ? (
-          <EmptyState icon="person_add" title="¿Quién vive en casa?">
+        {!people ? (
+          <SkeletonRows />
+        ) : list.length === 0 ? (
+          <EmptyState
+            icon="person_add"
+            title="¿Quién vive en casa?"
+            action={
+              <Button variant="filled" icon="person_add" onClick={() => setEditing({ name: '', color: TAG_COLORS[0] })}>
+                Añadir persona
+              </Button>
+            }
+          >
             Añade a cada persona para saber de quién es cada cosa, vehículo o papel, y filtrar por ella.
           </EmptyState>
         ) : (
@@ -74,7 +84,9 @@ export function PeopleSettingsScreen() {
           </ListGroup>
         )}
       </Page>
-      <Fab icon="person_add" label="Añadir persona" onClick={() => setEditing({ name: '', color: TAG_COLORS[list.length % TAG_COLORS.length] })} />
+      {list.length > 0 && (
+        <Fab icon="person_add" label="Añadir persona" onClick={() => setEditing({ name: '', color: TAG_COLORS[list.length % TAG_COLORS.length] })} />
+      )}
 
       <Dialog
         open={!!editing}

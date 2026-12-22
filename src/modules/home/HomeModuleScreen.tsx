@@ -5,7 +5,7 @@ import { usePapers } from '../../core/ui/AttachmentsSection'
 import { displayName } from '../../core/format'
 import { useDbMutation, useDbQuery } from '../../core/services'
 import { useAdd } from '../../core/ui/AddSheet'
-import { Button, Chip, EmptyState, Fab, IconButton, ListGroup, SectionHeader, SegmentedButton } from '../../core/ui/components'
+import { Button, Chip, EmptyState, Fab, IconButton, ListGroup, SectionHeader, SegmentedButton, SkeletonRows } from '../../core/ui/components'
 import { ThingCard } from '../../core/ui/entries'
 import { iconFor, ROOM_SUGGESTIONS } from '../../core/ui/icons'
 import { Icon } from '../../core/ui/symbols/Icon'
@@ -63,7 +63,15 @@ export function HomeModuleScreen() {
   const [adding, setAdding] = useState<string | null>(null)
   const [choosingPerson, setChoosingPerson] = useState(false)
 
-  if (!data) return <TopAppBar title="Casa" large />
+  if (!data)
+    return (
+      <>
+        <TopAppBar title="Casa" large />
+        <Page withNav withFab>
+          <SkeletonRows />
+        </Page>
+      </>
+    )
 
   // Una persona que ya no existe no filtra nada.
   const person = people.find((p) => p.id === prefs.person) ?? null
@@ -99,14 +107,17 @@ export function HomeModuleScreen() {
       <Page withNav withFab>
         {total === 0 ? (
           <>
-            <EmptyState icon="weekend" title="Aquí irán las cosas de tu casa">
+            <EmptyState
+              icon="weekend"
+              title="Aquí irán las cosas de tu casa"
+              action={
+                <Button variant="filled" icon="add_a_photo" onClick={() => add({ kind: 'home-item' })}>
+                  Añadir la primera
+                </Button>
+              }
+            >
               Hazle una foto a algo y guárdalo: el resto se completa cuando quieras.
             </EmptyState>
-            <div className="screen-actions">
-              <Button variant="filled" icon="add_a_photo" onClick={() => add({ kind: 'home-item' })}>
-                Añadir la primera
-              </Button>
-            </div>
             {remainingSuggestions.length > 0 && (
               <>
                 <SectionHeader>{rooms.length ? 'Más habitaciones' : 'Tus habitaciones'}</SectionHeader>
@@ -161,7 +172,15 @@ export function HomeModuleScreen() {
             )}
 
             {!sections.length && person && (
-              <EmptyState icon="person" title={`Nada de ${person.name} todavía`}>
+              <EmptyState
+                icon="person"
+                title={`Nada de ${person.name} todavía`}
+                action={
+                  <Button variant="tonal" icon="close" onClick={() => setPrefs({ person: null })}>
+                    Quitar el filtro
+                  </Button>
+                }
+              >
                 En la ficha de una cosa, «De quién es» la asigna a una persona.
               </EmptyState>
             )}
@@ -248,7 +267,7 @@ export function HomeModuleScreen() {
           ))}
         </div>
       </Sheet>
-      <Fab icon="add" label="Añadir" onClick={() => add({ kind: 'home-item' })} />
+      {total > 0 && <Fab icon="add" label="Añadir" onClick={() => add({ kind: 'home-item' })} />}
     </>
   )
 }

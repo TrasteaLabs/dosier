@@ -6,11 +6,11 @@ import { remindersSupported } from '../../core/notifications'
 import { collectUpcoming, dismissDue, getReminderSettings, isOverdue, undismissDue } from '../../core/reminders'
 import { useDbMutation, useDbQuery } from '../../core/services'
 import { useAdd } from '../../core/ui/AddSheet'
-import { Button, EmptyState, ListGroup, ListItem, SectionHeader } from '../../core/ui/components'
+import { Button, EmptyState, ListGroup, ListItem, SectionHeader, SkeletonRows } from '../../core/ui/components'
 import { Dialog } from '../../core/ui/Dialog'
 import { EntryList, ThingCard, usePendingEntries, useRecentEntries } from '../../core/ui/entries'
 import { Icon } from '../../core/ui/symbols/Icon'
-import { Page, TopAppBar } from '../../core/ui/TopAppBar'
+import { Page, TopAppBar, useTitleFocus } from '../../core/ui/TopAppBar'
 import { useScene } from '../../core/ui/scene'
 import { useSnackbar } from '../../core/ui/Snackbar'
 import { useToday } from '../../core/ui/today'
@@ -38,6 +38,7 @@ function useUpcoming() {
  */
 export function HomeScreen() {
   useScene({})
+  useTitleFocus()
   const add = useAdd()
   const today = useToday()
   const { data: pending } = usePendingEntries()
@@ -106,6 +107,8 @@ export function HomeScreen() {
         </section>
       )}
 
+      {!recent && <SkeletonRows />}
+
       {recent && recent.length > 0 && (
         <section aria-labelledby="recent-title">
           <SectionHeader id="recent-title">Lo último</SectionHeader>
@@ -156,6 +159,7 @@ function useRemindersOff() {
  * aquí mismo: se pone la fecha nueva, o ya no hace falta. */
 export function DueScreen() {
   useScene({})
+  const add = useAdd()
   const today = useToday()
   const navigate = useNavigate()
   const snackbar = useSnackbar()
@@ -177,7 +181,18 @@ export function DueScreen() {
     <>
       <TopAppBar title="Lo que vence" back large />
       <Page>
-        {data && !data.length && <EmptyState icon="event" title="Nada vence" />}
+        {!data && <SkeletonRows />}
+        {data && !data.length && (
+          <EmptyState
+            icon="event"
+            title="Nada vence"
+            action={
+              <Button variant="filled" icon="add" onClick={() => add()}>
+                Añadir
+              </Button>
+            }
+          />
+        )}
         {data &&
           dueGroups(data, today).map((g) => (
             <section key={g.key} aria-labelledby={`due-${g.key}`}>

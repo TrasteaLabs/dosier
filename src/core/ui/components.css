@@ -110,9 +110,6 @@
   max-width: var(--content-max);
   margin: 0 auto;
 }
-.top-bar--scrolled .top-bar__large {
-  display: none;
-}
 .top-bar__large-title {
   font: var(--type-headline-m);
   overflow-wrap: anywhere;
@@ -258,6 +255,27 @@
   text-align: left;
   color: var(--ink);
 }
+/* Con la letra muy grande, lo de la derecha pasa debajo: el título no se queda en una columna de tres letras. */
+[data-text='xl'] .list-item {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+[data-text='xl'] .list-item__trailing {
+  flex-basis: 100%;
+  padding-inline-start: calc(var(--lead-size) + var(--space-4));
+  text-align: start;
+}
+/* Una fila que se toca y, al lado, el botón de sus opciones. */
+.list-row {
+  display: flex;
+  align-items: center;
+  padding-right: var(--space-2);
+}
+.list-row > .list-item {
+  flex: 1;
+  min-width: 0;
+  padding-right: var(--space-2);
+}
 .list-item--muted .list-item__headline,
 .list-item--muted .list-item__lead {
   opacity: 0.6;
@@ -350,6 +368,9 @@
   gap: var(--space-2);
   margin: var(--space-6) var(--space-1) var(--space-2);
   min-height: var(--space-10);
+}
+[data-text='xl'] .section-header {
+  flex-wrap: wrap;
 }
 .section-header h2 {
   font: var(--type-title-m);
@@ -491,6 +512,18 @@
   background-color: transparent;
   color: var(--ink-2);
   font: var(--type-label-l);
+  position: relative;
+}
+/* Se ve de 40 y se toca de 48: el borde de la pieza también cuenta. */
+.segmented__item::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--space-1)) 0;
+}
+/* Con la letra muy grande no caben en una fila: una debajo de otra. */
+[data-text='xl'] .segmented {
+  flex-direction: column;
+  border-radius: var(--r-lg);
 }
 .segmented__item--selected {
   background-color: var(--sheet);
@@ -563,15 +596,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-}
-.form-row {
-  display: grid;
-  /* minmax(0, …): sin él, el ancho mínimo de los campos (fechas, selects) ensancha la página. */
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-[data-text='xl'] .form-row {
-  grid-template-columns: minmax(0, 1fr);
 }
 .field {
   display: flex;
@@ -869,7 +893,8 @@ body:has(.sheet:not([inert])) .snackbar-host {
   border-top: var(--hairline) solid var(--glass-edge);
 }
 .nav-bar__item {
-  flex: 1;
+  /* Cada una parte de lo que ocupa su rótulo: «Documentos» cabe entero en 360 px. */
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   align-items: center;

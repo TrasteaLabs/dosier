@@ -8,7 +8,6 @@ import { displayName } from '../../core/format'
 import { guessKind } from '../../core/share'
 import { addWebLink } from '../../core/webLinks'
 import {
-  countItems,
   createItem,
   type Item,
   listCategories,
@@ -60,12 +59,6 @@ export const homeModule: AppModule = {
   id: 'home',
   name: 'Casa',
   nav: { label: 'Casa', icon: 'weekend', path: '/hogar', order: 10 },
-  async summary(db) {
-    const [items, locations] = await Promise.all([countItems(db, 'home'), listLocations(db, 'home')])
-    const rooms = locations.filter((l) => l.kind === 'room').length
-    if (!items && !rooms) return 'Empieza aquí'
-    return `${items === 1 ? '1 cosa' : `${items} cosas`} · ${rooms === 1 ? '1 habitación' : `${rooms} habitaciones`}`
-  },
   routes: [
     { path: '/hogar', element: <HomeModuleScreen /> },
     { path: '/hogar/ya-no-estan', element: <GoneScreen module="home" /> },

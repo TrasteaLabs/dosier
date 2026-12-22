@@ -4,7 +4,7 @@ import { SEARCH_SHOWN } from '../../core/search'
 import { EmptyState, IconButton, ListGroup, ListItem, SectionHeader, SkeletonRows, Tag } from '../../core/ui/components'
 import { PaperThumb } from '../../core/ui/PaperThumb'
 import { useScene } from '../../core/ui/scene'
-import { Page } from '../../core/ui/TopAppBar'
+import { Page, useTitleFocus } from '../../core/ui/TopAppBar'
 import { useSearch } from '../../core/ui/useSearch'
 import './home.css'
 
@@ -22,6 +22,7 @@ export function SearchScreen() {
     if (!input.current?.value) input.current?.focus()
     document.title = 'Buscar · Dosier'
   }, [])
+  useTitleFocus()
 
   // La búsqueda queda en la dirección: al volver de una ficha se conserva. Solo si cambia: cada dirección nueva
   // perdería el sitio de la lista.
@@ -33,6 +34,7 @@ export function SearchScreen() {
 
   return (
     <>
+      <h1 className="sr-only">Buscar</h1>
       <header className="search-header glass--bar">
         <div className="search-bar search-bar--active">
           <IconButton icon="arrow_back" label="Volver" onClick={() => navigate(-1)} />

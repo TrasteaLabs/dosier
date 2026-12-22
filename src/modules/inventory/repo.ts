@@ -505,15 +505,6 @@ export async function countItemsBy(
   return new Map(rows.map((r) => [r.key, r.n]))
 }
 
-export async function countItems(db: Db, module: string, where = ''): Promise<number> {
-  const rows = await db.query<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM inv_items
-     WHERE module = ? AND kind = 'item' AND status = 'active' AND deleted_at IS NULL ${where}`,
-    [module],
-  )
-  return rows[0]?.n ?? 0
-}
-
 /** Cosas cuya garantía vence entre hoy y dentro de `days` días. */
 export async function warrantiesEndingSoon(db: Db, module: string, today: string, days: number): Promise<Item[]> {
   const rows = await db.query<ItemRow>(

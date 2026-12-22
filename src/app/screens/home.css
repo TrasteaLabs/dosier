@@ -11,7 +11,7 @@
 
 .home-add {
   display: flex;
-  margin: var(--space-4) 0 var(--space-2);
+  margin: var(--space-4) 0;
 }
 .home-add > .btn {
   flex: 1;

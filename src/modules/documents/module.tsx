@@ -1,6 +1,6 @@
 import { addFiles, listFirstAttachments } from '../../core/attachments'
 import type { Db } from '../../core/db/types'
-import { countLabel, displayName, formatDate } from '../../core/format'
+import { displayName, formatDate } from '../../core/format'
 import { addWebLink } from '../../core/webLinks'
 import { findEntries, indexEntries, paperFields } from '../../core/search'
 import { listPeople } from '../../core/people'
@@ -72,10 +72,6 @@ export const documentsModule: AppModule = {
   id: 'documents',
   name: 'Documentos',
   nav: { label: 'Documentos', icon: 'folder_open', path: '/documentos', order: 30 },
-  async summary(db) {
-    const all = await listDocuments(db)
-    return all.length ? countLabel(all.length, 'documento', 'documentos') : 'Tus papeles'
-  },
   addKinds: [
     {
       id: 'document',

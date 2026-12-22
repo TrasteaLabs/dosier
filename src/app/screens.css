@@ -3,9 +3,6 @@
 .muted {
   color: var(--ink-2);
 }
-.text-error {
-  color: var(--danger);
-}
 .text-warning {
   color: var(--warm);
 }
@@ -26,10 +23,6 @@
   text-align: center;
   margin-top: var(--space-6);
 }
-.inline-icon {
-  vertical-align: middle;
-}
-
 /* ═════════ Ficha: título, línea de datos y bloques ═════════ */
 
 .item-hero {
@@ -60,16 +53,6 @@
 }
 .data-line__overdue {
   color: var(--danger);
-}
-.item-chips {
-  flex-wrap: wrap;
-  margin-bottom: var(--space-4);
-}
-.chip--static {
-  cursor: default;
-}
-.item-chips:empty {
-  display: none;
 }
 .card + .card,
 .warranty-card + .card,
@@ -198,10 +181,6 @@
 }
 .extra-row .icon-btn {
   margin-bottom: var(--space-1);
-}
-.form-submit {
-  margin-top: var(--space-4);
-  min-height: var(--touch);
 }
 .form .section-header {
   margin-bottom: 0;

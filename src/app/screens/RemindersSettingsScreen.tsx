@@ -3,7 +3,7 @@ import { App as CapApp } from '@capacitor/app'
 import { notifyPermission, remindersSupported, requestNotifyPermission, type NotifyPermission } from '../../core/notifications'
 import { getReminderSettings, REMINDER_OFFSETS, setReminderSettings, turnOnReminders, type ReminderSettings } from '../../core/reminders'
 import { useDbMutation, useDbQuery } from '../../core/services'
-import { Chip, SectionHeader, Skeleton, SwitchRow } from '../../core/ui/components'
+import { Chip, SectionHeader, SkeletonRows, SwitchRow } from '../../core/ui/components'
 import { useScene } from '../../core/ui/scene'
 import { useSnackbar } from '../../core/ui/Snackbar'
 import { Icon } from '../../core/ui/symbols/Icon'
@@ -56,7 +56,15 @@ export function RemindersSettingsScreen() {
   const save = useDbMutation(({ db }, s: ReminderSettings) => setReminderSettings(db, s))
   const turnOn = useDbMutation(({ db }, s: ReminderSettings) => turnOnReminders(db, s, todayIso()))
 
-  if (!settings) return <Skeleton />
+  if (!settings)
+    return (
+      <>
+        <TopAppBar title="Avisos" back />
+        <Page>
+          <SkeletonRows />
+        </Page>
+      </>
+    )
 
   async function toggle(next: boolean) {
     if (!settings) return
@@ -96,7 +104,7 @@ export function RemindersSettingsScreen() {
 
   return (
     <>
-      <TopAppBar title="Avisos" back large />
+      <TopAppBar title="Avisos" back />
       <Page>
         <p className="section-note">
           El móvil te avisa, sin abrir la app, de lo que va a vencer: la ITV, el seguro, garantías, documentos y lo que toque de mantenimiento. Se

@@ -3,7 +3,7 @@ import { listCovers } from '../../core/attachments'
 import { displayName } from '../../core/format'
 import { useDbQuery } from '../../core/services'
 import { useAdd } from '../../core/ui/AddSheet'
-import { EmptyState, Fab, IconButton, Skeleton } from '../../core/ui/components'
+import { Button, EmptyState, Fab, IconButton, Skeleton } from '../../core/ui/components'
 import { ThingCard } from '../../core/ui/entries'
 import { iconFor } from '../../core/ui/icons'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
@@ -41,7 +41,17 @@ export function PlaceScreen({ by }: { by: 'location' | 'category' }) {
       />
       <Page withFab>
         {!data?.items.length ? (
-          <EmptyState icon="package_2" title={by === 'location' ? 'Aquí no hay nada todavía' : 'Ninguna cosa en esta categoría'}>
+          <EmptyState
+            icon="package_2"
+            title={by === 'location' ? 'Aquí no hay nada todavía' : 'Ninguna cosa en esta categoría'}
+            action={
+              data?.title ? (
+                <Button variant="filled" icon="add" onClick={() => add({ kind: 'home-item', preset })}>
+                  Añadir algo
+                </Button>
+              ) : undefined
+            }
+          >
             {by === 'location' ? `Añade lo que tienes en ${title.toLowerCase()}: electrodomésticos, aparatos, muebles…` : undefined}
           </EmptyState>
         ) : (
@@ -59,7 +69,7 @@ export function PlaceScreen({ by }: { by: 'location' | 'category' }) {
           </ul>
         )}
       </Page>
-      <Fab icon="add" label="Añadir" onClick={() => add({ kind: 'home-item', preset })} />
+      {!!data?.items.length && <Fab icon="add" label="Añadir" onClick={() => add({ kind: 'home-item', preset })} />}
     </>
   )
 }

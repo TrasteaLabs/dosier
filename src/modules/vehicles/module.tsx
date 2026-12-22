@@ -89,11 +89,6 @@ export const vehiclesModule: AppModule = {
   id: 'vehicles',
   name: 'Vehículos',
   nav: { label: 'Vehículos', icon: 'directions_car', path: '/vehiculos', order: 20 },
-  async summary(db) {
-    const vehicles = await listVehicles(db)
-    if (!vehicles.length) return 'Añade tu coche y tu moto'
-    return vehicles.map((v) => vehicleTitle(v.item)).join(' · ')
-  },
   routes: [
     { path: '/vehiculos', element: <VehiclesScreen /> },
     { path: '/vehiculos/ya-no-estan', element: <GoneScreen module="vehicles" /> },

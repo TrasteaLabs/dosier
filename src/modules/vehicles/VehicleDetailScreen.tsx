@@ -291,7 +291,6 @@ export function VehicleDetailScreen() {
         {details.odometerKm != null && (
           <Card>
             <div className="odometer">
-              <Icon name="speed" size="l" />
               {/* La cifra se toca para corregirla, como cualquier otro dato de la ficha. */}
               <button type="button" className="odometer__reading" onClick={() => setSheet(lastReading ? 'km-fix' : 'km')}>
                 <span className="odometer__value tnum">{formatInt(details.odometerKm)} km</span>

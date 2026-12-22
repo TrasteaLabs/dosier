@@ -107,9 +107,11 @@ export interface ListItemProps {
   /** Dado de baja: se muestra atenuado. */
   muted?: boolean
   chevron?: boolean
+  /** Botón propio de la fila (sus opciones), al lado de lo que se toca y no dentro. */
+  action?: ReactNode
 }
 
-export function ListItem({ headline, supporting, leading, leadingTone = 'secondary', trailing, to, href, onClick, muted, chevron }: ListItemProps) {
+export function ListItem({ headline, supporting, leading, leadingTone = 'secondary', trailing, to, href, onClick, muted, chevron, action }: ListItemProps) {
   const isIcon = typeof leading === 'string' && Object.hasOwn(ICON_CODEPOINTS, leading)
   const body = (
     <>
@@ -132,7 +134,7 @@ export function ListItem({ headline, supporting, leading, leadingTone = 'seconda
   )
   const cls = cx('list-item', (to || href || onClick) && 'list-item--interactive', muted && 'list-item--muted')
   return (
-    <li>
+    <li className={action ? 'list-row' : undefined}>
       {href ? (
         <a href={href} target="_blank" rel="noreferrer noopener" className={cls}>
           {body}
@@ -148,6 +150,7 @@ export function ListItem({ headline, supporting, leading, leadingTone = 'seconda
       ) : (
         <div className={cls}>{body}</div>
       )}
+      {action}
     </li>
   )
 }

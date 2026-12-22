@@ -1,4 +1,3 @@
-import type { ComponentType } from 'react'
 import type { RouteObject } from 'react-router'
 import type { IconName } from '../ui/symbols/names'
 import type { Db, Row } from '../db/types'
@@ -203,10 +202,8 @@ export interface ModuleData {
 export interface AppModule {
   id: string
   name: string
-  /** Entrada en la barra de navegación y acceso en el inicio. */
+  /** Entrada en la barra de navegación. */
   nav?: ModuleNav
-  /** Resumen que se muestra en el acceso del inicio (p. ej. «47 cosas · 9 estancias»). */
-  summary?(db: Db): Promise<string>
   routes?: RouteObject[]
   /** Pantallas de ajustes propias del módulo. */
   settings?: { label: string; description: string; icon: IconName; path: string }[]
@@ -225,6 +222,4 @@ export interface AppModule {
   linkTargets?(db: Db): Promise<LinkTarget[]>
   /** Papeles propios que se vinculan a fichas de otros módulos (bloque «Papeles»). */
   papers?: PapersProvider
-  /** Componente que se monta una vez dentro de la app (p. ej. para recibir archivos compartidos). */
-  Background?: ComponentType
 }

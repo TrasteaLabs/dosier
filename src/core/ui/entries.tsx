@@ -8,7 +8,7 @@ import type { PendingEntry, RecentEntry } from '../modules/types'
 import { describeRef } from './links'
 import { useDbQuery } from '../services'
 import { todayIso } from '../util'
-import { Button, EmptyState, ListGroup, ListItem } from './components'
+import { Button, EmptyState, ListGroup, ListItem, SkeletonRows } from './components'
 import { useScene } from './scene'
 import { useSnackbar } from './Snackbar'
 import { Icon, type IconName } from './symbols/Icon'
@@ -140,6 +140,7 @@ export function PendingScreen() {
     <>
       <TopAppBar title="Por completar" back large />
       <Page>
+        {!data && <SkeletonRows />}
         {data && !data.length && (
           <EmptyState icon="check" title="Nada por completar">
             Lo que guardes con «Completar luego» o solo con una foto aparecerá aquí.

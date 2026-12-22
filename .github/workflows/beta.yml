@@ -19,6 +19,7 @@ on:
       - "vite.config.ts"
       - "tsconfig*.json"
       - "firma.sha256"
+      - "docs/novedades/**"
       - ".github/workflows/beta.yml"
 
 permissions:
@@ -156,20 +157,10 @@ jobs:
           echo "Firma correcta: $got"
           echo "path=$apk" >> "$GITHUB_OUTPUT"
 
-      # La app enseña las notas tal cual, sin Markdown.
+      # La app enseña las notas tal cual, sin Markdown. Que el fichero existe y se entiende lo mira el check
+      # (src/novedades.test.ts).
       - name: Notas
-        run: |
-          prev=$(git describe --tags --abbrev=0 --match 'v*-beta.*' HEAD^ 2>/dev/null || true)
-          {
-            if [ -n "$prev" ]; then
-              echo "Cambios desde $prev:"
-              echo
-              git log --no-merges --pretty='- %s' "$prev..HEAD"
-            else
-              echo "Primera beta."
-            fi
-          } > "$RUNNER_TEMP/notas.md"
-          cat "$RUNNER_TEMP/notas.md"
+        run: cat "docs/novedades/${{ steps.version.outputs.name }}.md"
 
       - name: Publicar la beta
         env:
@@ -180,4 +171,4 @@ jobs:
             --target "$GITHUB_SHA" \
             --prerelease \
             --title "Dosier ${{ steps.version.outputs.name }} beta ${{ steps.version.outputs.n }}" \
-            --notes-file "$RUNNER_TEMP/notas.md"
+            --notes-file "docs/novedades/${{ steps.version.outputs.name }}.md"

@@ -30,7 +30,7 @@ export function UpdatesScreen() {
 
   return (
     <>
-      <TopAppBar title="Actualizaciones" back large />
+      <TopAppBar title="Actualizaciones" back />
       <Page>
         {/* Mientras baja, la barra ya cuenta los bytes: el lector no los repite a cada bloque. */}
         <div className={`update-card${card.alert ? ' update-card--alert' : ''}`} role={card.alert ? 'alert' : 'status'} aria-live={downloading ? 'off' : undefined}>

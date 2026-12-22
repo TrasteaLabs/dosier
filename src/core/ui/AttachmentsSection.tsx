@@ -171,7 +171,7 @@ export function PapersSection({
                 leading={<PaperThumb file={t.thumb} icon={t.icon} tone="primary" />}
                 headline={t.title}
                 supporting={t.subtitle ? `${t.subtitle} · vinculado` : 'Vinculado'}
-                trailing={<IconButton icon="more_horiz" label={`Opciones de ${t.title}`} onClick={(e) => (e.preventDefault(), e.stopPropagation(), setUnlinking(t))} />}
+                action={<IconButton icon="more_horiz" label={`Opciones de ${t.title}`} onClick={() => setUnlinking(t)} />}
               />
             ))}
             {list.map((a) => {
@@ -183,12 +183,11 @@ export function PapersSection({
                   headline={a.title}
                   supporting={`${k.label} · ${formatBytes(a.sizeBytes)}`}
                   onClick={() => open(a)}
-                  trailing={
+                  action={
                     <IconButton
                       icon="more_horiz"
                       label={`Opciones de ${a.title}`}
-                      onClick={(e) => {
-                        e.stopPropagation()
+                      onClick={() => {
                         setForm({ title: a.title, kind: a.kind })
                         setEditing(a)
                       }}

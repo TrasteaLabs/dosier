@@ -63,15 +63,17 @@ export function AppShell() {
   useEffect(() => {
     let waiting: ReturnType<typeof setInterval> | undefined
     const busy = () => somethingOpen() || recoverOffered()
+    // Si ya se está viendo otro, ocupa su sitio: «atrás» no debe volver a él.
+    const show = () => navigate('/compartido', { replace: window.location.pathname === '/compartido' })
     const stop = listenForShares(
       () => {
         clearInterval(waiting)
-        if (!busy()) return void navigate('/compartido')
+        if (!busy()) return void show()
         if (somethingOpen()) snackbar('Ha llegado algo de otra app. Sale al cerrar esto.')
         waiting = setInterval(() => {
           if (busy()) return
           clearInterval(waiting)
-          navigate('/compartido')
+          void show()
         }, WAIT_MS)
       },
       () => {

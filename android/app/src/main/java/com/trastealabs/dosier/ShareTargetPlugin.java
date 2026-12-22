@@ -22,6 +22,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -51,6 +52,8 @@ public class ShareTargetPlugin extends Plugin {
     private int counter = 0;
     /** Capacitor entrega el envío que abre la app dos veces (load y onNewIntent): se atiende una. */
     private Intent last;
+    /** Los envíos sin guardar, por su marca y en el orden en que llegaron. */
+    private final LinkedHashMap<String, Intent> pending = new LinkedHashMap<>();
 
     @Override
     public void load() {
@@ -65,16 +68,20 @@ public class ShareTargetPlugin extends Plugin {
         handleIntent(intent);
     }
 
-    /** La web lo llama al terminar de procesar un envío, para no repetirlo al volver a la app. */
+    /** La web lo llama al guardar o dejar un envío, para no repetirlo al volver a la app. Si queda otro, le toca. */
     @PluginMethod
     public void clear(PluginCall call) {
         String id = call.getString("id");
         if (id != null) prefs(getContext()).edit().putString(DONE, id).apply();
-        // Si ha llegado otro mientras tanto, ese sigue pendiente.
-        if (getActivity() != null && (id == null || id.equals(getActivity().getIntent().getStringExtra(EXTRA_ID)))) {
-            getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
-        }
-        call.resolve();
+        main.post(() -> {
+            if (id != null) pending.remove(id);
+            if (getActivity() != null) {
+                Intent next = new Intent(Intent.ACTION_MAIN);
+                for (Intent i : pending.values()) next = i;
+                getActivity().setIntent(next);
+            }
+            call.resolve();
+        });
     }
 
     private static SharedPreferences prefs(Context context) {
@@ -142,6 +149,7 @@ public class ShareTargetPlugin extends Plugin {
         String text = Intent.ACTION_SEND.equals(action) ? intent.getStringExtra(Intent.EXTRA_TEXT) : null;
         String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
         if (uris.isEmpty() && (text == null || text.trim().isEmpty())) return;
+        pending.put(id, intent);
 
         Runnable slow = () -> notifyListeners("shareSlow", new JSObject(), true);
         if (!uris.isEmpty()) main.postDelayed(slow, SLOW_MS);

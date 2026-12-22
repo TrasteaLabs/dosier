@@ -103,7 +103,7 @@ describe('paso de los papeles de la 0.1 a Documentos', () => {
     entries['manifest.json'] = strToU8(JSON.stringify(manifest))
 
     const dst = { db: await createTestDb(), files: memoryFileStore() }
-    await restoreBackup(dst.db, dst.files, backupModules, parseBackup(zipSync(entries)))
+    await restoreBackup(dst.db, dst.files, backupModules, await parseBackup(zipSync(entries)))
     const [doc] = await documentsLinkedTo(dst.db, clio)
     expect(doc.title).toBe('Contrato compraventa')
     expect(await typeName(dst.db, doc.typeId)).toBe('Contrato')
@@ -117,7 +117,7 @@ describe('paso de los papeles de la 0.1 a Documentos', () => {
     await migrate(src.db, migrationPlan)
     const { bytes } = await createBackup(src.db, src.files, backupModules, '0.2.0')
     const dst = { db: await createTestDb(), files: memoryFileStore() }
-    await restoreBackup(dst.db, dst.files, backupModules, parseBackup(bytes))
+    await restoreBackup(dst.db, dst.files, backupModules, await parseBackup(bytes))
     expect((await documentsLinkedTo(dst.db, casa)).map((d) => d.title)).toEqual(['Escrituras'])
     const [{ n }] = await dst.db.query<{ n: number }>('SELECT COUNT(*) AS n FROM doc_documents')
     expect(n).toBe(1)
@@ -127,7 +127,7 @@ describe('paso de los papeles de la 0.1 a Documentos', () => {
   const real = process.env.REAL_BACKUP ?? 'entregas/personalos-inventario-inicial.zip'
   it.skipIf(!existsSync(real))('la copia «inventario-inicial» de la 0.1 deja el contrato de la moto en Documentos', async () => {
     const dst = { db: await createTestDb(), files: memoryFileStore() }
-    await restoreBackup(dst.db, dst.files, backupModules, parseBackup(new Uint8Array(readFileSync(real))))
+    await restoreBackup(dst.db, dst.files, backupModules, await parseBackup(new Uint8Array(readFileSync(real))))
     const moto = (await listVehicles(dst.db)).find((v) => v.details.vehicleType === 'motorcycle')!
     const docs = await documentsLinkedTo(dst.db, { module: 'vehicles', type: 'vehicle', id: moto.item.id })
     expect(docs).toHaveLength(1)

@@ -1,14 +1,13 @@
 import { Capacitor } from '@capacitor/core'
 import { Directory, Filesystem } from '@capacitor/filesystem'
-import { bytesToBase64 } from '../backup'
+import { base64ToBytes, bytesToBase64, CHUNK, memorySink, memorySource, type ByteSink, type ByteSource } from './bytes'
 
 /**
  * Lectura y escritura de archivos grandes sin pasarlos enteros por el puente nativo.
  * Pasar decenas de MB en base64 de una vez agota la memoria del WebView en Android.
  */
 
-/** 3 MiB: múltiplo de 3, así cada trozo se codifica en base64 sin relleno intermedio. */
-const CHUNK = 3 * 1024 * 1024
+const native = () => Capacitor.isNativePlatform()
 
 /** Escribe bytes en un archivo por trozos. */
 export async function writeBytes(path: string, bytes: Uint8Array, directory: Directory): Promise<void> {
@@ -42,18 +41,62 @@ export async function writeBase64(path: string, data: string, directory: Directo
  * local del WebView, sin pasar por base64.
  */
 export async function readBytesFromUri(uri: string): Promise<Uint8Array> {
-  const url = Capacitor.isNativePlatform() ? Capacitor.convertFileSrc(uri) : uri
+  const url = native() ? Capacitor.convertFileSrc(uri) : uri
   const res = await fetch(url)
   if (!res.ok) throw new Error(`No se pudo leer el archivo (${res.status})`)
   return new Uint8Array(await res.arrayBuffer())
 }
 
-export async function readBytes(path: string, directory: Directory): Promise<Uint8Array> {
-  if (!Capacitor.isNativePlatform()) {
-    // En el navegador los archivos están en IndexedDB: no tienen URL que se pueda descargar.
-    const { data } = await Filesystem.readFile({ path, directory })
-    return typeof data === 'string' ? Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) : new Uint8Array(await data.arrayBuffer())
+/** En el navegador los archivos están en IndexedDB: se leen enteros. */
+async function readWebFile(path: string, directory: Directory): Promise<Uint8Array> {
+  const { data } = await Filesystem.readFile({ path, directory })
+  return typeof data === 'string' ? base64ToBytes(data) : new Uint8Array(await data.arrayBuffer())
+}
+
+/**
+ * Un archivo de la app para leerlo por trozos. En el móvil, cada lectura pide al plugin solo su trozo: pedirlo por el
+ * servidor del WebView con `Range` trae el archivo entero (Capacitor ignora dónde empieza).
+ */
+export async function fileSource(path: string, directory: Directory): Promise<ByteSource> {
+  if (!native()) return memorySource(await readWebFile(path, directory))
+  const { size } = await Filesystem.stat({ path, directory })
+  return {
+    size,
+    async read(offset, length) {
+      const take = Math.min(length, size - offset)
+      if (take <= 0) return new Uint8Array(0)
+      const { data } = await Filesystem.readFile({ path, directory, offset, length: take })
+      return base64ToBytes(data as string)
+    },
   }
-  const { uri } = await Filesystem.getUri({ path, directory })
-  return readBytesFromUri(uri)
+}
+
+/** Dónde se va escribiendo lo que aún no está entero. Lo que quede de un corte se limpia al arrancar. */
+export const PARTIAL_DIR = 'a-medias'
+let partials = 0
+
+/** Escribe `path` por trozos: primero con un nombre temporal y, ya entero, en su sitio. */
+export function fileSink(path: string, directory: Directory): ByteSink {
+  const temp = `${PARTIAL_DIR}/${Date.now()}-${++partials}`
+  const memory = native() ? null : memorySink()
+  let started = false
+  const write = async (bytes: Uint8Array) => {
+    const data = bytesToBase64(bytes)
+    if (started) await Filesystem.appendFile({ path: temp, data, directory })
+    else await Filesystem.writeFile({ path: temp, data, directory, recursive: true })
+    started = true
+  }
+  return {
+    write: memory ? memory.write : write,
+    async close() {
+      if (memory) return void (await Filesystem.writeFile({ path, data: bytesToBase64(memory.bytes()), directory, recursive: true }))
+      if (!started) await write(new Uint8Array(0))
+      const dir = path.slice(0, path.lastIndexOf('/'))
+      await Filesystem.mkdir({ path: dir, directory, recursive: true }).catch(() => {}) // Ya existe.
+      await Filesystem.rename({ from: temp, to: path, directory, toDirectory: directory })
+    },
+    async abort() {
+      if (started) await Filesystem.deleteFile({ path: temp, directory }).catch(() => {})
+    },
+  }
 }

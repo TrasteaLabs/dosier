@@ -9,6 +9,7 @@ import { Page, TopAppBar } from '../../core/ui/TopAppBar'
 import { useScene } from '../../core/ui/scene'
 import { daysBetween, todayIso } from '../../core/util'
 import { ATTENTION_DAYS, dueLine, sortUpcoming } from '../home/hero'
+import { backupReminder, backupState } from '../backupReminder'
 import { isFreshInstall } from '../fresh'
 import { useBackupImport } from './useBackupImport'
 import './home.css'
@@ -39,6 +40,8 @@ export function HomeScreen() {
   const due = upcoming ? dueLine(upcoming, today) : null
   const empty = recent && !recent.length && pending && !pending.length
   const { data: fresh } = useDbQuery(['fresh-install'], ({ db }) => isFreshInstall(db))
+  const { data: backup } = useDbQuery(['backup', 'state'], ({ db }) => backupState(db))
+  const backupText = backup ? backupReminder(backup, today) : null
   const importer = useBackupImport('bring')
 
   return (
@@ -67,6 +70,12 @@ export function HomeScreen() {
             headline={due.text}
             chevron
           />
+        </ListGroup>
+      )}
+
+      {backupText && (
+        <ListGroup label="Copia de seguridad">
+          <ListItem to="/ajustes/copia" leading="backup" leadingTone="neutral" headline={backupText} supporting="Guarda una fuera del móvil" chevron />
         </ListGroup>
       )}
 
@@ -111,7 +120,7 @@ export function HomeScreen() {
           <h2 id="bring-title">¿Vienes de una versión anterior?</h2>
           <p>Haz una copia en la app de antes (Ajustes › Copia de seguridad) y tráela aquí: vuelve todo, documentos y fotos incluidos.</p>
           <Button variant="tonal" icon="upload" onClick={importer.choose} disabled={importer.busy}>
-            Traer una copia
+            {importer.reading ? 'Leyendo la copia…' : 'Traer una copia'}
           </Button>
         </section>
       )}

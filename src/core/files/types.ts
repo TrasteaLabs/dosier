@@ -1,3 +1,5 @@
+import type { ByteSink, ByteSource } from './bytes'
+
 /** Origen de un archivo que se va a guardar como adjunto. */
 export type FileSource =
   /** Ruta o URI de un archivo ya existente en el dispositivo (cámara, selector de archivos, compartir). */
@@ -13,13 +15,17 @@ export interface FileStore {
   /** Guarda el archivo y devuelve su ruta interna y su tamaño en bytes. */
   save(source: FileSource, storageName: string): Promise<{ path: string; size: number }>
   readBase64(path: string): Promise<string>
-  /** Contenido como bytes (para archivos grandes es mucho más eficiente que base64). */
-  readBytes(path: string): Promise<Uint8Array>
   /** URL utilizable en un `<img>`. */
   displayUrl(path: string, mimeType: string): Promise<string>
   /** Abre el archivo con la app del sistema (visor de PDF, galería…). */
   open(path: string, mimeType: string): Promise<void>
+  /** Para leerlo por trozos (la copia de seguridad). */
+  source(path: string): Promise<ByteSource>
+  /** Para escribirlo por trozos. Va con un nombre temporal y solo ocupa su sitio al cerrarlo entero. */
+  create(storageName: string): Promise<ByteSink & { path: string }>
   exists(path: string): Promise<boolean>
+  /** Tamaño y fecha de modificación (ms), o null si no está. */
+  stat(path: string): Promise<{ size: number; mtime: number } | null>
   remove(path: string): Promise<void>
   /** Rutas de todos los archivos guardados. */
   list(): Promise<string[]>

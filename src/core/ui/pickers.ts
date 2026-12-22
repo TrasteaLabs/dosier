@@ -2,7 +2,7 @@ import { Camera, CameraResultType, CameraSource } from '@capacitor/camera'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { FilePicker } from '@capawesome/capacitor-file-picker'
 import type { FileSource } from '../files/types'
-import { bytesToBase64 } from '../backup'
+import { bytesToBase64 } from '../files/bytes'
 import { formatDate } from '../format'
 import { todayIso } from '../util'
 

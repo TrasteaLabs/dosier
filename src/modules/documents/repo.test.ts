@@ -235,7 +235,7 @@ describe('copia de seguridad', () => {
     const { bytes } = await createBackup(db, files, backupModules, '0.2.0')
 
     const dst = { db: await createTestDb(), files: memoryFileStore() }
-    await restoreBackup(dst.db, dst.files, backupModules, parseBackup(bytes))
+    await restoreBackup(dst.db, dst.files, backupModules, await parseBackup(bytes))
     expect((await listPeople(dst.db)).map((p) => p.name)).toEqual(['Nora'])
     expect(await getDocument(dst.db, id)).toMatchObject({ title: 'Analítica', folderId: folder, personId: nora })
     expect((await documentsLinkedTo(dst.db, clio)).map((d) => d.id)).toEqual([id])
@@ -249,7 +249,7 @@ describe('copia de seguridad', () => {
     const id = await createDocument(db, { title: 'Póliza' })
     await addAttachment(db, files, { owner: documentRef(id), kind: 'page', fileName: 'p.pdf', mimeType: 'application/pdf', source: { kind: 'base64', data: 'AAAA' } })
     await removeDocument(db, await createDocument(db, { title: 'Borrado' }))
-    const parsed = parseBackup((await createBackup(db, files, backupModules, '0.2.0')).bytes)
+    const parsed = await parseBackup((await createBackup(db, files, backupModules, '0.2.0')).bytes)
     expect(summarizeBackup(parsed)).toMatchObject({ documents: 1, attachments: 1 })
   })
 
@@ -266,7 +266,7 @@ describe('copia de seguridad', () => {
 
     const dst = { db: await createTestDb(), files: memoryFileStore() }
     await createDocument(dst.db, { title: 'Algo que no está en la copia' })
-    await restoreBackup(dst.db, dst.files, backupModules, parseBackup(zipSync(entries)))
+    await restoreBackup(dst.db, dst.files, backupModules, await parseBackup(zipSync(entries)))
     expect(await listDocuments(dst.db)).toHaveLength(0)
     expect((await listTypes(dst.db)).map((t) => t.name)).toContain('Analítica')
   })
@@ -338,7 +338,7 @@ describe('organización por personas', () => {
     entries['data/documents.json'] = strToU8(JSON.stringify(data))
 
     const dst = { db: await createTestDb(), files: memoryFileStore() }
-    await restoreBackup(dst.db, dst.files, backupModules, parseBackup(zipSync(entries)))
+    await restoreBackup(dst.db, dst.files, backupModules, await parseBackup(zipSync(entries)))
     expect((await listTypes(dst.db)).map((t) => t.name)).toContain('Nómina')
     expect((await listFolders(dst.db))[0].typeIds).toEqual([])
   })

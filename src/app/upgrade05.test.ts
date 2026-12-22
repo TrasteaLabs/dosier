@@ -118,9 +118,9 @@ describe('copias antiguas en la 0.5', () => {
       expect(migrated.veh_events).toHaveLength(3)
 
       const dst = { db: await createTestDb(), files: memoryFileStore() }
-      await restoreBackup(dst.db, dst.files, backupModules, parseBackup(bytes))
+      await restoreBackup(dst.db, dst.files, backupModules, await parseBackup(bytes))
       expect(await snapshot(dst.db, VEHICLE_TABLES)).toEqual(migrated)
-      await restoreBackup(dst.db, dst.files, backupModules, parseBackup(bytes))
+      await restoreBackup(dst.db, dst.files, backupModules, await parseBackup(bytes))
       expect(await snapshot(dst.db, VEHICLE_TABLES)).toEqual(migrated)
     })
   }
@@ -137,7 +137,7 @@ describe('copias antiguas en la 0.5', () => {
     })
     const { bytes } = await createBackup(db, files, backupModules, '0.5.0')
     const dst = { db: await createTestDb(), files: memoryFileStore() }
-    await restoreBackup(dst.db, dst.files, backupModules, parseBackup(bytes))
+    await restoreBackup(dst.db, dst.files, backupModules, await parseBackup(bytes))
     expect(await snapshot(dst.db, VEHICLE_TABLES)).toEqual(await snapshot(db, VEHICLE_TABLES))
     expect(await listAttachments(dst.db, eventRef(e))).toHaveLength(1)
     expect(await dst.files.list()).toHaveLength(1)

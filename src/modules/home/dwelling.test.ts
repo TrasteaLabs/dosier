@@ -29,7 +29,7 @@ describe('vivienda', () => {
     const { bytes } = await createBackup(src.db, src.files, backupModules, '0.4.0')
 
     const dst = { db: await createTestDb(), files: memoryFileStore() }
-    await restoreBackup(dst.db, dst.files, backupModules, parseBackup(bytes))
+    await restoreBackup(dst.db, dst.files, backupModules, await parseBackup(bytes))
     expect((await getDwelling(dst.db)).purchaseDate).toBe('2024-10-20')
     // Desde la 0.4 la casa tiene papeles propios: vuelven a su ficha, sin pasar a Documentos.
     // (Las copias de la 0.1, sin el módulo, sí se convierten: ver app/upgrade04.test.ts.)

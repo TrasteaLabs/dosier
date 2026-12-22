@@ -35,11 +35,12 @@ Una imagen nueva se mira antes de subirla y se añade a esta tabla.
 
 ## Flujos y herramientas
 
-Los tres flujos están en `.github/workflows/`, activos desde que se abrió el repositorio público.
+Los flujos están en `.github/workflows/`, activos desde que se abrió el repositorio público.
 
 - **`check`**: en cada push y pull request. Pasa `npm run check` y compila Android con sus tests de Java. No usa secretos y solo lee, así que corre igual para un fork.
 - **`beta`**: en cada cambio de la app que llega a `main`. Pasa el `check`, compila la release firmada (`-PdosierBeta=N`, con N el número de commits), comprueba que la firma es la de `firma.sha256` y publica una «prerelease» con `dosier-X.Y.Z-beta.N.apk`. Si `firma.sha256` no tiene huella, falla con un mensaje claro y no publica nada. Secretos que pide: `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` y `RELEASE_KEY_PASSWORD`; solo los ve este flujo, y solo en `main`.
-- **`estable`**: al subir una etiqueta `vX.Y.Z`. No compila nada: busca la beta de ese mismo commit y publica ese mismo APK como release normal, comprobando que el fichero es idéntico. No pide secretos.
+- **`estable`**: al subir una etiqueta `vX.Y.Z`. No compila nada: busca la beta de ese mismo commit y publica ese mismo APK como release normal, comprobando que el fichero es idéntico. Lo sube también como `dosier.apk`, el nombre fijo que baja «Descargar» en trastealabs.com (`releases/latest/download/dosier.apk`); el actualizador de la app no mira esa copia. No pide secretos.
+- **`descarga`**: pone `dosier.apk` en la última estable si falta. Corre solo al acabar `estable`, y se puede lanzar a mano. No pide secretos.
 
 Herramientas, para quien mantiene la app y en su PC:
 

@@ -8,7 +8,17 @@ import { displayName, formatDate } from '../../core/format'
 import { guessKind } from '../../core/share'
 import { addWebLink } from '../../core/webLinks'
 import { createItem, type Item, listCategories, listPendingItems, listRecentItems, searchItems, warrantiesEndingSoon } from '../inventory/repo'
-import { createVehicle, getVehicle, listVehicles, upcomingVehicleDates, vehicleRef, type Vehicle } from './repo'
+import {
+  createVehicle,
+  EMPTY_VEHICLE_DETAILS,
+  getVehicle,
+  listVehicles,
+  upcomingVehicleDates,
+  VEHICLE_TYPES,
+  vehicleRef,
+  vehicleTitle,
+  type Vehicle,
+} from './repo'
 import { eventTypeInfo, getEvent, upcomingNext } from './events'
 import { eventHeadline } from './eventText'
 import { EventScreen } from './EventScreen'
@@ -22,7 +32,7 @@ registerInventoryModule({
   name: 'Vehículos',
   parent: {
     label: 'Vehículo',
-    options: async (db) => (await listVehicles(db, true)).map((v) => ({ id: v.item.id, name: v.item.name })),
+    options: async (db) => (await listVehicles(db, true)).map((v) => ({ id: v.item.id, name: vehicleTitle(v.item) })),
     path: (id) => `/vehiculos/${id}`,
   },
   attachmentKinds: DEFAULT_KINDS,
@@ -43,6 +53,10 @@ const vehicleCard = (v: Vehicle) => ({
 /** Vehículos y accesorios en las listas de Inicio: cada uno con su ficha. */
 async function vehicleItemCards(db: Db, items: Item[]) {
   const vehicles = await listVehicles(db, true)
+  const parentTitle = (id: string | null) => {
+    const parent = vehicles.find((v) => v.item.id === id)
+    return parent && vehicleTitle(parent.item)
+  }
   return items.map((i) => {
     if (i.kind === 'vehicle') {
       const v = vehicles.find((x) => x.item.id === i.id)
@@ -59,7 +73,7 @@ async function vehicleItemCards(db: Db, items: Item[]) {
     return {
       key: `inventory:item:${i.id}`,
       title: displayName(i.name, i.createdAt, 'm'),
-      subtitle: vehicles.find((v) => v.item.id === i.parentId)?.item.name ?? 'Accesorio',
+      subtitle: parentTitle(i.parentId) ?? 'Accesorio',
       icon: 'build' as const,
       to: `/cosa/${i.id}`,
       owner: { module: 'inventory', type: 'item', id: i.id },
@@ -75,7 +89,7 @@ export const vehiclesModule: AppModule = {
   async summary(db) {
     const vehicles = await listVehicles(db)
     if (!vehicles.length) return 'Añade tu coche y tu moto'
-    return vehicles.map((v) => v.item.name).join(' · ')
+    return vehicles.map((v) => vehicleTitle(v.item)).join(' · ')
   },
   routes: [
     { path: '/vehiculos', element: <VehiclesScreen /> },
@@ -102,6 +116,10 @@ export const vehiclesModule: AppModule = {
         .toLowerCase()
       return terms.every((t) => text.includes(t))
     }
+    const parentTitle = (id: string | null) => {
+      const parent = vehicles.find((v) => v.item.id === id)
+      return parent && vehicleTitle(parent.item)
+    }
     return [
       ...vehicles.filter(matchVehicle).map((v) => ({
         key: `vehicles:vehicle:${v.item.id}`,
@@ -115,7 +133,7 @@ export const vehiclesModule: AppModule = {
       ...accessories.map((a) => ({
         key: `inventory:item:${a.id}`,
         title: displayName(a.name, a.createdAt, 'm'),
-        subtitle: [vehicles.find((v) => v.item.id === a.parentId)?.item.name, [a.brand, a.model].filter(Boolean).join(' ')].filter(Boolean).join(' · '),
+        subtitle: [parentTitle(a.parentId), [a.brand, a.model].filter(Boolean).join(' ')].filter(Boolean).join(' · '),
         icon: iconFor(categories.find((c) => c.id === a.categoryId)?.icon),
         to: `/cosa/${a.id}`,
         archived: a.status !== 'active',
@@ -131,7 +149,7 @@ export const vehiclesModule: AppModule = {
       if (!e || !v) return null
       return {
         title: eventHeadline(e),
-        subtitle: [displayName(v.item.name, v.item.createdAt, 'm'), formatDate(e.date)].join(' · '),
+        subtitle: [vehicleTitle(v.item), formatDate(e.date)].join(' · '),
         icon: eventTypeInfo(e.type).icon,
         to: `/vehiculos/${v.item.id}/apunte/${e.id}`,
       }
@@ -149,8 +167,11 @@ export const vehiclesModule: AppModule = {
       icon: 'directions_car',
       order: 20,
       paths: ['/vehiculos'],
+      // Las motos tienen otra regla de ITV: se dice al añadir, con el coche ya elegido.
+      variant: { key: 'vehicleType', label: 'Tipo de vehículo', options: VEHICLE_TYPES.map((t) => ({ ...t, icon: vehicleIcon({ vehicleType: t.value }) })) },
       async quickSave({ db, files }, input) {
-        const id = await createVehicle(db, { name: input.name }, undefined, { pending: input.pending })
+        const vehicleType = VEHICLE_TYPES.find((t) => t.value === input.preset?.vehicleType)?.value ?? 'car'
+        const id = await createVehicle(db, { name: input.name }, { ...EMPTY_VEHICLE_DETAILS, vehicleType }, { pending: input.pending })
         await addFiles(db, files, vehicleRef(id), input.files, { kind: (f) => guessKind(f.fileName, f.mimeType), coverFirstImage: true })
         if (input.url) await addWebLink(db, vehicleRef(id), { url: input.url })
         return `/vehiculos/${id}`
@@ -192,14 +213,16 @@ export const vehiclesModule: AppModule = {
         title: d.vehicleName,
         icon: d.kind === 'itv' ? ('directions_car' as const) : ('verified_user' as const),
         to: `/vehiculos/${d.vehicleId}`,
+        renew: { label: 'Poner la fecha nueva', to: `/vehiculos/${d.vehicleId}?dato=${d.kind}` },
       })),
       ...warranties.map((i) => ({
         key: `vehicles:warranty:${i.id}`,
         date: i.warrantyUntil!,
         kind: 'Garantía',
-        title: i.name,
+        title: i.kind === 'vehicle' ? vehicleTitle(i) : displayName(i.name, i.createdAt, 'm'),
         icon: 'verified_user' as const,
         to: i.kind === 'vehicle' ? `/vehiculos/${i.id}` : `/cosa/${i.id}`,
+        renew: { label: 'Poner la fecha nueva', to: `${i.kind === 'vehicle' ? '/vehiculos' : '/cosa'}/${i.id}?dato=warranty` },
       })),
     ]
   },

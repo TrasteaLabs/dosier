@@ -10,6 +10,8 @@ import {
   deleteCategory,
   deleteItem,
   deleteLocation,
+  restoreCategory,
+  restoreLocation,
   extraLabelSuggestions,
   getItem,
   listCategories,
@@ -50,6 +52,23 @@ describe('ubicaciones', () => {
     expect((await listLocations(db, 'home')).map((l) => l.name)).not.toContain('Cocina')
   })
 
+  it('borrar una habitación se deshace: con sus cosas movidas a otra o sin mover', async () => {
+    const cocina = await createLocation(db, 'home', 'Cocina')
+    const salon = await createLocation(db, 'home', 'Salón')
+    const horno = await createItem(db, 'home', { name: 'Horno', locationId: cocina })
+    const sofa = await createItem(db, 'home', { name: 'Sofá', locationId: salon })
+    const moved = await deleteLocation(db, cocina, salon)
+    await restoreLocation(db, cocina, moved, salon)
+    expect((await getItem(db, horno))?.locationId).toBe(cocina)
+    expect((await getItem(db, sofa))?.locationId).toBe(salon)
+
+    expect(await deleteLocation(db, cocina, null)).toEqual([])
+    expect((await listItems(db, { module: 'home', locationId: null })).map((i) => i.id)).toEqual([horno])
+    await restoreLocation(db, cocina, [], null)
+    expect(await listItems(db, { module: 'home', locationId: null })).toEqual([])
+    expect((await listItems(db, { module: 'home', locationId: cocina })).map((i) => i.id)).toEqual([horno])
+  })
+
   it('no permite borrar las ubicaciones especiales', async () => {
     const whole = (await listLocations(db, 'home')).find((l) => l.kind === 'whole_home')!
     await deleteLocation(db, whole.id, null)
@@ -63,11 +82,16 @@ describe('categorías', () => {
     expect((await listCategories(db, 'vehicles')).map((c) => c.name)).toContain('Equipamiento')
   })
 
-  it('al borrar una categoría, sus cosas se quedan sin categoría', async () => {
+  it('al borrar una categoría, sus cosas cuentan como sin categoría, y al deshacerlo la recuperan', async () => {
     const id = await createCategory(db, 'home', 'Jardín')
     const item = await createItem(db, 'home', { name: 'Cortacésped', categoryId: id })
     await deleteCategory(db, id)
-    expect((await getItem(db, item))?.categoryId).toBeNull()
+    const without = async () => (await listItems(db, { module: 'home', categoryId: null })).map((i) => i.id)
+    expect(await without()).toEqual([item])
+    expect((await listCategories(db, 'home')).some((c) => c.id === id)).toBe(false)
+    await restoreCategory(db, id)
+    expect(await without()).toEqual([])
+    expect((await getItem(db, item))?.categoryId).toBe(id)
   })
 })
 

@@ -2,8 +2,8 @@ import type { Db } from '../../core/db/types'
 import type { UpcomingEntry } from '../../core/modules/types'
 import type { IconName } from '../../core/ui/symbols/names'
 import { formatInt } from '../../core/format'
-import { addDays, addYears, newId, nowIso } from '../../core/util'
-import type { VehicleDetails } from './repo'
+import { addDays, addYears, daysBetween, newId, nowIso } from '../../core/util'
+import { vehicleTitle, type VehicleDetails } from './repo'
 
 /**
  * Historial de un vehículo (encargo 003): lo que se le va haciendo y le va pasando, con sus
@@ -57,6 +57,9 @@ export interface VehicleEvent {
   nextKm: number | null
   /** Solo averías: null = abierta. */
   resolvedOn: string | null
+  /** Solo ITV: la próxima que dejó en la ficha y la que había antes. */
+  itvSet: string | null
+  itvBefore: string | null
   createdAt: string
   updatedAt: string
 }
@@ -87,6 +90,8 @@ interface EventRow {
   next_date: string | null
   next_km: number | null
   resolved_on: string | null
+  itv_set: string | null
+  itv_before: string | null
   created_at: string
   updated_at: string
 }
@@ -104,6 +109,8 @@ const fromRow = (r: EventRow): VehicleEvent => ({
   nextDate: r.next_date,
   nextKm: r.next_km,
   resolvedOn: r.resolved_on,
+  itvSet: r.itv_set,
+  itvBefore: r.itv_before,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 })
@@ -164,37 +171,53 @@ export async function getEvent(db: Db, id: string): Promise<VehicleEvent | null>
   return rows[0] ? fromRow(rows[0]) : null
 }
 
-export async function updateEvent(db: Db, id: string, input: EventInput): Promise<void> {
+/**
+ * Corrige un apunte. `nextItv`: si es una ITV y su fecha o su tipo han cambiado, la próxima que se ha visto y aceptado;
+ * sin ella, la próxima solo cambia si la había puesto este apunte y ya no le toca.
+ */
+export async function updateEvent(db: Db, id: string, input: EventInput, nextItv: string | null = null): Promise<void> {
   await db.transaction(async (tx) => {
-    const [row] = await tx.query<{ vehicle_id: string }>('SELECT vehicle_id FROM veh_events WHERE id = ?', [id])
+    const row = await getEvent(tx, id)
     if (!row) return
+    const before = await nextItvOf(tx, row)
     await tx.run(
       `UPDATE veh_events SET date = ?, type = ?, title = ?, km = ?, cost_cents = ?, place = ?, notes = ?, next_date = ?,
         next_km = ?, resolved_on = ?, updated_at = ? WHERE id = ?`,
       [...params(input), nowIso(), id],
     )
-    await syncOdometer(tx, row.vehicle_id)
+    await syncOdometer(tx, row.vehicleId)
+    const newest = await lastItvOn(tx, row.vehicleId, id)
+    if (input.type === 'itv' && nextItv && !(newest && newest > input.date)) {
+      const own = row.type === 'itv' && row.itvSet !== null && row.itvSet === before.now
+      await tx.run('UPDATE veh_events SET itv_set = ?, itv_before = ? WHERE id = ?', [nextItv, own ? row.itvBefore : before.now, id])
+      await setNextItv(tx, row.vehicleId, nextItv)
+    } else await followItv(tx, { ...row, date: input.date }, before)
   })
 }
 
 /** Borrado lógico. Devuelve la marca de borrado, para poder deshacerlo. */
 export async function deleteEvent(db: Db, id: string): Promise<string | null> {
   return db.transaction(async (tx) => {
-    const [row] = await tx.query<{ vehicle_id: string }>('SELECT vehicle_id FROM veh_events WHERE id = ? AND deleted_at IS NULL', [id])
+    const row = await getEvent(tx, id)
     if (!row) return null
+    const before = await nextItvOf(tx, row)
     const now = nowIso()
     await tx.run('UPDATE veh_events SET deleted_at = ?, updated_at = ? WHERE id = ?', [now, now, id])
-    await syncOdometer(tx, row.vehicle_id)
+    await followItv(tx, row, before)
+    await syncOdometer(tx, row.vehicleId)
     return now
   })
 }
 
 export async function restoreEvent(db: Db, id: string, deletedAt: string): Promise<void> {
   await db.transaction(async (tx) => {
-    const [row] = await tx.query<{ vehicle_id: string }>('SELECT vehicle_id FROM veh_events WHERE id = ? AND deleted_at = ?', [id, deletedAt])
-    if (!row) return
+    const [r] = await tx.query<EventRow>('SELECT * FROM veh_events WHERE id = ? AND deleted_at = ?', [id, deletedAt])
+    if (!r) return
+    const row = fromRow(r)
+    const before = await nextItvOf(tx, row)
     await tx.run('UPDATE veh_events SET deleted_at = NULL, updated_at = ? WHERE id = ?', [nowIso(), id])
-    await syncOdometer(tx, row.vehicle_id)
+    await followItv(tx, row, before)
+    await syncOdometer(tx, row.vehicleId)
   })
 }
 
@@ -215,14 +238,81 @@ export async function listPlaces(db: Db): Promise<string[]> {
   return rows.map((r) => r.place)
 }
 
+/** La última «ITV pasada» apuntada (sin contar `except`, la que se está corrigiendo), o null si no hay ninguna. */
+export async function lastItvOn(db: Db, vehicleId: string, except = ''): Promise<string | null> {
+  const [row] = await db.query<{ date: string | null }>(
+    `SELECT MAX(date) AS date FROM veh_events WHERE vehicle_id = ? AND deleted_at IS NULL AND type = 'itv' AND id <> ?`,
+    [vehicleId, except],
+  )
+  return row?.date ?? null
+}
+
+/** ITV que cuentan: apuntadas, sin borrar y que cambiaron la próxima de la ficha. */
+const ITV_COUNTS = `type = 'itv' AND deleted_at IS NULL AND itv_set IS NOT NULL`
+
+const setNextItv = (tx: Db, vehicleId: string, next: string | null) =>
+  tx.run('UPDATE veh_details SET next_itv = ?, updated_at = ? WHERE item_id = ?', [next, nowIso(), vehicleId])
+
+/**
+ * La próxima ITV según los apuntes, vista desde `e`: la que puso una posterior; si no hay, la de `e` si cuenta; y si no
+ * cuenta (borrada, ya es otra cosa, o hay una posterior que no dice cuál puso, como las de antes de la 0.7), la que había
+ * antes de ella, saltando las que tampoco cuentan ya.
+ */
+async function itvFromEvents(tx: Db, e: VehicleEvent): Promise<string | null> {
+  const [later] = await tx.query<{ itv_set: string }>(
+    `SELECT itv_set FROM veh_events WHERE vehicle_id = ? AND ${ITV_COUNTS} AND (date, created_at, id) > (?, ?, ?)
+     ORDER BY date DESC, created_at DESC, id DESC LIMIT 1`,
+    [e.vehicleId, e.date, e.createdAt, e.id],
+  )
+  if (later) return later.itv_set
+  const [self] = await tx.query<{ itv_set: string }>(`SELECT itv_set FROM veh_events WHERE id = ? AND ${ITV_COUNTS}`, [e.id])
+  const newest = await lastItvOn(tx, e.vehicleId, e.id)
+  if (self && !(newest && newest > e.date)) return self.itv_set
+  const gone = await tx.query<{ id: string; itv_set: string; itv_before: string | null; counts: number }>(
+    `SELECT id, itv_set, itv_before, (${ITV_COUNTS}) AS counts FROM veh_events WHERE vehicle_id = ? AND itv_set IS NOT NULL ORDER BY created_at DESC`,
+    [e.vehicleId],
+  )
+  const seen = new Set([e.id])
+  let value = e.itvBefore
+  for (;;) {
+    if (gone.some((x) => x.counts && x.itv_set === value)) return value
+    const from = gone.find((x) => !seen.has(x.id) && x.itv_set === value)
+    if (!from) return value
+    seen.add(from.id)
+    value = from.itv_before
+  }
+}
+
+/** La próxima ITV de la ficha, y la que sale de los apuntes vista desde este. */
+async function nextItvOf(tx: Db, e: VehicleEvent): Promise<{ now: string | null; fromEvents: string | null }> {
+  const [d] = await tx.query<{ next_itv: string | null }>('SELECT next_itv FROM veh_details WHERE item_id = ?', [e.vehicleId])
+  return { now: d?.next_itv ?? null, fromEvents: e.itvSet ? await itvFromEvents(tx, e) : null }
+}
+
+/** Tras cambiar, borrar o recuperar `e`: la próxima le sigue, salvo que se cambiara a mano (ya no era la de los apuntes). */
+async function followItv(tx: Db, e: VehicleEvent, before: { now: string | null; fromEvents: string | null }): Promise<void> {
+  if (!e.itvSet || before.now !== before.fromEvents) return
+  const next = await itvFromEvents(tx, e)
+  if (next !== before.now) await setNextItv(tx, e.vehicleId, next)
+}
+
 /**
  * Apunta «ITV pasada» y deja la fecha de la siguiente en la ficha, en una sola transacción.
  * La fecha la propone la app (`nextItvDate`) y el usuario la ve y la puede cambiar antes.
+ * Si ya hay apuntada una más reciente, esta es historia: la próxima no cambia.
  */
 export async function addItvPassed(db: Db, vehicleId: string, input: EventInput, nextItv: string | null): Promise<string> {
   return db.transaction(async (tx) => {
+    const last = await lastItvOn(tx, vehicleId)
     const id = await addEvent(tx, vehicleId, { ...input, type: 'itv' })
-    if (nextItv) await tx.run('UPDATE veh_details SET next_itv = ?, updated_at = ? WHERE item_id = ?', [nextItv, nowIso(), vehicleId])
+    if (nextItv && !(last && last > input.date)) {
+      await tx.run('UPDATE veh_events SET itv_set = ?, itv_before = (SELECT next_itv FROM veh_details WHERE item_id = ?) WHERE id = ?', [
+        nextItv,
+        vehicleId,
+        id,
+      ])
+      await setNextItv(tx, vehicleId, nextItv)
+    }
     return id
   })
 }
@@ -263,11 +353,20 @@ export async function odometerConflict(db: Db, vehicleId: string, date: string, 
 
 /** «lo siguiente» por kilómetros entra en los vencimientos cuando faltan esta distancia o menos. */
 export const NEXT_KM_NOTICE = 1000
+/** Lo que se tarda, a ojo, en hacer esos kilómetros: solo para comparar con una fecha y ver qué urge más. */
+const NEXT_KM_NOTICE_DAYS = 30
+
+interface VehicleNameRow {
+  v_name: string
+  v_brand: string | null
+  v_model: string | null
+  v_created_at: string
+}
 
 /** Lo que toca otra vez (por fecha, o por kilómetros con la última lectura). */
 export async function upcomingNext(db: Db, today: string, days: number): Promise<UpcomingEntry[]> {
-  const rows = await db.query<EventRow & { vehicle_name: string; odometer_km: number | null }>(
-    `SELECT e.*, i.name AS vehicle_name, d.odometer_km FROM veh_events e
+  const rows = await db.query<EventRow & VehicleNameRow & { odometer_km: number | null }>(
+    `SELECT e.*, i.name AS v_name, i.brand AS v_brand, i.model AS v_model, i.created_at AS v_created_at, d.odometer_km FROM veh_events e
      JOIN inv_items i ON i.id = e.vehicle_id
      JOIN veh_details d ON d.item_id = e.vehicle_id
      WHERE e.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status = 'active'
@@ -289,16 +388,22 @@ export async function upcomingNext(db: Db, today: string, days: number): Promise
       key: `vehicles:next:${e.id}`,
       // Los que llevan título se distinguen por él («Correa · Coche»), como en la regla de arriba.
       kind: (e.type === 'other' || e.type === 'repair' || e.type === 'fault') && e.title ? e.title : info.label,
-      title: r.vehicle_name,
+      title: vehicleTitle({ name: r.v_name, brand: r.v_brand, model: r.v_model, createdAt: r.v_created_at }),
       icon: info.icon,
       to: `/vehiculos/${e.vehicleId}`,
+      mark: `${e.nextDate ?? ''}|${e.nextKm ?? ''}`,
+      // El mantenimiento se pone al día apuntándolo: el apunte nuevo sustituye a este.
+      renew: { label: 'Apuntar lo hecho', to: `/vehiculos/${e.vehicleId}?dato=apuntar&tipo=${e.type}` },
     }
-    if (e.nextDate && e.nextDate <= limit) {
+    const left = e.nextKm != null && r.odometer_km != null ? e.nextKm - r.odometer_km : null
+    const byKm = left != null && left <= NEXT_KM_NOTICE
+    // Si toca por las dos cosas, manda la que urge más.
+    const kmFirst = byKm && (!e.nextDate || (e.nextDate > today && daysBetween(today, e.nextDate) > (left / NEXT_KM_NOTICE) * NEXT_KM_NOTICE_DAYS))
+    if (e.nextDate && e.nextDate <= limit && !kmFirst) {
       out.push({ ...base, date: e.nextDate })
-    } else if (e.nextKm != null && r.odometer_km != null && e.nextKm - r.odometer_km <= NEXT_KM_NOTICE) {
-      const left = e.nextKm - r.odometer_km
+    } else if (kmFirst) {
       const state = left > 0 ? `faltan ${formatInt(left)} km` : left === 0 ? 'ya toca' : `pasado por ${formatInt(-left)} km`
-      out.push({ ...base, date: today, dueText: `a los ${formatInt(e.nextKm)} km · ${state}` })
+      out.push({ ...base, date: today, dueText: `a los ${formatInt(e.nextKm!)} km · ${state}`, overdue: left <= 0, remindDate: e.nextDate ?? undefined })
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key))
@@ -306,12 +411,19 @@ export async function upcomingNext(db: Db, today: string, days: number): Promise
 
 export interface YearSummary {
   year: number
-  /** Kilómetros hechos en el año (null si no hay dos lecturas con que contarlos). */
+  /** Kilómetros hechos en el año (null si no hay dos lecturas con que contarlos, o no cuadran). */
   km: number | null
+  /** Desde qué lectura se cuentan, si no es desde el principio del año. */
+  kmSince: string | null
+  /** Hay lecturas, pero la última es menor que la primera. */
+  mismatch: boolean
   spentCents: number
   /** Gasto del año anterior (null si ese año no tiene apuntes). */
   previousSpentCents: number | null
 }
+
+/** Una lectura del año anterior vale como la del 1 de enero si es de estos días antes o menos. */
+const YEAR_START_DAYS = 30
 
 /** Resumen de un año a partir del historial (en cualquier orden). */
 export function yearSummary(events: VehicleEvent[], year: number): YearSummary {
@@ -319,14 +431,18 @@ export function yearSummary(events: VehicleEvent[], year: number): YearSummary {
   const to = `${year}-12-31`
   const readings = events.filter((e) => e.km != null).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt))
   const inYear = readings.filter((e) => e.date >= from && e.date <= to)
-  const before = readings.filter((e) => e.date < from).pop()
-  const start = before ?? (inYear.length > 1 ? inYear[0] : undefined)
+  const previous = readings.filter((e) => e.date < from).pop()
+  const near = previous && daysBetween(previous.date, from) <= YEAR_START_DAYS ? previous : undefined
+  const start = near ?? (inYear.length > 1 ? inYear[0] : undefined)
   const end = inYear[inYear.length - 1]
+  const made = start && end && end !== start ? end.km! - start.km! : null
   const spent = (y: number) => events.filter((e) => e.date.startsWith(`${y}-`)).reduce((n, e) => n + (e.costCents ?? 0), 0)
   const previousHas = events.some((e) => e.date.startsWith(`${year - 1}-`))
   return {
     year,
-    km: start && end && end !== start ? end.km! - start.km! : null,
+    km: made != null && made >= 0 ? made : null,
+    kmSince: made != null && made >= 0 && !near && start!.date !== from ? start!.date : null,
+    mismatch: made != null && made < 0,
     spentCents: spent(year),
     previousSpentCents: previousHas ? spent(year - 1) : null,
   }
@@ -343,6 +459,31 @@ export function nextItvDate(v: Pick<VehicleDetails, 'vehicleType' | 'registratio
   if (!registered) return addYears(passedOn, 1)
   const age = Math.round((Date.parse(passedOn) - Date.parse(registered)) / (365.25 * 86_400_000))
   return addYears(passedOn, age >= 10 ? 1 : 2)
+}
+
+/**
+ * La próxima ITV que se propone al apuntar una pasada el `date`, o al corregir la fecha de `event` (`newest`, la última de
+ * las demás; esta tiene que ser la más reciente). `kept`: es la que ya había. No se adelanta la de la ficha, y tampoco se
+ * cambia la que alguien puso a mano, al apuntar esta o después: la de la tarjeta manda sobre la que calcula la app.
+ */
+export function proposeNextItv(
+  details: Pick<VehicleDetails, 'vehicleType' | 'registrationDate' | 'year' | 'nextItv'>,
+  event: Pick<VehicleEvent, 'type' | 'date' | 'itvSet' | 'itvBefore'> | null,
+  date: string,
+  newest: string | null,
+): { next: string; kept: boolean } {
+  const calculated = nextItvDate(details, date)
+  let had = details.nextItv
+  if (event?.type === 'itv') {
+    if (date === event.date) return { next: had ?? '', kept: true }
+    // Si la próxima la puso esta, se parte de la que había antes de ella: la suya puede ser justo el error.
+    const own = !!event.itvSet && event.itvSet === had
+    const wasNewest = !(newest && newest > event.date)
+    const byHand = !!event.itvSet && wasNewest && had !== nextItvDate(details, event.date) && !(own && had === event.itvBefore)
+    if (had && byHand) return { next: had, kept: true }
+    if (own) had = event.itvBefore
+  }
+  return had && had > calculated ? { next: had, kept: true } : { next: calculated, kept: false }
 }
 
 /**

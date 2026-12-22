@@ -8,17 +8,19 @@ import { TextField } from '../../../core/ui/fields'
 import { CATEGORY_ICONS, iconFor } from '../../../core/ui/icons'
 import { IconPicker } from '../../../core/ui/IconPicker'
 import { useScene } from '../../../core/ui/scene'
+import { useRecoverNotice } from '../../../core/ui/recover'
 import { useSnackbar } from '../../../core/ui/Snackbar'
 import { Icon } from '../../../core/ui/symbols/Icon'
 import { Page, TopAppBar } from '../../../core/ui/TopAppBar'
 import { inventoryConfig } from '../config'
-import { countItemsBy, createCategory, deleteCategory, listCategories, updateCategory, type Category } from '../repo'
+import { countItemsBy, createCategory, deleteCategory, listCategories, restoreCategory, updateCategory, type Category } from '../repo'
 
 export function CategoriesSettingsScreen() {
   const { module = 'home' } = useParams()
   const config = inventoryConfig(module)
   useScene({ work: true })
   const snackbar = useSnackbar()
+  const notice = useRecoverNotice()
   const confirm = useConfirm()
   const [editing, setEditing] = useState<{ id?: string; name: string; icon: string } | null>(null)
 
@@ -31,6 +33,7 @@ export function CategoriesSettingsScreen() {
     c.id ? updateCategory(db, c.id, c) : createCategory(db, module, c.name, c.icon),
   )
   const remove = useDbMutation(({ db }, id: string) => deleteCategory(db, id))
+  const undo = useDbMutation(({ db }, id: string) => restoreCategory(db, id))
 
   async function onDelete(c: Category) {
     const n = data?.counts.get(c.id) ?? 0
@@ -43,7 +46,16 @@ export function CategoriesSettingsScreen() {
     if (!ok) return
     setEditing(null)
     await remove.mutateAsync(c.id)
-    snackbar('Categoría borrada')
+    snackbar('Categoría borrada', { label: 'Deshacer', onClick: () => undo.mutate(c.id) })
+  }
+
+  /** Al cerrarla sin «Guardar» ni «Cancelar» (tocando fuera, con atrás), lo escrito se puede recuperar. */
+  const closeEditing = () => {
+    const was = editing
+    setEditing(null)
+    if (!was) return
+    const saved = data?.categories.find((c) => c.id === was.id)
+    if (was.name.trim() !== (saved?.name ?? '') || (saved && was.icon !== saved.icon)) notice(() => setEditing(was))
   }
 
   return (
@@ -67,7 +79,7 @@ export function CategoriesSettingsScreen() {
 
       <Dialog
         open={!!editing}
-        onClose={() => setEditing(null)}
+        onClose={closeEditing}
         title={editing?.id ? 'Editar categoría' : 'Nueva categoría'}
         actions={
           <>

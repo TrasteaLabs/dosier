@@ -162,9 +162,9 @@ describe('copias antiguas en la 0.4', () => {
 
     const dst = { db: await createTestDb(), files: memoryFileStore() }
     await createItem(dst.db, 'home', { name: 'Algo de antes' }) // se sustituye
-    await restoreBackup(dst.db, dst.files, backupModules, parseBackup(bytes))
+    await restoreBackup(dst.db, dst.files, backupModules, await parseBackup(bytes))
     expect(await snapshot(dst.db)).toEqual(migrated)
-    await restoreBackup(dst.db, dst.files, backupModules, parseBackup(bytes))
+    await restoreBackup(dst.db, dst.files, backupModules, await parseBackup(bytes))
     expect(await snapshot(dst.db)).toEqual(migrated)
     expect(await dst.files.list()).toHaveLength(2)
   })
@@ -175,7 +175,7 @@ describe('copias antiguas en la 0.4', () => {
     await migrate(src.db, migrationPlan)
     const migrated = await snapshot(src.db)
     const dst = { db: await createTestDb(), files: memoryFileStore() }
-    await restoreBackup(dst.db, dst.files, backupModules, parseBackup(bytes))
+    await restoreBackup(dst.db, dst.files, backupModules, await parseBackup(bytes))
     const restored = await snapshot(dst.db)
     for (const t of ['doc_documents', 'inv_items', 'veh_details', 'core_links', 'core_attachments', 'core_people']) {
       expect(restored[t], t).toEqual(migrated[t])
@@ -211,9 +211,9 @@ describe('copias antiguas en la 0.4', () => {
     expect(migrated.every((d) => d.pending)).toBe(true)
 
     const dst = { db: await createTestDb(), files: memoryFileStore() }
-    await restoreBackup(dst.db, dst.files, backupModules, parseBackup(bytes))
+    await restoreBackup(dst.db, dst.files, backupModules, await parseBackup(bytes))
     expect(await comparable(dst.db)).toEqual(migrated)
-    await restoreBackup(dst.db, dst.files, backupModules, parseBackup(bytes))
+    await restoreBackup(dst.db, dst.files, backupModules, await parseBackup(bytes))
     expect(await comparable(dst.db)).toEqual(migrated)
   })
 
@@ -224,7 +224,7 @@ describe('copias antiguas en la 0.4', () => {
     await addWebLink(db, { module: 'inventory', type: 'item', id }, { url: 'fabricante.example/manual', title: 'Manual' })
     const { bytes } = await createBackup(db, files, backupModules, '0.4.0')
     const dst = { db: await createTestDb(), files: memoryFileStore() }
-    await restoreBackup(dst.db, dst.files, backupModules, parseBackup(bytes))
+    await restoreBackup(dst.db, dst.files, backupModules, await parseBackup(bytes))
     expect(await snapshot(dst.db)).toEqual(await snapshot(db))
     expect((await getItem(dst.db, id))?.personId).toBe('p1')
   })
@@ -248,7 +248,7 @@ describe('copias antiguas en la 0.4', () => {
     const before = await attachments(db)
     const { bytes } = await createBackup(db, files, backupModules, '0.4.0')
     const dst = { db: await createTestDb(), files: memoryFileStore() }
-    await restoreBackup(dst.db, dst.files, backupModules, parseBackup(bytes))
+    await restoreBackup(dst.db, dst.files, backupModules, await parseBackup(bytes))
     expect(await attachments(dst.db)).toEqual(before)
     expect(await listDocuments(dst.db)).toHaveLength(0)
   })

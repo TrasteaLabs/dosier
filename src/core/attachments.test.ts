@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createTestDb } from '../test/db'
 import type { Db } from './db/types'
-import { addAttachment, getCover, listAttachments, listCovers, removeAttachment, setCover, type Owner } from './attachments'
+import { addAttachment, getCover, listAttachments, listCovers, removeAttachment, restoreAttachment, setCover, type Owner } from './attachments'
 import { memoryFileStore } from './files/memoryStore'
 
 let db: Db
@@ -32,6 +32,17 @@ describe('imagen principal', () => {
     await setCover(db, a.id, true)
     await removeAttachment(db, a.id)
     expect(await getCover(db, owner('clio'))).toBeNull()
+  })
+
+  it('quitar un papel se deshace; si era la principal y ya hay otra, vuelve como una más', async () => {
+    const a = await image(owner('clio'), true)
+    await removeAttachment(db, a.id)
+    await restoreAttachment(db, a.id)
+    expect((await getCover(db, owner('clio')))?.id).toBe(a.id)
+    await removeAttachment(db, a.id)
+    const b = await image(owner('clio'), true)
+    await restoreAttachment(db, a.id)
+    expect((await listAttachments(db, owner('clio'))).filter((x) => x.isCover).map((x) => x.id)).toEqual([b.id])
   })
 
   it('lista las imágenes principales de todas las fichas de un tipo', async () => {

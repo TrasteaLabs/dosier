@@ -5,6 +5,7 @@ import { createTestDb } from '../test/db'
 import { backupModules } from './modules'
 import { isFreshInstall } from './fresh'
 import { BACKUP_FORMAT, parseBackup, restoreBackup, summarizeBackup } from '../core/backup'
+import { memorySink } from '../core/files/bytes'
 import type { Db, Row } from '../core/db/types'
 import { memoryFileStore } from '../core/files/memoryStore'
 import type { FileStore } from '../core/files/types'
@@ -18,11 +19,16 @@ const FIXTURE = fileURLToPath(new URL('../core/fixtures/copia-0.5.0.zip', import
 const fixture = () => parseBackup(new Uint8Array(readFileSync(FIXTURE)))
 const TABLES = backupModules.flatMap((m) => m.backup.tables.map((t) => ({ module: m.id, table: t })))
 
+async function contents(files: FileStore, path: string) {
+  const source = await files.source(path)
+  return Array.from(await source.read(0, source.size))
+}
+
 async function snapshot(db: Db, files: FileStore) {
   const tables: Record<string, string[]> = {}
   for (const { table } of TABLES) tables[table] = (await db.query(`SELECT * FROM ${table}`)).map((r) => JSON.stringify(r)).sort()
   const stored: Record<string, number[]> = {}
-  for (const path of (await files.list()).sort()) stored[path] = Array.from(await files.readBytes(path))
+  for (const path of (await files.list()).sort()) stored[path] = await contents(files, path)
   return { tables, stored }
 }
 
@@ -30,8 +36,8 @@ async function snapshot(db: Db, files: FileStore) {
 const hasRow = (rows: Row[], wanted: Row) => rows.some((r) => Object.entries(wanted).every(([k, v]) => r[k] === v))
 
 describe('La mudanza desde la 0.5.0', () => {
-  it('la copia de ejemplo es de la 0.5.0, en el formato de siempre, y trae algo en cada tabla', () => {
-    const b = fixture()
+  it('la copia de ejemplo es de la 0.5.0, en el formato de siempre, y trae algo en cada tabla', async () => {
+    const b = await fixture()
     expect(b.manifest.format).toBe(BACKUP_FORMAT)
     expect(b.manifest.format).toBe('personalos-backup')
     expect(b.manifest.appVersion).toBe('0.5.0')
@@ -44,7 +50,7 @@ describe('La mudanza desde la 0.5.0', () => {
     const db = await createTestDb()
     const files = memoryFileStore()
     expect(await isFreshInstall(db)).toBe(true)
-    const b = fixture()
+    const b = await fixture()
     await restoreBackup(db, files, backupModules, b)
 
     for (const { module, table } of TABLES) {
@@ -55,7 +61,9 @@ describe('La mudanza desde la 0.5.0', () => {
     }
     for (const path of b.manifest.files) {
       expect(await files.exists(path), path).toBe(true)
-      expect(Array.from(await files.readBytes(path)), path).toEqual(Array.from(b.files[path]))
+      const sink = memorySink()
+      await b.file(path).stream(sink.write)
+      expect(await contents(files, path), path).toEqual(Array.from(sink.bytes()))
     }
     // Lo borrado (con su fecha de borrado) también viaja: se puede recuperar.
     expect((await db.query(`SELECT * FROM inv_items WHERE deleted_at IS NOT NULL`)).length).toBeGreaterThan(0)
@@ -66,9 +74,9 @@ describe('La mudanza desde la 0.5.0', () => {
   it('traerla dos veces deja lo mismo que una: nada duplicado ni perdido', async () => {
     const db = await createTestDb()
     const files = memoryFileStore()
-    await restoreBackup(db, files, backupModules, fixture())
+    await restoreBackup(db, files, backupModules, await fixture())
     const once = await snapshot(db, files)
-    await restoreBackup(db, files, backupModules, fixture())
+    await restoreBackup(db, files, backupModules, await fixture())
     expect(await snapshot(db, files)).toEqual(once)
   })
 
@@ -76,12 +84,12 @@ describe('La mudanza desde la 0.5.0', () => {
     const { createBackup } = await import('../core/backup')
     const db = await createTestDb()
     const files = memoryFileStore()
-    await restoreBackup(db, files, backupModules, fixture())
+    await restoreBackup(db, files, backupModules, await fixture())
     const before = await snapshot(db, files)
     const { bytes, manifest } = await createBackup(db, files, backupModules, '0.6.0')
     expect(manifest.format).toBe('personalos-backup')
     const other = { db: await createTestDb(), files: memoryFileStore() }
-    await restoreBackup(other.db, other.files, backupModules, parseBackup(bytes))
+    await restoreBackup(other.db, other.files, backupModules, await parseBackup(bytes))
     expect(await snapshot(other.db, other.files)).toEqual(before)
   })
 })

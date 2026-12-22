@@ -5,8 +5,9 @@ import { getSetting } from '../../core/settings'
 import { ListGroup, ListItem, SectionHeader } from '../../core/ui/components'
 import { useScene } from '../../core/ui/scene'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
-import { todayIso } from '../../core/util'
-import { LAST_BACKUP_KEY } from './BackupScreen'
+import { useToday } from '../../core/ui/today'
+import { localDay } from '../../core/util'
+import { LAST_BACKUP_KEY } from '../../core/backup'
 import { remindersSummary, usePermission } from './RemindersSettingsScreen'
 import { getReminderSettings } from '../../core/reminders'
 import { appUpdater, useUpdate } from '../../core/update/useUpdate'
@@ -26,7 +27,7 @@ export function SettingsScreen() {
   const [permission] = usePermission()
   const remindersOn = reminders?.enabled === true && permission !== 'denied' && permission !== 'prompt'
   const moduleSettings = modules.flatMap((m) => (m.settings ?? []).map((s) => ({ ...s, module: m.name })))
-  const today = todayIso()
+  const today = useToday()
 
   return (
     <>
@@ -65,7 +66,7 @@ export function SettingsScreen() {
               headline="Copia de seguridad"
               supporting={
                 lastBackup
-                  ? `Última: ${formatDate(lastBackup.slice(0, 10))} (${relativeDays(lastBackup.slice(0, 10), today)})`
+                  ? `Última: ${formatDate(localDay(lastBackup))} (${relativeDays(localDay(lastBackup), today)})`
                   : 'Aún no has hecho ninguna'
               }
               chevron

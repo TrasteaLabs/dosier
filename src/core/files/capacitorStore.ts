@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 import { FileOpener } from '@capacitor-community/file-opener'
 import type { FileSource, FileStore } from './types'
-import { readBytes, readBytesFromUri, writeBase64, writeBytes } from './nativeIo'
+import { fileSink, fileSource, readBytesFromUri, writeBase64, writeBytes } from './nativeIo'
 
 const DIR = 'attachments'
 const directory = Directory.Data
@@ -64,8 +64,10 @@ export function capacitorFileStore(): FileStore {
       const { data } = await Filesystem.readFile({ path, directory })
       return typeof data === 'string' ? data : blobToBase64(data)
     },
-    async readBytes(path) {
-      return readBytes(path, directory)
+    source: (path) => fileSource(path, directory),
+    async create(storageName) {
+      const path = `${DIR}/${storageName}`
+      return { ...fileSink(path, directory), path }
     },
     async displayUrl(path, mimeType) {
       if (native) {
@@ -90,6 +92,15 @@ export function capacitorFileStore(): FileStore {
         return true
       } catch {
         return false
+      }
+    },
+    async stat(path) {
+      try {
+        const { size, mtime } = await Filesystem.stat({ path, directory })
+        // El navegador guarda el tamaño del base64, no el del archivo.
+        return { size: native ? size : (await fileSource(path, directory)).size, mtime: mtime ?? 0 }
+      } catch {
+        return null
       }
     },
     async remove(path) {

@@ -4,9 +4,12 @@ import type { Db } from '../../core/db/types'
 import { createVehicle, EMPTY_VEHICLE_DETAILS, getVehicle, updateVehicle, type VehicleDetails } from './repo'
 import {
   addEvent,
+  addItvPassed,
   deleteEvent,
+  lastItvOn,
   listEvents,
   nextItvDate,
+  proposeNextItv,
   odometerConflict,
   odometerReadings,
   restoreEvent,
@@ -212,6 +215,38 @@ describe('«lo siguiente» en los vencimientos', () => {
     expect(await upcomingNext(db, today, 90)).toEqual([])
   })
 
+  it('por fecha y por kilómetros a la vez, manda lo más urgente', async () => {
+    const make = async (name: string, nextDate: string, current: number) => {
+      const id = await createVehicle(db, { name })
+      await addEvent(db, id, { date: '2026-01-01', type: 'oil', km: 75_000, nextDate, nextKm: 90_000 })
+      await addEvent(db, id, { date: '2026-11-01', type: 'odometer', km: current })
+    }
+    await make('Pasado de km', '2027-02-20', 90_400)
+    await make('Pasado de fecha', '2026-11-20', 89_900)
+    await make('Fecha cerca, km lejos', '2026-12-10', 80_000)
+    await make('Fecha cerca, km casi', '2026-12-10', 89_010)
+    await make('Fecha lejos, km casi', '2027-02-20', 89_900)
+    const by = Object.fromEntries((await upcomingNext(db, today, 90)).map((e) => [e.title, e]))
+    expect(Object.keys(by)).toHaveLength(5)
+    // El que manda por kilómetros guarda su fecha: es la que avisa en el móvil.
+    expect(by['Pasado de km']).toMatchObject({ date: today, dueText: 'a los 90.000 km · pasado por 400 km', remindDate: '2027-02-20' })
+    expect(by['Pasado de fecha']).toMatchObject({ date: '2026-11-20' })
+    expect(by['Pasado de fecha'].dueText).toBeUndefined()
+    expect(by['Fecha cerca, km lejos'].dueText).toBeUndefined()
+    expect(by['Fecha cerca, km casi'].dueText).toBeUndefined()
+    expect(by['Fecha lejos, km casi'].dueText).toBe('a los 90.000 km · faltan 100 km')
+  })
+
+  it('un vehículo sin nombre sale con su marca y modelo', async () => {
+    const id = await createVehicle(db, { name: '', brand: 'Seat', model: 'León' })
+    await addEvent(db, id, { date: '2025-12-01', type: 'service', nextDate: '2026-12-20' })
+    const bare = await createVehicle(db, { name: ' ' })
+    await addEvent(db, bare, { date: '2025-12-01', type: 'service', nextDate: '2026-12-21' })
+    const [a, b] = await upcomingNext(db, today, 90)
+    expect(a.title).toBe('Seat León')
+    expect(b.title).toMatch(/^Sin nombre · añadido el /)
+  })
+
   it('los apuntes borrados y los vehículos de baja no avisan', async () => {
     const a = await createVehicle(db, { name: 'A' })
     const e = await addEvent(db, a, { date: '2025-12-01', type: 'service', nextDate: '2026-12-20' })
@@ -231,7 +266,7 @@ describe('resumen del año', () => {
     await addEvent(db, id, { date: '2026-02-01', type: 'fuel', km: 71_000, costCents: 6_000 })
     await addEvent(db, id, { date: '2026-11-03', type: 'service', km: 84_500, costCents: 24_000 })
     const s = yearSummary(await listEvents(db, id), 2026)
-    expect(s).toEqual({ year: 2026, km: 14_500, spentCents: 30_000, previousSpentCents: 30_000 })
+    expect(s).toEqual({ year: 2026, km: 14_500, kmSince: null, mismatch: false, spentCents: 30_000, previousSpentCents: 30_000 })
   })
 
   it('sin lectura anterior, cuenta desde la primera del año; con una sola, no hay cifra', async () => {
@@ -239,11 +274,178 @@ describe('resumen del año', () => {
     await addEvent(db, id, { date: '2026-02-01', type: 'odometer', km: 71_000 })
     expect(yearSummary(await listEvents(db, id), 2026).km).toBeNull()
     await addEvent(db, id, { date: '2026-06-01', type: 'odometer', km: 76_000 })
-    expect(yearSummary(await listEvents(db, id), 2026)).toEqual({ year: 2026, km: 5_000, spentCents: 0, previousSpentCents: null })
+    expect(yearSummary(await listEvents(db, id), 2026)).toEqual({
+      year: 2026,
+      km: 5_000,
+      kmSince: '2026-02-01',
+      mismatch: false,
+      spentCents: 0,
+      previousSpentCents: null,
+    })
+  })
+
+  it('una lectura anterior lejana al 1 de enero no cuenta: se empieza por la primera del año y se dice desde cuándo', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    await addEvent(db, id, { date: '2023-05-01', type: 'odometer', km: 20_000 })
+    await addEvent(db, id, { date: '2026-03-12', type: 'odometer', km: 80_000 })
+    expect(yearSummary(await listEvents(db, id), 2026)).toMatchObject({ km: null, kmSince: null, mismatch: false })
+    await addEvent(db, id, { date: '2026-09-01', type: 'odometer', km: 86_000 })
+    expect(yearSummary(await listEvents(db, id), 2026)).toMatchObject({ km: 6_000, kmSince: '2026-03-12' })
+    // A 30 días justos del 1 de enero sí vale; a 31, no.
+    const near = await addEvent(db, id, { date: '2025-12-02', type: 'odometer', km: 78_000 })
+    expect(yearSummary(await listEvents(db, id), 2026)).toMatchObject({ km: 8_000, kmSince: null })
+    await updateEvent(db, near, { date: '2025-12-01', type: 'odometer', km: 78_000 })
+    expect(yearSummary(await listEvents(db, id), 2026)).toMatchObject({ km: 6_000, kmSince: '2026-03-12' })
+  })
+
+  it('con lecturas que bajan no sale una cifra negativa', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    await addEvent(db, id, { date: '2026-02-01', type: 'odometer', km: 71_000 })
+    await addEvent(db, id, { date: '2026-06-01', type: 'odometer', km: 1_200 })
+    expect(yearSummary(await listEvents(db, id), 2026)).toMatchObject({ km: null, kmSince: null, mismatch: true })
+  })
+})
+
+describe('ITV pasada y la próxima de la ficha', () => {
+  const nextItv = async (id: string) => (await getVehicle(db, id))!.details.nextItv
+  const itv = (date: string) => ({ date, type: 'itv' as const })
+
+  it('la más reciente cambia la próxima; una antigua, no', async () => {
+    const id = await createVehicle(db, { name: 'Coche' }, details({ nextItv: '2026-11-01' }))
+    expect(await lastItvOn(db, id)).toBeNull()
+    await addItvPassed(db, id, itv('2026-10-20'), '2027-10-20')
+    expect(await nextItv(id)).toBe('2027-10-20')
+    expect(await lastItvOn(db, id)).toBe('2026-10-20')
+    await addItvPassed(db, id, itv('2022-10-20'), '2024-10-20')
+    expect(await nextItv(id)).toBe('2027-10-20')
+    expect(await lastItvOn(db, id)).toBe('2026-10-20')
+  })
+
+  it('borrar el apunte devuelve la que había, y deshacer el borrado, la otra', async () => {
+    const id = await createVehicle(db, { name: 'Coche' }, details({ nextItv: '2026-11-01' }))
+    const e = await addItvPassed(db, id, itv('2026-10-20'), '2027-10-20')
+    const old = await addItvPassed(db, id, itv('2022-10-20'), '2024-10-20')
+    await deleteEvent(db, old)
+    expect(await nextItv(id)).toBe('2027-10-20')
+    const deletedAt = await deleteEvent(db, e)
+    expect(await nextItv(id)).toBe('2026-11-01')
+    await restoreEvent(db, e, deletedAt!)
+    expect(await nextItv(id)).toBe('2027-10-20')
+  })
+
+  it('sin fecha antes, al borrar queda sin fecha; y deshacer la devuelve', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    const e = await addItvPassed(db, id, itv('2026-10-20'), '2027-10-20')
+    const deletedAt = await deleteEvent(db, e)
+    expect(await nextItv(id)).toBeNull()
+    await restoreEvent(db, e, deletedAt!)
+    expect(await nextItv(id)).toBe('2027-10-20')
+  })
+
+  it('una fecha cambiada a mano después no se toca', async () => {
+    const id = await createVehicle(db, { name: 'Coche' }, details({ nextItv: '2026-11-01' }))
+    const e = await addItvPassed(db, id, itv('2026-10-20'), '2027-10-20')
+    await updateVehicle(db, id, {}, details({ nextItv: '2027-09-15' }))
+    const deletedAt = await deleteEvent(db, e)
+    expect(await nextItv(id)).toBe('2027-09-15')
+    await restoreEvent(db, e, deletedAt!)
+    expect(await nextItv(id)).toBe('2027-09-15')
+  })
+
+  it('corregirlo a otro tipo también devuelve la que había', async () => {
+    const id = await createVehicle(db, { name: 'Coche' }, details({ nextItv: '2026-11-01' }))
+    const e = await addItvPassed(db, id, itv('2026-10-20'), '2027-10-20')
+    await updateEvent(db, e, { date: '2026-10-21', type: 'itv' })
+    expect(await nextItv(id)).toBe('2027-10-20')
+    await updateEvent(db, e, { date: '2026-10-21', type: 'service' })
+    expect(await nextItv(id)).toBe('2026-11-01')
+  })
+
+  it('apuntada dos veces, borrar una deja la de la otra; y al borrar las dos vuelve la de antes', async () => {
+    for (const order of [[0, 1], [1, 0]]) {
+      const id = await createVehicle(db, { name: 'Coche' }, details({ nextItv: '2026-11-01' }))
+      const twice = [await addItvPassed(db, id, itv('2026-10-20'), '2027-10-20'), await addItvPassed(db, id, itv('2026-10-20'), '2027-10-20')]
+      await deleteEvent(db, twice[order[0]])
+      expect(await nextItv(id)).toBe('2027-10-20')
+      const deletedAt = await deleteEvent(db, twice[order[1]])
+      expect(await nextItv(id)).toBe('2026-11-01')
+      await restoreEvent(db, twice[order[1]], deletedAt!)
+      expect(await nextItv(id)).toBe('2027-10-20')
+    }
+  })
+
+  it('dos seguidas, borradas primero la antigua y luego la reciente: vuelve la de antes de las dos', async () => {
+    const id = await createVehicle(db, { name: 'Coche' }, details({ nextItv: '2025-11-01' }))
+    const a = await addItvPassed(db, id, itv('2025-10-20'), '2026-10-20')
+    const b = await addItvPassed(db, id, itv('2026-10-20'), '2027-10-20')
+    await deleteEvent(db, a)
+    expect(await nextItv(id)).toBe('2027-10-20')
+    await deleteEvent(db, b)
+    expect(await nextItv(id)).toBe('2025-11-01')
+  })
+
+  it('una fecha puesta a mano entre dos ITV vuelve al borrar la segunda', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    await addItvPassed(db, id, itv('2025-10-20'), '2026-10-20')
+    await updateVehicle(db, id, {}, details({ nextItv: '2026-09-15' }))
+    const b = await addItvPassed(db, id, itv('2026-09-10'), '2027-09-10')
+    await deleteEvent(db, b)
+    expect(await nextItv(id)).toBe('2026-09-15')
+  })
+
+  it('corregir la fecha con la próxima nueva la cambia, y borrarla después devuelve la de antes', async () => {
+    const id = await createVehicle(db, { name: 'Coche' }, details({ nextItv: '2026-11-01' }))
+    const e = await addItvPassed(db, id, itv('2027-10-20'), '2028-10-20')
+    await updateEvent(db, e, itv('2026-10-20'), '2027-10-20')
+    expect(await nextItv(id)).toBe('2027-10-20')
+    await deleteEvent(db, e)
+    expect(await nextItv(id)).toBe('2026-11-01')
+  })
+
+  it('corregida a una fecha anterior a otra ITV, la próxima pasa a ser la de esa', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    await addItvPassed(db, id, itv('2025-10-20'), '2026-10-20')
+    const wrong = await addItvPassed(db, id, itv('2026-03-01'), '2027-03-01')
+    await updateEvent(db, wrong, itv('2023-03-01'), null)
+    expect(await nextItv(id)).toBe('2026-10-20')
+  })
+
+  it('corregida a una fecha anterior a otra ITV de antes de la 0.7, vuelve la que había, y borrarla no la cambia', async () => {
+    const id = await createVehicle(db, { name: 'Coche' }, details({ nextItv: '2027-10-20' }))
+    await addEvent(db, id, itv('2026-10-20'))
+    const wrong = await addItvPassed(db, id, itv('2026-12-22'), '2027-12-22')
+    await updateEvent(db, wrong, itv('2022-10-20'), null)
+    expect(await nextItv(id)).toBe('2027-10-20')
+    await deleteEvent(db, wrong)
+    expect(await nextItv(id)).toBe('2027-10-20')
+  })
+
+  it('un apunte de otro tipo corregido a ITV pone la próxima', async () => {
+    const id = await createVehicle(db, { name: 'Coche' }, details({ nextItv: '2026-11-01' }))
+    const e = await addEvent(db, id, { date: '2026-10-20', type: 'service' })
+    await updateEvent(db, e, itv('2026-10-20'), '2027-10-20')
+    expect(await nextItv(id)).toBe('2027-10-20')
+    await deleteEvent(db, e)
+    expect(await nextItv(id)).toBe('2026-11-01')
   })
 })
 
 describe('próxima ITV que propone la app', () => {
+  it('al corregir la fecha recalcula la suya, pero respeta la puesta a mano', () => {
+    const v = (nextItv: string | null) => ({ vehicleType: 'car' as const, registrationDate: '2005-06-15', year: 2005, nextItv })
+    const e = (date: string, itvSet: string | null, itvBefore: string | null) => ({ type: 'itv' as const, date, itvSet, itvBefore })
+    // Nueva: la calculada, sin adelantar la que hay.
+    expect(proposeNextItv(v('2026-11-01'), null, '2026-10-20', null)).toEqual({ next: '2027-10-20', kept: false })
+    expect(proposeNextItv(v('2028-01-01'), null, '2026-10-20', null)).toEqual({ next: '2028-01-01', kept: true })
+    // La fecha era un error, y la próxima, la que salía de ella.
+    expect(proposeNextItv(v('2028-10-20'), e('2027-10-20', '2028-10-20', '2026-11-01'), '2026-10-20', null)).toEqual({ next: '2027-10-20', kept: false })
+    // Puesta a mano al apuntarla, o en la ficha después (aunque sea antes de la calculada).
+    expect(proposeNextItv(v('2027-11-01'), e('2026-10-20', '2027-11-01', '2026-11-01'), '2026-10-21', null)).toEqual({ next: '2027-11-01', kept: true })
+    expect(proposeNextItv(v('2027-09-15'), e('2026-10-20', '2027-10-20', '2026-11-01'), '2026-10-21', null)).toEqual({ next: '2027-09-15', kept: true })
+    // Era historia y pasa a ser la más reciente: la calculada.
+    expect(proposeNextItv(v('2027-10-20'), e('2022-10-20', '2027-12-22', '2027-10-20'), '2026-11-20', '2026-10-20')).toEqual({ next: '2027-11-20', kept: false })
+  })
+
   it('coche: cada 2 años hasta los 10, después cada año', () => {
     expect(nextItvDate({ vehicleType: 'car', registrationDate: '2018-06-15', year: 2018 }, '2026-06-10')).toBe('2028-06-10')
     expect(nextItvDate({ vehicleType: 'car', registrationDate: '2016-06-15', year: 2016 }, '2026-06-10')).toBe('2027-06-10')

@@ -44,13 +44,20 @@ export function relativeDays(date: string, today: string): string {
   return d > 0 ? `en ${amount}` : `hace ${amount}`
 }
 
-/** Meses y días que quedan, para la garantía: «13 meses», «20 días». */
+/** Meses y días que quedan, para la garantía: «13 meses», «20 días», «vence hoy». */
 export function remaining(date: string, today: string): string {
   const d = daysBetween(today, date)
   if (d < 0) return 'vencida'
+  if (d === 0) return 'vence hoy'
   if (d < 60) return d === 1 ? '1 día' : `${d} días`
   const months = Math.round(d / 30.44)
   return months === 1 ? '1 mes' : `${months} meses`
+}
+
+/** «quedan 13 meses», «queda 1 día», «vence hoy». */
+export function remainingText(date: string, today: string): string {
+  const left = remaining(date, today)
+  return daysBetween(today, date) <= 0 ? left : `${left.startsWith('1 ') ? 'queda' : 'quedan'} ${left}`
 }
 
 /** «549,90» / «549.90» / «1.299,00 €» → céntimos. Devuelve null si no es un importe válido. */

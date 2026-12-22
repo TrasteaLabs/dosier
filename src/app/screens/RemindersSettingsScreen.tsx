@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { App as CapApp } from '@capacitor/app'
 import { notifyPermission, remindersSupported, requestNotifyPermission, type NotifyPermission } from '../../core/notifications'
-import { getReminderSettings, REMINDER_OFFSETS, setReminderSettings, type ReminderSettings } from '../../core/reminders'
+import { getReminderSettings, REMINDER_OFFSETS, setReminderSettings, turnOnReminders, type ReminderSettings } from '../../core/reminders'
 import { useDbMutation, useDbQuery } from '../../core/services'
 import { Chip, SectionHeader, Skeleton, SwitchRow } from '../../core/ui/components'
 import { useScene } from '../../core/ui/scene'
 import { useSnackbar } from '../../core/ui/Snackbar'
 import { Icon } from '../../core/ui/symbols/Icon'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
+import { todayIso } from '../../core/util'
 import './settings.css'
 
 const OFFSET_LABEL: Record<number, string> = { 30: '30 días antes', 7: '7 días antes', 0: 'El mismo día' }
@@ -53,6 +54,7 @@ export function RemindersSettingsScreen() {
   const [busy, setBusy] = useState(false)
   const { data: settings } = useDbQuery(['settings', 'reminders'], ({ db }) => getReminderSettings(db))
   const save = useDbMutation(({ db }, s: ReminderSettings) => setReminderSettings(db, s))
+  const turnOn = useDbMutation(({ db }, s: ReminderSettings) => turnOnReminders(db, s, todayIso()))
 
   if (!settings) return <Skeleton />
 
@@ -70,7 +72,7 @@ export function RemindersSettingsScreen() {
       if (p !== 'granted') p = await requestNotifyPermission()
       setPermission(p)
       if (p !== 'granted') return
-      await save.mutateAsync({ ...settings, enabled: true })
+      await turnOn.mutateAsync(settings)
       snackbar('Avisos encendidos')
     } finally {
       setBusy(false)

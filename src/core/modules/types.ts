@@ -27,6 +27,8 @@ export interface QuickFile {
   fileName: string
   mimeType: string
   source: FileSource
+  /** Cómo se llama si su nombre de archivo no dice nada («Escaneo del 3 dic…»). */
+  title?: string
 }
 
 /** Lo que se guarda por el camino rápido: un nombre, unos archivos o un enlace, o varias cosas. */
@@ -53,6 +55,8 @@ export interface AddKind {
   order: number
   /** Pantallas desde las que la hoja se abre con esto ya elegido (p. ej. '/casa'). */
   paths: string[]
+  /** Una elección de un toque dentro de esto (coche o moto), con la primera ya puesta. Llega a `quickSave` en `preset[key]`. */
+  variant?: { key: string; label: string; options: { value: string; label: string; icon?: IconName }[] }
   /** Solo cuando una pantalla lo pide (el accesorio de un vehículo): no se ofrece entre los demás. */
   onlyWhenAsked?: boolean
   /** Guarda lo capturado y devuelve la ruta de la ficha nueva. */
@@ -98,6 +102,14 @@ export interface UpcomingEntry {
    * 90.000 km · faltan 500 km») y `date` es la de hoy, solo para ordenar. No se avisa en el móvil.
    */
   dueText?: string
+  /** Si vence por uso pero también tiene fecha, esa fecha: es con la que avisa el móvil. */
+  remindDate?: string
+  /** Vence por uso y ya le toca (los que tienen fecha se miran por ella). */
+  overdue?: boolean
+  /** Qué vencimiento es, para «Ya no hace falta»: si cambia, vuelve a avisar. Sin él, es la fecha. */
+  mark?: string
+  /** Dónde se pone al día cuando ya ha vencido: su ficha, con la hoja de la fecha abierta. */
+  renew?: { label: string; to: string }
 }
 
 /** Cómo se muestra una ficha a la que apunta un enlace. */

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { displayName, formatDate, formatMoney, moneyInput, parseMoney, remaining } from '../../../core/format'
+import { displayName, formatDate, formatMoney, moneyInput, parseMoney, remainingText } from '../../../core/format'
 import { useDbMutation, useDbQuery } from '../../../core/services'
 import { PapersSection } from '../../../core/ui/AttachmentsSection'
 import { CoverPicker, usePhotoScene } from '../../../core/ui/CoverImage'
@@ -13,6 +13,8 @@ import { useSnackbar } from '../../../core/ui/Snackbar'
 import { Icon } from '../../../core/ui/symbols/Icon'
 import { Page, TopAppBar } from '../../../core/ui/TopAppBar'
 import { useWebLinks, WebLinkSheet, WebLinksSection } from '../../../core/ui/WebLinksSection'
+import { useOpenFromLink } from '../../../core/ui/openFromLink'
+import { useToday } from '../../../core/ui/today'
 import { daysBetween, todayIso } from '../../../core/util'
 import { inventoryConfig } from '../config'
 import {
@@ -60,7 +62,7 @@ export function WarrantyCard({ item, today, onEdit }: { item: Item; today: strin
     <div className={`warranty-card${soon ? ' warranty-card--soon' : ''}`}>
       <Icon name="verified_user" size="l" />
       <div>
-        <strong>En garantía · quedan {remaining(item.warrantyUntil, today)}</strong>
+        <strong>En garantía · {remainingText(item.warrantyUntil, today)}</strong>
         <span>Hasta el {formatDate(item.warrantyUntil)}</span>
         {elapsed !== null && <ProgressBar value={elapsed} label="Tiempo de garantía transcurrido" tone={soon ? 'warning' : 'primary'} />}
       </div>
@@ -96,7 +98,8 @@ export function ItemDetailScreen() {
   const snackbar = useSnackbar()
   const confirm = useConfirm()
   const [sheet, setSheet] = useState<SheetKey | null>(null)
-  const today = todayIso()
+  useOpenFromLink((key) => setSheet(key as SheetKey))
+  const today = useToday()
   const owner = { module: 'inventory', type: 'item', id }
   usePhotoScene(owner, null)
   useRememberOpened(owner)
@@ -325,7 +328,7 @@ export function ItemDetailScreen() {
         onClose={close}
         title="Categoría"
         choices={categories.map((c) => ({ value: c.id, label: c.name, icon: iconFor(c.icon) }))}
-        current={item.categoryId}
+        current={category?.id ?? null}
         onPick={(v) => save({ categoryId: v })}
         noneLabel="Sin categoría"
       />
@@ -334,7 +337,7 @@ export function ItemDetailScreen() {
         onClose={close}
         title="Dónde está"
         choices={locations.map((l) => ({ value: l.id, label: l.name, icon: iconFor(l.icon, 'door_front') }))}
-        current={item.locationId}
+        current={location?.id ?? null}
         onPick={(v) => save({ locationId: v })}
         noneLabel="Sin indicar"
       />

@@ -114,6 +114,7 @@ export const documentsModule: AppModule = {
         title: displayName(d.title, d.createdAt, 'm'),
         icon: typeIcon(type),
         to: `/documentos/${d.id}`,
+        renew: { label: 'Poner la fecha nueva', to: `/documentos/${d.id}?dato=expiry` },
       }
     })
   },

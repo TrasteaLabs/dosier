@@ -10,6 +10,9 @@ export function todayIso(now: Date = new Date()): string {
   return `${y}-${m}-${d}`
 }
 
+/** El día, en hora local, de una marca ISO en UTC (`created_at` y compañía). */
+export const localDay = (iso: string): string => todayIso(new Date(iso))
+
 /** Suma días a una fecha `YYYY-MM-DD` (sin problemas de zona horaria). */
 export function addDays(date: string, days: number): string {
   const [y, m, d] = date.split('-').map(Number)

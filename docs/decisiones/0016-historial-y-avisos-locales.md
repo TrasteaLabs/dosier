@@ -51,3 +51,10 @@ Querido: que cada vehículo tenga su historial, que los kilómetros se vean en e
 - Los avisos dependen de lo que Android y ColorOS dejen hacer en segundo plano. La nota de Ajustes es la ayuda; el uso real en el móvil dirá si hace falta más.
 - La tabla de apuntes está ligada al vehículo. Si algún día se quiere un historial para las cosas de casa, será otro encargo y otra tabla, sin tocar esta.
 - Queda fuera, para después: publicar (encargo 004), la foto que propone la app al dar de alta y los aparatos de la red de casa, consumo y coste por kilómetro, gráficas de gasto, comparar vehículos, avisos por kilómetros estimados y sincronizar con el calendario del móvil.
+
+## Añadido en el encargo 005
+
+- Los avisos se apagan por vencimiento con «Ya no hace falta». Se guarda en el ajuste `dismissed_due`, por clave y fecha, así que una fecha nueva vuelve a avisar.
+- Al encender los avisos sale un primer aviso con lo que ya está cerca.
+- El aviso de hoy que se pierde con el móvil apagado sale al arrancar (`MissedReminderReceiver`).
+- Cada «ITV pasada» recuerda la próxima que puso y la que había (migración 4 de Vehículos, versión 3 de su copia).

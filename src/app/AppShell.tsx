@@ -4,13 +4,18 @@ import { App as CapApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { Haptics } from '@capacitor/haptics'
 import { useServices } from '../core/services'
-import { handleBack } from '../core/ui/back'
+import { handleBack, somethingOpen } from '../core/ui/back'
 import { listenForShares } from '../core/share'
 import { AddProvider } from '../core/ui/AddSheet'
+import { recoverOffered } from '../core/ui/recover'
 import { RemindersSync } from '../core/ui/RemindersSync'
 import { Scene } from '../core/ui/scene'
+import { useSnackbar } from '../core/ui/Snackbar'
 import { Icon } from '../core/ui/symbols/Icon'
 import { screenMotion } from './screenMotion'
+
+/** Cada cuánto se mira si ya se puede enseñar lo recibido de otra app. */
+const WAIT_MS = 400
 
 /** Rutas de primer nivel: en ellas se ve la barra de navegación inferior. */
 function useTopLevelPaths() {
@@ -23,6 +28,7 @@ export function AppShell() {
   const location = useLocation()
   const navigationType = useNavigationType()
   const navigate = useNavigate()
+  const snackbar = useSnackbar()
   const topLevel = useTopLevelPaths()
   const showNav = topLevel.includes(location.pathname)
 
@@ -37,12 +43,13 @@ export function AppShell() {
     document.body.classList.toggle('has-nav', showNav)
   }, [showNav])
 
-  // Botón «atrás» de Android: primero cierra hojas y diálogos; luego navega; en el inicio, sale.
+  // Botón «atrás» de Android: primero cierra hojas y diálogos; luego navega; en el inicio, minimiza (cerrarla del todo
+  // cortaría lo que quede a medias, como reprogramar los avisos tras un cambio).
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return
     const sub = CapApp.addListener('backButton', () => {
       if (handleBack()) return
-      if (window.location.pathname === '/') void CapApp.exitApp()
+      if (window.location.pathname === '/') void CapApp.minimizeApp()
       else if (window.history.state?.idx > 0) navigate(-1)
       else navigate('/', { replace: true })
     })
@@ -51,8 +58,33 @@ export function AppShell() {
     }
   }, [navigate])
 
-  // Archivos compartidos desde otras apps: se abre la pantalla para elegir dónde guardarlos.
-  useEffect(() => listenForShares(() => navigate('/compartido')), [navigate])
+  // Archivos compartidos desde otras apps: se abre la pantalla para elegir dónde guardarlos. Con algo a medias (una
+  // hoja abierta, una importación, un «Recuperar» a la vista) se espera: cambiar de pantalla se lo llevaría.
+  useEffect(() => {
+    let waiting: ReturnType<typeof setInterval> | undefined
+    const busy = () => somethingOpen() || recoverOffered()
+    // Si ya se está viendo otro, ocupa su sitio: «atrás» no debe volver a él.
+    const show = () => navigate('/compartido', { replace: window.location.pathname === '/compartido' })
+    const stop = listenForShares(
+      () => {
+        clearInterval(waiting)
+        if (!busy()) return void show()
+        if (somethingOpen()) snackbar('Ha llegado algo de otra app. Sale al cerrar esto.')
+        waiting = setInterval(() => {
+          if (busy()) return
+          clearInterval(waiting)
+          void show()
+        }, WAIT_MS)
+      },
+      () => {
+        if (!busy()) snackbar('Recibiendo lo compartido…')
+      },
+    )
+    return () => {
+      clearInterval(waiting)
+      stop()
+    }
+  }, [navigate, snackbar])
 
   const navItems = [
     { path: '/', label: 'Inicio', icon: 'home' as const, order: 0 },

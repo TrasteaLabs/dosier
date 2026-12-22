@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
-import { formatDayMonth, formatInt, moneyInput, parseMoney } from '../../core/format'
-import { useDbMutation, useServices } from '../../core/services'
+import { useEffect, useRef, useState } from 'react'
+import { formatDate, formatDayMonth, formatInt, moneyInput, parseMoney } from '../../core/format'
+import { useDbMutation, useDbQuery, useServices } from '../../core/services'
 import { Button, ListItem } from '../../core/ui/components'
 import { TextArea, TextField } from '../../core/ui/fields'
+import { useRecoverable } from '../../core/ui/recover'
 import { Sheet } from '../../core/ui/Sheet'
 import { useSnackbar } from '../../core/ui/Snackbar'
 import { Icon } from '../../core/ui/symbols/Icon'
@@ -12,8 +13,9 @@ import {
   addItvPassed,
   EVENT_TYPES,
   eventTypeInfo,
-  nextItvDate,
+  lastItvOn,
   odometerConflict,
+  proposeNextItv,
   updateEvent,
   type EventField,
   type EventInput,
@@ -51,15 +53,7 @@ const TITLE_LABEL: Partial<Record<EventType, string>> = { fault: 'Qué le pasa',
  * los kilómetros; una revisión, kilómetros, coste y taller). Todo es opcional menos el tipo y la
  * fecha, que viene puesta a hoy; «Más datos» enseña el resto. Sirve también para corregir un apunte.
  */
-export function EventSheet({
-  open,
-  onClose,
-  vehicle,
-  event,
-  initialType,
-  places,
-  onSaved,
-}: {
+export function EventSheet(props: {
   open: boolean
   onClose: () => void
   vehicle: Vehicle
@@ -70,6 +64,8 @@ export function EventSheet({
   places: string[]
   onSaved?: (id: string, type: EventType) => void
 }) {
+  const { view, close, finish } = useRecoverable(props)
+  const { open, vehicle, event, initialType, places, onSaved } = view
   const { db } = useServices()
   const snackbar = useSnackbar()
   const [type, setType] = useState<EventType | null>(null)
@@ -80,22 +76,33 @@ export function EventSheet({
   // La lectura que no cuadra se avisa una vez; si se vuelve a pulsar «Guardar» sin cambiarla, se guarda.
   const [warned, setWarned] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  /** Lo que había al abrirla, para saber si se ha escrito algo. */
+  const started = useRef('')
   const editing = !!event
   const vehicleId = vehicle.item.id
 
   useEffect(() => {
-    if (!open) return
-    setType(event?.type ?? initialType ?? null)
-    setValues(event ? valuesOf(event) : { ...EMPTY, date: todayIso() })
+    if (!props.open) return
+    const start = { type: props.event?.type ?? props.initialType ?? null, values: props.event ? valuesOf(props.event) : { ...EMPTY, date: todayIso() } }
+    started.current = JSON.stringify(start.values)
+    setType(start.type)
+    setValues(start.values)
     setShowAll(false)
     setItvTouched(false)
     setErrors({})
     setWarned(null)
-  }, [open, event, initialType])
+  }, [props.open, props.event, props.initialType])
 
-  // La próxima ITV se propone con la fecha de la que se acaba de pasar, y se puede cambiar.
-  const proposedItv = type === 'itv' && !editing && values.date ? nextItvDate(vehicle.details, values.date) : ''
-  const nextItv = itvTouched ? values.nextItv : proposedItv
+  // La próxima ITV se propone con la fecha de la que se acaba de pasar, y se puede cambiar. Si ya hay
+  // apuntada una más reciente, esta es historia y la próxima no cambia; y nunca se propone adelantarla.
+  const { data: lastItv } = useDbQuery(['vehicle-last-itv', vehicleId, event?.id], ({ db }) => lastItvOn(db, vehicleId, event?.id))
+  const newerItv = type === 'itv' && lastItv && values.date && lastItv > values.date ? lastItv : null
+  const wasItv = event?.type === 'itv'
+  const own = wasItv && !!event.itvSet && event.itvSet === vehicle.details.nextItv
+  const sameItv = wasItv && values.date === event.date
+  const proposed =
+    type === 'itv' && values.date && !newerItv ? proposeNextItv(vehicle.details, event ?? null, values.date, lastItv ?? null) : { next: '', kept: false }
+  const nextItv = itvTouched ? values.nextItv : proposed.next
 
   const set = (k: keyof Values) => (v: string) => {
     setValues((s) => ({ ...s, [k]: v }))
@@ -104,11 +111,11 @@ export function EventSheet({
 
   const save = useDbMutation(async ({ db }, p: { input: EventInput; nextItv: string | null }) => {
     if (editing) {
-      await updateEvent(db, event!.id, p.input)
+      await updateEvent(db, event!.id, p.input, p.nextItv)
       return event!.id
     }
     return p.input.type === 'itv' ? addItvPassed(db, vehicleId, p.input, p.nextItv) : addEvent(db, vehicleId, p.input)
-  })
+  }, null)
 
   async function submit() {
     if (!type) return
@@ -147,8 +154,8 @@ export function EventSheet({
     }
     setBusy(true)
     try {
-      const id = await save.mutateAsync({ input, nextItv: nextItv || null })
-      onClose()
+      const id = await save.mutateAsync({ input, nextItv: (!newerItv && (itvTouched || !sameItv) && nextItv) || null })
+      finish()
       onSaved?.(id, type)
     } catch {
       snackbar('No se pudo guardar')
@@ -165,10 +172,21 @@ export function EventSheet({
   const hidden = info && !editing ? ALL_FIELDS.filter((f) => !has(f)) : []
 
   const choosing = !type
+  const initialValues = started.current
   return (
     <Sheet
       open={open}
-      onClose={onClose}
+      onClose={() => {
+        // Guardando no se cierra: si falla, lo escrito sigue ahí.
+        if (busy) return
+        close(JSON.stringify(values) !== started.current || type !== (event?.type ?? initialType ?? null), () => {
+          setType(type)
+          setValues(values)
+          setShowAll(showAll)
+          setItvTouched(itvTouched)
+          started.current = initialValues
+        })
+      }}
       title={choosing ? 'Apuntar' : editing ? 'Corregir el apunte' : info!.label}
       footer={
         choosing ? undefined : (
@@ -199,6 +217,9 @@ export function EventSheet({
             {info!.label}
           </button>
           <TextField label="Fecha" type="date" value={values.date} error={errors.date} onChange={(e) => set('date')(e.target.value)} />
+          {newerItv && (
+            <p className="section-note">Ya hay una ITV más reciente, la del {formatDate(newerItv)}. {own ? 'La próxima será la que había antes de este apunte.' : 'La próxima no cambia.'}</p>
+          )}
           {has('title') && (
             <TextField label={TITLE_LABEL[type] ?? 'Qué se ha hecho'} value={values.title} onChange={(e) => set('title')(e.target.value)} />
           )}
@@ -216,12 +237,16 @@ export function EventSheet({
               onChange={(e) => set('place')(e.target.value)}
             />
           )}
-          {type === 'itv' && !editing && (
+          {type === 'itv' && !newerItv && (
             <TextField
               label="Próxima ITV"
               type="date"
               value={nextItv}
-              supporting="La propone la app según la antigüedad del vehículo. Cámbiala si en la tarjeta pone otra."
+              supporting={
+                proposed.kept
+                  ? 'Es la que ya tiene la ficha. Cámbiala si en la tarjeta pone otra.'
+                  : 'La propone la app según la antigüedad del vehículo. Cámbiala si en la tarjeta pone otra.'
+              }
               onChange={(e) => {
                 setItvTouched(true)
                 set('nextItv')(e.target.value)

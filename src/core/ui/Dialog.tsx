@@ -1,11 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useId, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useBackHandler } from './back'
 import { Button } from './components'
+import { useLayer } from './layers'
 import { Sheet } from './Sheet'
 
 /**
- * Diálogo modal de M3 sobre <dialog> nativo, opaco: atrapa el foco, se cierra con Esc y con el botón «atrás» de
- * Android. Con `sheet` es una hoja (Sheet.tsx): los menús de añadir, de elegir y las opciones de una fila.
+ * Diálogo modal de M3, opaco: atrapa el foco, se cierra con Esc y con el botón «atrás» de Android. Es una capa más
+ * (layers.ts) y no un <dialog> nativo, que dejaría inertes los avisos y cualquier hoja que se abra desde él. Con `sheet` es una hoja (Sheet.tsx): los menús de añadir, de elegir y las opciones de una fila.
  */
 export function Dialog({
   open,
@@ -31,41 +33,36 @@ export function Dialog({
   return <ModalDialog open={open} onClose={onClose} title={title} actions={actions}>{children}</ModalDialog>
 }
 
-function ModalDialog({ open, onClose, title, children, actions }: { open: boolean; onClose: () => void; title: string; children?: ReactNode; actions?: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useBackHandler(open, onClose)
+function ModalDialog({ open, ...rest }: { open: boolean; onClose: () => void; title: string; children?: ReactNode; actions?: ReactNode }) {
+  return open ? createPortal(<DialogLayer {...rest} />, document.body) : null
+}
 
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    if (open && !el.open) el.showModal()
-    if (!open && el.open) el.close()
-  }, [open])
+function DialogLayer({ onClose, title, children, actions }: { onClose: () => void; title: string; children?: ReactNode; actions?: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const titleId = useId()
+  useBackHandler(true, onClose)
+  useLayer(true, [ref], onClose)
 
   return (
-    <dialog
+    <div
       ref={ref}
       className="dialog"
-      aria-labelledby="dialog-title"
-      onCancel={(e) => {
-        e.preventDefault()
-        onClose()
-      }}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
       onClick={(e) => {
-        // Pulsar fuera del contenido (sobre el fondo) cierra.
+        // Pulsar fuera del contenido (sobre el velo) cierra.
         if (e.target === ref.current) onClose()
       }}
     >
-      {open && (
-        <div className="dialog__surface">
-          <h2 id="dialog-title" className="dialog__title">
-            {title}
-          </h2>
-          {children && <div className="dialog__content">{children}</div>}
-          {actions && <div className="dialog__actions">{actions}</div>}
-        </div>
-      )}
-    </dialog>
+      <div className="dialog__surface">
+        <h2 id={titleId} className="dialog__title">
+          {title}
+        </h2>
+        {children && <div className="dialog__content">{children}</div>}
+        {actions && <div className="dialog__actions">{actions}</div>}
+      </div>
+    </div>
   )
 }
 

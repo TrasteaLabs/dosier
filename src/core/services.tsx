@@ -1,8 +1,10 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isRestoring } from './backup'
 import type { Db } from './db/types'
 import type { FileStore } from './files/types'
 import type { AppModule } from './modules/types'
+import { useSnackbar } from './ui/Snackbar'
 
 export interface Services {
   db: Db
@@ -30,13 +32,21 @@ export function useDbQuery<T>(key: readonly unknown[], fn: (s: Services) => Prom
 
 /**
  * Escritura. Al terminar se invalidan todas las consultas: los datos son pocos y así ninguna
- * pantalla se queda con información vieja.
+ * pantalla se queda con información vieja. Si falla, sale el aviso de `failed`; con `null`, lo cuenta quien la llama.
  */
-export function useDbMutation<A, R>(fn: (s: Services, args: A) => Promise<R>) {
+export function useDbMutation<A, R>(fn: (s: Services, args: A) => Promise<R>, failed: string | null = 'No se pudo guardar') {
   const services = useServices()
+  const snackbar = useSnackbar()
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (args: A) => fn(services, args),
+    mutationFn: (args: A) => {
+      if (isRestoring()) return Promise.reject(new Error('Se está importando una copia'))
+      return fn(services, args)
+    },
     onSuccess: () => client.invalidateQueries(),
+    onError: (e) => {
+      console.error(e)
+      if (failed) snackbar(failed)
+    },
   })
 }

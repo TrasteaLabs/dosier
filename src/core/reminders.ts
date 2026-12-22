@@ -64,11 +64,11 @@ const dayId = (day: string) => Number(day.replace(/-/g, ''))
  * Con `catchUpToday`, el aviso de hoy pasadas las 10 (se acaba de apuntar algo, o se acaban de
  * encender) sale al minuto en vez de perderse.
  */
-export function planReminders(entries: UpcomingEntry[], now: Date, offsets: readonly number[], catchUpToday = false): PlannedReminder[] {
+export function planReminders(all: UpcomingEntry[], now: Date, offsets: readonly number[], catchUpToday = false): PlannedReminder[] {
   const today = todayIso(now)
+  const entries = withDate(all)
   const byDay = new Map<string, UpcomingEntry[]>()
   for (const e of entries) {
-    if (e.dueText) continue
     for (const off of new Set(offsets)) {
       const day = addDays(e.date, -off)
       if (at(day) <= now && !(catchUpToday && day === today)) continue
@@ -79,38 +79,79 @@ export function planReminders(entries: UpcomingEntry[], now: Date, offsets: read
   }
   return [...byDay.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([day, list]) => {
-      const items = [...list].sort((a, b) => a.date.localeCompare(b.date) || label(a).localeCompare(label(b), 'es') || a.key.localeCompare(b.key))
-      const when = (date: string) => (date === day ? 'hoy' : `el ${formatDayMonth(date)}`)
-      const rel = (date: string) => (date === day ? '' : ` · ${relativeDays(date, day)}`)
-      const first = items[0].date
-      const last = items[items.length - 1].date
-      let title: string
-      let body: string
-      if (items.length === 1) {
-        title = label(items[0])
-        body = `Vence ${when(first)}${rel(first)}`
-      } else if (first === last) {
-        title = `${items.length} cosas vencen ${when(first)}`
-        body = `${listText(items.map(label))}${rel(first)}`
-      } else {
-        title = `${items.length} cosas vencen entre ${when(first)} y el ${formatDayMonth(last)}`
-        body = listText(items.map(label))
-      }
-      return {
-        id: dayId(day),
-        at: at(day) <= now ? new Date(now.getTime() + CATCH_UP_MS) : at(day),
-        title,
-        body,
-        lines: items.slice(0, 5).map((e) => `${label(e)} · ${when(e.date)}`),
-        to: items.length === 1 ? items[0].to : '/vencimientos',
-      }
-    })
+    .map(([day, list]) => reminderFor(day, list, at(day) <= now ? new Date(now.getTime() + CATCH_UP_MS) : at(day)))
 }
 
-/** Todo lo que vence, de todos los módulos (lo mismo que la línea de Inicio). */
+/** Lo que se puede avisar: con fecha, aunque en la lista mande su kilometraje. */
+const withDate = (all: UpcomingEntry[]) =>
+  all.filter((e) => !e.dueText || e.remindDate).map((e) => (e.dueText ? { ...e, date: e.remindDate!, dueText: undefined } : e))
+
+/** El aviso de un día, con todo lo que cuenta. */
+function reminderFor(day: string, list: UpcomingEntry[], fireAt: Date): PlannedReminder {
+  const items = [...list].sort((a, b) => a.date.localeCompare(b.date) || label(a).localeCompare(label(b), 'es') || a.key.localeCompare(b.key))
+  const when = (date: string) => (date === day ? 'hoy' : `el ${formatDayMonth(date)}`)
+  const rel = (date: string) => (date === day ? '' : ` · ${relativeDays(date, day)}`)
+  const first = items[0].date
+  const last = items[items.length - 1].date
+  let title: string
+  let body: string
+  if (items.length === 1) {
+    title = label(items[0])
+    body = `Vence ${when(first)}${rel(first)}`
+  } else if (first === last) {
+    title = `${items.length} cosas vencen ${when(first)}`
+    body = `${listText(items.map(label))}${rel(first)}`
+  } else {
+    title = `${items.length} cosas vencen entre ${when(first)} y el ${formatDayMonth(last)}`
+    body = listText(items.map(label))
+  }
+  return {
+    id: dayId(day),
+    at: fireAt,
+    title,
+    body,
+    lines: items.slice(0, 5).map((e) => `${label(e)} · ${when(e.date)}`),
+    to: items.length === 1 ? items[0].to : '/vencimientos',
+  }
+}
+
+/**
+ * El primer aviso, al encenderlos: lo que ya vence en menos días que la mayor antelación elegida se quedaría sin su
+ * aviso (el de 30 días ya pasó). null si no hay nada así.
+ */
+function firstReminder(all: UpcomingEntry[], now: Date, offsets: readonly number[]): PlannedReminder | null {
+  const today = todayIso(now)
+  const limit = addDays(today, Math.max(...offsets))
+  // La que vence justo en el límite tiene hoy su propio aviso: si sale este, va dentro (uno al día como mucho).
+  const list = [...new Map(withDate(all).map((e) => [e.key, e])).values()].filter((e) => e.date >= today && e.date <= limit)
+  return list.some((e) => e.date < limit) ? reminderFor(today, list, new Date(now.getTime() + CATCH_UP_MS)) : null
+}
+
+/** «Ya no hace falta»: por la clave de cada vencimiento, cuál se quitó (su fecha). Es del usuario: entra en la copia. */
+export const DISMISSED_KEY = 'dismissed_due'
+const markOf = (e: UpcomingEntry) => e.mark ?? e.date
+const getDismissed = (db: Db) => getSetting<Record<string, string>>(db, DISMISSED_KEY, {})
+
+/** Ya ha vencido (hoy todavía no). */
+export const isOverdue = (e: UpcomingEntry, today: string) => (e.dueText ? !!e.overdue : e.date < today)
+
+/** Deja de salir en Inicio, en la lista y en los avisos, hasta que cambie su fecha. */
+export async function dismissDue(db: Db, e: UpcomingEntry): Promise<void> {
+  await db.transaction(async (tx) => setSetting(tx, DISMISSED_KEY, { ...(await getDismissed(tx)), [e.key]: markOf(e) }))
+}
+
+export async function undismissDue(db: Db, e: UpcomingEntry): Promise<void> {
+  await db.transaction(async (tx) => {
+    const { [e.key]: _, ...rest } = await getDismissed(tx)
+    await setSetting(tx, DISMISSED_KEY, rest)
+  })
+}
+
+/** Todo lo que vence, de todos los módulos, sin lo que «ya no hace falta». Lo usan Inicio, la lista y los avisos. */
 export async function collectUpcoming(db: Db, modules: AppModule[], today: string): Promise<UpcomingEntry[]> {
-  return (await Promise.all(modules.map((m) => (m.upcoming ? m.upcoming(db, today) : [])))).flat()
+  const dismissed = await getDismissed(db)
+  const all = (await Promise.all(modules.map((m) => (m.upcoming ? m.upcoming(db, today) : [])))).flat()
+  return all.filter((e) => dismissed[e.key] !== markOf(e))
 }
 
 /** Lo que hace falta del sistema de avisos del móvil (en los tests, uno de mentira). */
@@ -130,12 +171,22 @@ const HORIZON_STEPS = [0, 60, 120, 180]
 async function collectForReminders(db: Db, modules: AppModule[], today: string): Promise<UpcomingEntry[]> {
   const seen = new Map<string, UpcomingEntry>()
   for (const step of HORIZON_STEPS)
-    for (const e of await collectUpcoming(db, modules, addDays(today, step))) if (!e.dueText) seen.set(`${e.key}|${e.date}`, e)
+    for (const e of await collectUpcoming(db, modules, addDays(today, step))) seen.set(`${e.key}|${e.remindDate ?? e.date}`, e)
   return [...seen.values()]
 }
 
 /** Los avisos que dejó programados la última vista (sus días): para saber si el de hoy ya salió. */
 export const REMINDERS_SCHEDULED_KEY = 'reminders_scheduled'
+/** El día en que se encendieron: ese día sale el primer aviso. */
+const REMINDERS_FIRST_KEY = 'reminders_first'
+
+/** Encender los avisos: además de guardarlo, hoy sale un primer aviso con lo que ya está cerca. */
+export async function turnOnReminders(db: Db, s: ReminderSettings, today: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await setReminderSettings(tx, { ...s, enabled: true })
+    await setSetting(tx, REMINDERS_FIRST_KEY, today)
+  })
+}
 
 /**
  * Recalcula y reprograma todo: cancela lo programado y, si están encendidos, vuelve a poner lo que toca.
@@ -154,7 +205,12 @@ export async function syncReminders(db: Db, modules: AppModule[], notifier: Noti
   if (toCancel.length) await notifier.cancel(toCancel)
   let plan: PlannedReminder[] = []
   if (settings.enabled && settings.offsets.length) {
-    plan = planReminders(await collectForReminders(db, modules, todayIso(now)), now, settings.offsets, !todayShown)
+    const entries = await collectForReminders(db, modules, todayIso(now))
+    plan = planReminders(entries, now, settings.offsets, !todayShown)
+    const isFirst = !todayShown && (await getSetting<string | null>(db, REMINDERS_FIRST_KEY, null)) === todayIso(now)
+    const first = isFirst ? firstReminder(entries, now, settings.offsets) : null
+    // Uno al día como mucho: el primero ya cuenta lo de hoy, y uno que ya salió no se repite a las 10.
+    if (first || todayShown) plan = [...(first ? [first] : []), ...plan.filter((p) => p.id !== todayId)]
     // Sin permiso no queda nada programado: no se apunta, para que el de hoy salga si se devuelve el permiso.
     if (plan.length && !(await notifier.schedule(plan))) plan = []
   }

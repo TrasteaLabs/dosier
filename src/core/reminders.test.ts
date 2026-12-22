@@ -2,7 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestDb } from '../test/db'
 import type { AppModule, UpcomingEntry } from './modules/types'
 import { addDays } from './util'
-import { getReminderSettings, planReminders, setReminderSettings, syncReminders, type Notifier, type PlannedReminder } from './reminders'
+import {
+  collectUpcoming,
+  dismissDue,
+  getReminderSettings,
+  isOverdue,
+  planReminders,
+  setReminderSettings,
+  syncReminders,
+  turnOnReminders,
+  undismissDue,
+  type Notifier,
+  type PlannedReminder,
+} from './reminders'
 
 const NOW = new Date(2026, 11, 3, 9, 0) // 3 dic 2026, 9:00 (hora local)
 const e = (key: string, date: string, kind = 'ITV', title = 'Coche', extra: Partial<UpcomingEntry> = {}): UpcomingEntry => ({
@@ -195,9 +207,86 @@ describe('reprogramar', () => {
     expect(n.scheduled().map((p) => p.id)).toEqual([20270211])
   })
 
+  it('al encenderlos, un primer aviso cuenta lo que ya vence antes de la primera antelación, y una sola vez', async () => {
+    const db = await createTestDb()
+    await turnOnReminders(db, { enabled: true, offsets: ALL }, '2026-12-03')
+    const n = fakeNotifier()
+    const mods = [module([e('itv', '2026-12-13'), e('seguro', '2026-12-28', 'Seguro', 'Moto'), e('dni', '2027-01-20', 'DNI', 'Marta'), e('viejo', '2026-11-01')])]
+    await syncReminders(db, mods, n, NOW)
+    const first = n.scheduled().find((p) => p.id === 20261203)!
+    expect(first).toMatchObject({ title: '2 cosas vencen entre el 13 dic y el 28 dic', body: 'ITV · Coche y Seguro · Moto', to: '/vencimientos' })
+    expect(local(first.at)).toBe('2026-12-03 9:01')
+    // Otro cambio antes de que salga: sigue pendiente, una vez.
+    await syncReminders(db, mods, n, new Date(2026, 11, 3, 9, 0, 20))
+    expect(n.scheduled().filter((p) => p.id === 20261203)).toHaveLength(1)
+    n.fire(20261203)
+    // Ya ha salido: ni se repite ni vuelve a sonar a las 10 con lo mismo, aunque hoy tocara algo.
+    await syncReminders(db, [module([e('itv', '2026-12-10')])], n, new Date(2026, 11, 3, 9, 5))
+    expect(n.scheduled().some((p) => p.id === 20261203)).toBe(false)
+    // Al día siguiente no hay primer aviso.
+    await syncReminders(db, mods, n, new Date(2026, 11, 4, 9, 0))
+    expect(n.scheduled().some((p) => p.id === 20261204)).toBe(false)
+  })
+
+  it('el primer aviso cuenta también lo que vence justo en la primera antelación', async () => {
+    const db = await createTestDb()
+    await turnOnReminders(db, { enabled: true, offsets: ALL }, '2026-12-03')
+    const n = fakeNotifier()
+    await syncReminders(db, [module([e('itv', '2026-12-13'), e('justo', '2027-01-02', 'Seguro', 'Moto')])], n, NOW)
+    expect(n.scheduled().find((p) => p.id === 20261203)!.body).toBe('ITV · Coche y Seguro · Moto')
+  })
+
+  it('al encenderlos sin nada cercano, no sale ningún primer aviso', async () => {
+    const db = await createTestDb()
+    await turnOnReminders(db, { enabled: true, offsets: [7] }, '2026-12-03')
+    const n = fakeNotifier()
+    await syncReminders(db, [module([e('a', '2026-12-20'), e('b', '2026-11-01')])], n, NOW)
+    expect(n.scheduled().map((p) => p.id)).toEqual([20261213])
+  })
+
+  it('lo que urge por kilómetros pero tiene fecha avisa por su fecha', () => {
+    const plan = planReminders([e('aceite', '2026-12-03', 'Aceite', 'Coche', { dueText: 'a los 90.000 km · ya toca', remindDate: '2026-12-20' })], NOW, [7])
+    expect(plan.map((p) => [p.id, p.body])).toEqual([[20261213, 'Vence el 20 dic · en 7 días']])
+  })
+
   it('una antelación desconocida guardada se ignora', async () => {
     const db = await createTestDb()
     await setReminderSettings(db, { enabled: true, offsets: [7, 3] })
     expect((await getReminderSettings(db)).offsets).toEqual([7])
+  })
+})
+
+describe('«Ya no hace falta»', () => {
+  const mod = (list: UpcomingEntry[]) => [{ id: 'x', name: 'x', upcoming: async () => list } as unknown as AppModule]
+  const keys = async (db: Awaited<ReturnType<typeof createTestDb>>, list: UpcomingEntry[]) => (await collectUpcoming(db, mod(list), '2026-12-03')).map((x) => x.key)
+
+  it('deja de salir; con una fecha nueva vuelve, y se puede deshacer', async () => {
+    const db = await createTestDb()
+    const itv = e('itv', '2026-11-01')
+    const seguro = e('seguro', '2026-11-05')
+    await dismissDue(db, itv)
+    expect(await keys(db, [itv, seguro])).toEqual(['seguro'])
+    expect(await keys(db, [e('itv', '2027-11-01'), seguro])).toEqual(['itv', 'seguro'])
+    await dismissDue(db, seguro)
+    expect(await keys(db, [itv, seguro])).toEqual([])
+    await undismissDue(db, itv)
+    expect(await keys(db, [itv, seguro])).toEqual(['itv'])
+  })
+
+  it('lo que toca por kilómetros se recuerda por sus kilómetros, no por el día de hoy', async () => {
+    const db = await createTestDb()
+    const oil = (day: string, km: string) => e('aceite', day, 'Aceite', 'Coche', { dueText: `a los ${km} km`, mark: `|${km}`, overdue: true })
+    await dismissDue(db, oil('2026-12-03', '90000'))
+    expect(await keys(db, [oil('2026-12-04', '90000')])).toEqual([])
+    expect(await keys(db, [oil('2026-12-04', '105000')])).toEqual(['aceite'])
+  })
+
+  it('vencido es ayer o antes, o pasado de kilómetros; hoy, no', () => {
+    expect(isOverdue(e('a', '2026-12-02'), '2026-12-03')).toBe(true)
+    expect(isOverdue(e('a', '2026-12-03'), '2026-12-03')).toBe(false)
+    expect(isOverdue(e('a', '2026-12-04'), '2026-12-03')).toBe(false)
+    expect(isOverdue(e('a', '2028-02-28'), '2028-02-29')).toBe(true)
+    expect(isOverdue(e('a', '2026-12-03', 'x', 'x', { dueText: 'faltan 500 km' }), '2026-12-03')).toBe(false)
+    expect(isOverdue(e('a', '2026-12-03', 'x', 'x', { dueText: 'ya toca', overdue: true }), '2026-12-03')).toBe(true)
   })
 })

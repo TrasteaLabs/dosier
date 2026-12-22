@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { useParams } from 'react-router'
-import { displayName, formatInt, formatMoney } from '../../core/format'
+import { displayName, formatDayMonth, formatInt, formatMoney } from '../../core/format'
 import { useDbQuery } from '../../core/services'
 import { Chip, EmptyState, Fab, ListGroup, SectionHeader, Skeleton } from '../../core/ui/components'
 import { useScene } from '../../core/ui/scene'
 import { useSnackbar } from '../../core/ui/Snackbar'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
-import { todayIso } from '../../core/util'
+import { useToday } from '../../core/ui/today'
 import { EVENT_TYPES, listEvents, listPlaces, odometerReadings, yearSummary, type EventType } from './events'
 import { EventSheet } from './EventSheet'
 import { EventRow } from './history'
@@ -21,7 +21,7 @@ import { getVehicle } from './repo'
 export function HistoryScreen() {
   const { id = '' } = useParams()
   useScene({ work: true })
-  const today = todayIso()
+  const today = useToday()
   const year = Number(today.slice(0, 4))
   const [type, setType] = useState<EventType | null>(null)
   const [adding, setAdding] = useState(false)
@@ -65,7 +65,10 @@ export function HistoryScreen() {
               <div className="history-summary__item">
                 <span className="history-summary__label">Kilómetros en {year}</span>
                 <span className="history-summary__value tnum">{s.km != null ? `${formatInt(s.km)} km` : 'Sin datos'}</span>
-                {s.km == null && <span className="history-summary__note">Hacen falta dos lecturas</span>}
+                {s.km == null && (
+                  <span className="history-summary__note">{s.mismatch ? 'Las lecturas no cuadran: la última es menor' : 'Hacen falta dos lecturas'}</span>
+                )}
+                {s.kmSince && <span className="history-summary__note">Desde el {formatDayMonth(s.kmSince)}</span>}
               </div>
               <div className="history-summary__item">
                 <span className="history-summary__label">Gasto en {year}</span>

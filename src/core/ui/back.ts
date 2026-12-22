@@ -8,11 +8,15 @@ const handlers: (() => void)[] = []
 
 /** Intenta cerrar lo último abierto. Devuelve true si había algo que cerrar. */
 export function handleBack(): boolean {
-  const last = handlers.pop()
+  // Se queda apuntado hasta que se cierre de verdad: mientras importa o guarda, no se deja cerrar.
+  const last = handlers.at(-1)
   if (!last) return false
   last()
   return true
 }
+
+/** ¿Hay alguna hoja, diálogo o menú abierto? */
+export const somethingOpen = () => handlers.length > 0
 
 export function useBackHandler(active: boolean, onBack: () => void) {
   const ref = useRef(onBack)

@@ -76,13 +76,14 @@ export function CoverPicker({ owner, icon, label, variant = 'avatar' }: { owner:
 
   const add = useDbMutation(({ db, files }, p: PickedFile) =>
     addAttachment(db, files, { owner, kind: 'photo', title: label, fileName: p.fileName, mimeType: p.mimeType, source: p.source, cover: true }),
+    null,
   )
   const unset = useDbMutation(({ db }, id: string) => setCover(db, id, false))
 
   async function choose(how: 'camera' | 'gallery' | 'file') {
     setSheet(false)
     try {
-      const picked = how === 'file' ? await pickFile(['image/*']) : await takePhoto(how === 'camera' ? CameraSource.Camera : CameraSource.Photos)
+      const picked = how === 'file' ? await pickFile(undefined, ['image/*']) : await takePhoto(how === 'camera' ? CameraSource.Camera : CameraSource.Photos)
       if (!picked) return
       if (!picked.mimeType.startsWith('image/')) {
         snackbar('Elige una imagen')

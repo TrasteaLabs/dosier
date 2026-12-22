@@ -1,15 +1,16 @@
 import { Capacitor } from '@capacitor/core'
 import { Directory, Filesystem } from '@capacitor/filesystem'
-import { Share } from '@capacitor/share'
 import { FilePicker } from '@capawesome/capacitor-file-picker'
-import { base64ToBytes } from './backup'
-import { readBytes, readBytesFromUri, writeBytes } from './files/nativeIo'
+import { memorySink, memorySource, type ByteSink, type ByteSource } from './files/bytes'
+import { BackupFile, fileSink, fileSource, PARTIAL_DIR } from './files/nativeIo'
 import { formatDate } from './format'
 
-/** Entrada y salida de copias de seguridad: compartir el .zip, elegirlo y copias internas de seguridad. */
+/** Entrada y salida de copias de seguridad: guardar el .zip donde se elija, elegir uno y las copias internas. */
 
 const SAFETY_DIR = 'backups'
 const KEEP_SAFETY = 3
+
+const cancelled = (e: unknown) => String(e).toLowerCase().includes('cancel')
 
 /**
  * «dosier-copia-2026-10-04_19-08.zip», con la hora local. Las copias de antes se llamaban «personalos-copia-…»: se
@@ -20,23 +21,43 @@ export function backupFileName(now = new Date()): string {
   return `dosier-copia-${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}_${p(now.getHours())}-${p(now.getMinutes())}.zip`
 }
 
-/** Abre el menú «Compartir» de Android con el .zip (para guardarlo en Drive, Archivos…). En web, lo descarga. */
-export async function shareBackup(bytes: Uint8Array, fileName: string): Promise<void> {
+/**
+ * Hace la copia con `write` y la guarda donde se elija («Guardar como» de Android; en el navegador, se descarga).
+ * Devuelve false si se cancela. Solo termina bien cuando el archivo está escrito entero en su destino.
+ */
+export async function exportBackup(fileName: string, write: (sink: ByteSink) => Promise<unknown>): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) {
-    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/zip' }))
+    const sink = memorySink()
+    await write(sink)
+    const url = URL.createObjectURL(new Blob([sink.bytes() as BlobPart], { type: 'application/zip' }))
     const a = Object.assign(document.createElement('a'), { href: url, download: fileName })
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 10_000)
-    return
+    return true
   }
-  const path = `exports/${fileName}`
-  await writeBytes(path, bytes, Directory.Cache)
-  const { uri } = await Filesystem.getUri({ path, directory: Directory.Cache })
-  await Share.share({ title: 'Copia de seguridad de Dosier', files: [uri], dialogTitle: 'Guardar la copia en…' })
+  // En los datos de la app y no en la caché: con el móvil casi lleno, Android vacía la caché aunque se esté usando.
+  const path = `${PARTIAL_DIR}/${fileName}`
+  await write(fileSink(path, Directory.Data))
+  try {
+    const { uri } = await Filesystem.getUri({ path, directory: Directory.Data })
+    await BackupFile.saveAs({ path: uri, name: fileName })
+    return true
+  } catch (e) {
+    if (cancelled(e)) return false
+    throw e
+  } finally {
+    await Filesystem.deleteFile({ path, directory: Directory.Data }).catch(() => {})
+  }
 }
 
-/** Deja elegir un .zip y devuelve su contenido, o null si se cancela. */
-export async function pickBackupFile(): Promise<{ name: string; bytes: Uint8Array } | null> {
+/** Una copia elegida, lista para leerla por trozos. `done` suelta lo que ocupaba. */
+export interface PickedBackup {
+  source: ByteSource
+  done(): Promise<void>
+}
+
+/** Deja elegir un .zip. Devuelve null si se cancela; `onPicked` avisa de que ya se está trayendo. */
+export async function pickBackupFile(onPicked?: () => void): Promise<PickedBackup | null> {
   try {
     const { files } = await FilePicker.pickFiles({
       types: ['application/zip', 'application/x-zip-compressed', 'application/octet-stream'],
@@ -45,12 +66,16 @@ export async function pickBackupFile(): Promise<{ name: string; bytes: Uint8Arra
     })
     const f = files[0]
     if (!f) return null
-    if (f.path) return { name: f.name, bytes: await readBytesFromUri(f.path) }
-    if (f.data) return { name: f.name, bytes: base64ToBytes(f.data) }
-    if (f.blob) return { name: f.name, bytes: new Uint8Array(await f.blob.arrayBuffer()) }
-    return null
+    onPicked?.()
+    if (f.blob) return { source: memorySource(new Uint8Array(await f.blob.arrayBuffer())), done: async () => {} }
+    if (!f.path) return null
+    const { path } = await BackupFile.bring({ uri: f.path })
+    return {
+      source: await fileSource(path, Directory.Data),
+      done: () => Filesystem.deleteFile({ path, directory: Directory.Data }).catch(() => {}),
+    }
   } catch (e) {
-    if (String(e).toLowerCase().includes('cancel')) return null
+    if (cancelled(e)) return null
     throw e
   }
 }
@@ -58,18 +83,23 @@ export async function pickBackupFile(): Promise<{ name: string; bytes: Uint8Arra
 export interface SafetyCopy {
   name: string
   date: string
+  size: number
 }
 
-/** Guarda una copia interna (antes de importar). Se conservan las últimas 3. */
-export async function saveSafetyCopy(bytes: Uint8Array, now = new Date()): Promise<void> {
+/** Guarda una copia interna (antes de importar) con `write`. */
+export async function saveSafetyCopy(write: (sink: ByteSink) => Promise<unknown>, now = new Date()): Promise<void> {
   const pad = (n: number) => String(n).padStart(2, '0')
   const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`
-  const name = `antes-de-importar-${stamp}.zip`
-  await writeBytes(`${SAFETY_DIR}/${name}`, bytes, Directory.Data)
-  const copies = await listSafetyCopies()
-  for (const old of copies.slice(KEEP_SAFETY)) {
-    await Filesystem.deleteFile({ path: `${SAFETY_DIR}/${old.name}`, directory: Directory.Data }).catch(() => {})
-  }
+  await write(fileSink(`${SAFETY_DIR}/antes-de-importar-${stamp}.zip`, Directory.Data))
+}
+
+/** Se conservan las tres últimas. Va después de importar: la que se está trayendo puede ser la más antigua. */
+export async function trimSafetyCopies(): Promise<void> {
+  for (const old of (await listSafetyCopies()).slice(KEEP_SAFETY)) await deleteSafetyCopy(old.name).catch(() => {})
+}
+
+export async function deleteSafetyCopy(name: string): Promise<void> {
+  await Filesystem.deleteFile({ path: `${SAFETY_DIR}/${name}`, directory: Directory.Data })
 }
 
 /** Copias internas, de la más reciente a la más antigua. */
@@ -80,7 +110,7 @@ export async function listSafetyCopies(): Promise<SafetyCopy[]> {
       .filter((f) => f.name.endsWith('.zip'))
       .map((f) => {
         const m = /(\d{4}-\d{2}-\d{2})T?(\d{2})-(\d{2})/.exec(f.name)
-        return { name: f.name, date: m ? `${formatDate(m[1])}, ${m[2]}:${m[3]}` : '' }
+        return { name: f.name, date: m ? `${formatDate(m[1])}, ${m[2]}:${m[3]}` : '', size: f.size }
       })
       .sort((a, b) => b.name.localeCompare(a.name))
   } catch {
@@ -88,6 +118,4 @@ export async function listSafetyCopies(): Promise<SafetyCopy[]> {
   }
 }
 
-export async function readSafetyCopy(name: string): Promise<Uint8Array> {
-  return readBytes(`${SAFETY_DIR}/${name}`, Directory.Data)
-}
+export const readSafetyCopy = (name: string): Promise<ByteSource> => fileSource(`${SAFETY_DIR}/${name}`, Directory.Data)

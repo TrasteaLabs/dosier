@@ -6,6 +6,7 @@ import { ColorPicker } from '../../core/ui/ColorPicker'
 import { Button, EmptyState, Fab, IconButton, ListGroup, ListItem } from '../../core/ui/components'
 import { Dialog, useConfirm } from '../../core/ui/Dialog'
 import { TextField } from '../../core/ui/fields'
+import { useRecoverNotice } from '../../core/ui/recover'
 import { useSnackbar } from '../../core/ui/Snackbar'
 import { useScene } from '../../core/ui/scene'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
@@ -13,6 +14,7 @@ import { Page, TopAppBar } from '../../core/ui/TopAppBar'
 export function PeopleSettingsScreen() {
   useScene({ work: true })
   const snackbar = useSnackbar()
+  const notice = useRecoverNotice()
   const confirm = useConfirm()
   const [editing, setEditing] = useState<{ id?: string; name: string; color: TagColor } | null>(null)
   const { data: people } = useDbQuery(['people'], ({ db }) => listPeople(db))
@@ -30,6 +32,15 @@ export function PeopleSettingsScreen() {
     const [it] = ids.splice(index, 1)
     ids.splice(index + delta, 0, it)
     reorder.mutate(ids)
+  }
+
+  /** Al cerrarla sin «Guardar» ni «Cancelar» (tocando fuera, con atrás), lo escrito se puede recuperar. */
+  const closeEditing = () => {
+    const was = editing
+    setEditing(null)
+    if (!was) return
+    const saved = list.find((p) => p.id === was.id)
+    if (was.name.trim() !== (saved?.name ?? '') || (saved && was.color !== saved.color)) notice(() => setEditing(was))
   }
 
   return (
@@ -67,7 +78,7 @@ export function PeopleSettingsScreen() {
 
       <Dialog
         open={!!editing}
-        onClose={() => setEditing(null)}
+        onClose={closeEditing}
         title={editing?.id ? 'Editar persona' : 'Nueva persona'}
         actions={
           <>

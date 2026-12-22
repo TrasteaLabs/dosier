@@ -4,6 +4,7 @@ import { listPeople, type Person } from '../../../core/people'
 import { Button, IconButton, ListItem, SectionHeader } from '../../../core/ui/components'
 import { ChoiceSheet, copyText, useLongPress } from '../../../core/ui/editSheets'
 import { TextField } from '../../../core/ui/fields'
+import { useRecoverable } from '../../../core/ui/recover'
 import { Sheet } from '../../../core/ui/Sheet'
 import { useSnackbar } from '../../../core/ui/Snackbar'
 import type { IconName } from '../../../core/ui/symbols/Icon'
@@ -135,14 +136,7 @@ export function AddDataButton({ onClick }: { onClick: () => void }) {
 }
 
 /** Datos propios: pares «etiqueta: valor» que pone el usuario (capacidad, color, talla…). */
-export function ExtraSheet({
-  open,
-  onClose,
-  initial,
-  suggestions,
-  onSave,
-  note = 'Lo que quieras apuntar: capacidad, color, potencia, talla…',
-}: {
+export function ExtraSheet(props: {
   open: boolean
   onClose: () => void
   initial: ExtraField[]
@@ -150,32 +144,43 @@ export function ExtraSheet({
   note?: string
   onSave: (extra: ExtraField[]) => Promise<void>
 }) {
+  const { view, close, finish } = useRecoverable(props)
+  const { open, initial, suggestions, onSave, note = 'Lo que quieras apuntar: capacidad, color, potencia, talla…' } = view
   const [rows, setRows] = useState<ExtraField[]>(initial)
+  const [checked, setChecked] = useState(false)
   const initialKey = JSON.stringify(initial)
   useEffect(() => {
-    if (open) {
-      const start = JSON.parse(initialKey) as ExtraField[]
-      setRows(start.length ? start : [{ label: '', value: '' }])
-    }
-  }, [open, initialKey])
+    if (!props.open) return
+    const start = JSON.parse(initialKey) as ExtraField[]
+    setRows(start.length ? start : [{ label: '', value: '' }])
+    setChecked(false)
+  }, [props.open, initialKey])
+  const dirty = JSON.stringify(rows.filter((r) => r.label.trim() || r.value.trim())) !== initialKey
   const set = (i: number, patch: Partial<ExtraField>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+  // Un valor sin nombre no se puede guardar: se señala y la hoja no se cierra.
+  const nameless = (r: ExtraField) => !r.label.trim() && !!r.value.trim()
+
+  async function save() {
+    setChecked(true)
+    if (rows.some(nameless)) return
+    try {
+      await onSave(rows)
+      finish()
+    } catch {
+      // El aviso lo da la propia escritura (useDbMutation); la hoja sigue abierta con lo escrito.
+    }
+  }
   return (
     <Sheet
       open={open}
-      onClose={onClose}
+      onClose={() => close(dirty, () => setRows(rows))}
       title="Datos propios"
       footer={
         <div className="add-sheet__actions">
           <Button variant="text" icon="add" onClick={() => setRows((r) => [...r, { label: '', value: '' }])} className="edit-sheet__remove">
             Otro dato
           </Button>
-          <Button
-            variant="filled"
-            onClick={async () => {
-              await onSave(rows)
-              onClose()
-            }}
-          >
+          <Button variant="filled" onClick={save}>
             Guardar
           </Button>
         </div>
@@ -185,7 +190,7 @@ export function ExtraSheet({
         <p className="section-note">{note}</p>
         {rows.map((r, i) => (
           <div key={i} className="extra-row">
-            <TextField label="Dato" value={r.label} suggestions={suggestions} onChange={(e) => set(i, { label: e.target.value })} />
+            <TextField label="Dato" value={r.label} suggestions={suggestions} error={checked && nameless(r) ? 'Ponle un nombre' : undefined} onChange={(e) => set(i, { label: e.target.value })} />
             <TextField label="Valor" value={r.value} onChange={(e) => set(i, { value: e.target.value })} />
             <IconButton icon="delete" label={`Quitar ${r.label || 'este dato'}`} onClick={() => setRows((x) => x.filter((_, j) => j !== i))} />
           </div>

@@ -4,7 +4,7 @@ import {
   formatBytes,
   isImage,
   listAttachments,
-  removeAttachment,
+  removeAttachment, restoreAttachment,
   setCover,
   updateAttachment,
   type Attachment,
@@ -20,8 +20,9 @@ import { Icon } from './symbols/Icon'
 import type { IconName } from './symbols/names'
 import { Dialog, useConfirm } from './Dialog'
 import { SelectField, TextField } from './fields'
+import { useRecoverNotice } from './recover'
 import { useSnackbar } from './Snackbar'
-import { CameraSource, canScan, pickFile, scanDocument, takePhoto, type PickedFile } from './pickers'
+import { CameraSource, canScan, pickFile, scanDocument, scannerNotReady, takePhoto, type PickedFile } from './pickers'
 import { Sheet } from './Sheet'
 import { useThumbnailUrl } from './thumbnails'
 
@@ -97,6 +98,7 @@ export function PapersSection({
   const [linking, setLinking] = useState(false)
   const [unlinking, setUnlinking] = useState<(LinkTarget & { module: string }) | null>(null)
   const [form, setForm] = useState({ title: '', kind: 'other' })
+  const notice = useRecoverNotice()
   const kindOf = (v: string) => kinds.find((k) => k.value === v) ?? DEFAULT_KINDS[DEFAULT_KINDS.length - 1]
   const providers = modules.filter((m) => m.papers && m.id !== owner.module)
 
@@ -110,10 +112,11 @@ export function PapersSection({
       mimeType: p.mimeType,
       source: p.source,
     })
-  })
+  }, null)
   const update = useDbMutation(({ db }, a: { id: string; title: string; kind: string }) => updateAttachment(db, a.id, a))
   const toggleCover = useDbMutation(({ db }, a: Attachment) => setCover(db, a.id, !a.isCover))
   const remove = useDbMutation(({ db }, id: string) => removeAttachment(db, id))
+  const undoRemove = useDbMutation(({ db }, id: string) => restoreAttachment(db, id))
   const link = useDbMutation(({ db }, t: LinkTarget & { module: string }) => modules.find((m) => m.id === t.module)!.papers!.link(db, t.ref, owner))
   const unlink = useDbMutation(({ db }, t: LinkTarget & { module: string }) =>
     modules.find((m) => m.id === t.module)!.papers!.unlink(db, t.ref, owner),
@@ -132,8 +135,8 @@ export function PapersSection({
           setEditing(a)
         },
       })
-    } catch {
-      snackbar('No se pudo guardar el papel')
+    } catch (e) {
+      snackbar(scannerNotReady(e) ?? 'No se pudo guardar el papel')
     }
   }
 
@@ -150,7 +153,7 @@ export function PapersSection({
     setEditing(null)
     if (!(await confirm({ title: 'Quitar este papel', message: `«${a.title}» dejará de aparecer en la ficha. El archivo se conserva en la copia de seguridad.`, confirmLabel: 'Quitar', destructive: true }))) return
     await remove.mutateAsync(a.id)
-    snackbar('Papel quitado')
+    snackbar('Papel quitado', { label: 'Deshacer', onClick: () => undoRemove.mutate(a.id) })
   }
 
   const list = data?.attachments ?? []
@@ -257,7 +260,15 @@ export function PapersSection({
 
       <Dialog
         open={!!editing}
-        onClose={() => setEditing(null)}
+        onClose={() => {
+          const was = editing
+          setEditing(null)
+          if (was && (form.title !== was.title || form.kind !== was.kind))
+            notice(() => {
+              setForm(form)
+              setEditing(was)
+            })
+        }}
         title="Papel"
         sheet
         actions={

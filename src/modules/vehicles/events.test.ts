@@ -374,6 +374,27 @@ describe('ITV pasada y la próxima de la ficha', () => {
     }
   })
 
+  it('dos apuntadas en el mismo milisegundo: manda la que entró después, sea cual sea su id', async () => {
+    for (const ids of [['a', 'b'], ['b', 'a']]) {
+      const id = await createVehicle(db, { name: 'Coche' }, details({ nextItv: '2026-11-01' }))
+      const [first, second] = ids.map((x) => `${id}-${x}`)
+      for (const [as, next] of [[first, '2027-10-20'], [second, '2027-11-20']]) {
+        const e = await addItvPassed(db, id, itv('2026-10-20'), next)
+        await db.run(`UPDATE veh_events SET id = ?, created_at = '2026-10-20T10:00:00.000Z' WHERE id = ?`, [as, e])
+      }
+      const firstGone = await deleteEvent(db, first)
+      expect(await nextItv(id)).toBe('2027-11-20')
+      await restoreEvent(db, first, firstGone!)
+      const secondGone = await deleteEvent(db, second)
+      expect(await nextItv(id)).toBe('2027-10-20')
+      await restoreEvent(db, second, secondGone!)
+      expect(await nextItv(id)).toBe('2027-11-20')
+      await deleteEvent(db, second)
+      await deleteEvent(db, first)
+      expect(await nextItv(id)).toBe('2026-11-01')
+    }
+  })
+
   it('dos seguidas, borradas primero la antigua y luego la reciente: vuelve la de antes de las dos', async () => {
     const id = await createVehicle(db, { name: 'Coche' }, details({ nextItv: '2025-11-01' }))
     const a = await addItvPassed(db, id, itv('2025-10-20'), '2026-10-20')

@@ -69,7 +69,7 @@ Construcción: Opus, esfuerzo alto. Una sesión.
 4. **Vehículos con las cuentas bien** · normal · apartado 4
 5. **Lo que vence y los avisos** · normal · apartado 5
 6. **Lo que entra en la app** · normal · apartado 6
-7. **Versión y documentos** · rutinario · `package.json` a 0.7.0, `VISION.md` (fila de la hoja de ruta), `DESIGN.md` (recordatorio, «Recuperar», «Ya está renovado») y el índice de decisiones
+7. **Dependencias, versión y documentos** · rutinario · `npm audit fix` sin saltos de versión mayor (GitHub avisa de 42 fallos; `npm audit` da 17, y en la app solo `react-router`, por funciones de servidor que Dosier no usa; el resto son herramientas), el manifiesto final sin permisos nuevos, `package.json` a 0.7.0, `VISION.md` (fila de la hoja de ruta), `DESIGN.md` (recordatorio, «Recuperar», «Ya está renovado») y el índice de decisiones
 
 ## Cómo se comprueba
 - `check` en verde. Tests primero en los bloques 2 y 4.

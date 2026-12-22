@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { openBackup, restoreBackup, summarizeBackup, writeBackup, type ParsedBackup } from '../../core/backup'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { openBackup, restoreBackup, summarizeBackup, whileRestoring, writeBackup, type ParsedBackup } from '../../core/backup'
 import { pickBackupFile, readSafetyCopy, saveSafetyCopy, trimSafetyCopies } from '../../core/backupIo'
 import { countLabel, formatDate } from '../../core/format'
 import { useServices } from '../../core/services'
@@ -80,20 +80,28 @@ export function useBackupImport(mode: 'replace' | 'bring', onDone?: () => void) 
       return { source: await readSafetyCopy(name), external: false, done: async () => {} }
     }, 'No se pudo leer la copia')
 
+  // Una mutación, como cualquier cambio de datos: así los avisos se reprograman con los de la copia (RemindersSync).
+  const restore = useMutation({
+    mutationFn: (c: Candidate) =>
+      whileRestoring(async () => {
+        // Antes de sustituir nada, se guarda lo que hay ahora.
+        setStep('Guardando lo de ahora…')
+        await saveSafetyCopy((sink) => writeBackup(db, files, backupModules, __APP_VERSION__, sink))
+        const verb = mode === 'bring' ? 'Trayendo…' : 'Importando…'
+        setStep(verb)
+        await restoreBackup(db, files, backupModules, c.backup, {
+          external: c.external,
+          onProgress: (done, total) => setStep(percent(verb, done, total)),
+        })
+      }),
+  })
+
   async function doImport() {
     if (!candidate) return
     setBusy(true)
     running.current = true
     try {
-      // Antes de sustituir nada, se guarda lo que hay ahora.
-      setStep('Guardando lo de ahora…')
-      await saveSafetyCopy((sink) => writeBackup(db, files, backupModules, __APP_VERSION__, sink))
-      const verb = mode === 'bring' ? 'Trayendo…' : 'Importando…'
-      setStep(verb)
-      await restoreBackup(db, files, backupModules, candidate.backup, {
-        external: candidate.external,
-        onProgress: (done, total) => setStep(percent(verb, done, total)),
-      })
+      await restore.mutateAsync(candidate)
       snackbar(mode === 'bring' ? 'Copia traída. Ya está todo aquí.' : 'Copia importada. Lo anterior se ha guardado por si acaso.')
       onDone?.()
     } catch (e) {

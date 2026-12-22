@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 /** Lo que entra en la app (encargo 005): lo compartido no se duplica, y la hoja «Añadir» no pierde nombres. */
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { listAttachments } from '../core/attachments'
 import type { Db } from '../core/db/types'
 import { memoryFileStore } from '../core/files/memoryStore'
 import type { FileStore } from '../core/files/types'
 import { ServicesProvider } from '../core/services'
-import { attachShared, failedText, type SharedPayload } from '../core/share'
+import { attachShared, clearPendingShare, failedText, getPendingShare, hasPendingShare, listenForShares, markShare, setPendingShare, type SharedPayload } from '../core/share'
 import { AddProvider, useAdd } from '../core/ui/AddSheet'
 import { SnackbarProvider } from '../core/ui/Snackbar'
 import { listWebLinks } from '../core/webLinks'
@@ -91,4 +91,36 @@ it('el coche viene ya elegido', async () => {
   mount(await createTestDb())
   expect(await screen.findByRole('radio', { name: 'Coche' })).toHaveAttribute('aria-checked', 'true')
   expect(screen.getByLabelText('Nombre')).toHaveValue('')
+})
+
+it('un envío nuevo no pisa al anterior: guardado uno, le toca al otro, salvo que se dejara a propósito', async () => {
+  const announce = vi.fn()
+  listenForShares(announce, () => {})
+  setPendingShare(shared(['a.jpg']))
+  const a = getPendingShare()
+  setPendingShare(shared(['b.jpg']))
+  const b = getPendingShare()
+  expect(b.files[0].name).toBe('b.jpg')
+  clearPendingShare(b)
+  expect(getPendingShare()).toBe(a)
+  await waitFor(() => expect(announce).toHaveBeenCalledTimes(1))
+  // Se ve y se sale sin guardarlo: ya no vuelve a salir solo.
+  markShare(a, true)
+  markShare(a, false)
+  setPendingShare(shared(['c.jpg']))
+  clearPendingShare(getPendingShare())
+  await new Promise((r) => setTimeout(r, 200))
+  expect(announce).toHaveBeenCalledTimes(1)
+  clearPendingShare(a)
+  expect(hasPendingShare()).toBe(false)
+})
+
+it('lo escrito se recupera aunque antes se haya abierto otra vez «Añadir»', async () => {
+  mount(await createTestDb())
+  fireEvent.change(await screen.findByLabelText('Nombre'), { target: { value: 'Moto roja' } })
+  act(() => screen.getByRole('button', { name: 'Cerrar' }).click())
+  act(() => screen.getByText('Abrir').click())
+  expect(screen.getByLabelText('Nombre')).toHaveValue('')
+  act(() => screen.getByText('Recuperar').click())
+  expect(screen.getByLabelText('Nombre')).toHaveValue('Moto roja')
 })

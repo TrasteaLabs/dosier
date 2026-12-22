@@ -1,7 +1,9 @@
 package com.trastealabs.dosier;
 
 import android.content.ContentResolver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -21,6 +23,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -37,6 +40,10 @@ public class ShareTargetPlugin extends Plugin {
     private static final String TAG = "ShareTarget";
     /** Si copiar tarda más de esto, la web lo dice («Recibiendo…»). */
     private static final long SLOW_MS = 700;
+    /** Cada envío lleva su marca, y aquí queda la del último guardado: si Android cierra la app justo después, no se repite. */
+    private static final String EXTRA_ID = "com.trastealabs.dosier.SHARE_ID";
+    private static final String PREFS = "share";
+    private static final String DONE = "done";
 
     /** De uno en uno y fuera del hilo principal: diez fotos grandes dejaban la pantalla congelada. */
     private final ExecutorService copier = Executors.newSingleThreadExecutor();
@@ -53,14 +60,31 @@ public class ShareTargetPlugin extends Plugin {
     @Override
     protected void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
+        // MainActivity guarda el envío en curso, para ofrecerlo otra vez si Android cierra la app antes de guardarlo.
+        if (isShare(intent) && getActivity() != null) getActivity().setIntent(intent);
         handleIntent(intent);
     }
 
     /** La web lo llama al terminar de procesar un envío, para no repetirlo al volver a la app. */
     @PluginMethod
     public void clear(PluginCall call) {
-        if (getActivity() != null) getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
+        String id = call.getString("id");
+        if (id != null) prefs(getContext()).edit().putString(DONE, id).apply();
+        // Si ha llegado otro mientras tanto, ese sigue pendiente.
+        if (getActivity() != null && (id == null || id.equals(getActivity().getIntent().getStringExtra(EXTRA_ID)))) {
+            getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
+        }
         call.resolve();
+    }
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    /** ¿Es el último envío que se guardó? */
+    static boolean isDone(Context context, Intent intent) {
+        String id = intent.getStringExtra(EXTRA_ID);
+        return id != null && id.equals(prefs(context).getString(DONE, null));
     }
 
     /** Una foto HEIC elegida como archivo, en JPEG (la web no la puede pintar). Sin `path` si no se pudo. */
@@ -97,6 +121,8 @@ public class ShareTargetPlugin extends Plugin {
     private void handleIntent(Intent intent) {
         if (!isShare(intent) || intent == last) return;
         last = intent;
+        if (intent.getStringExtra(EXTRA_ID) == null) intent.putExtra(EXTRA_ID, UUID.randomUUID().toString());
+        String id = intent.getStringExtra(EXTRA_ID);
         String action = intent.getAction();
 
         List<Uri> uris = new ArrayList<>();
@@ -126,6 +152,7 @@ public class ShareTargetPlugin extends Plugin {
                 if (file != null) files.put(file);
             }
             JSObject data = new JSObject();
+            data.put("id", id);
             data.put("files", files);
             data.put("failed", uris.size() - files.length());
             if (text != null) data.put("text", text);

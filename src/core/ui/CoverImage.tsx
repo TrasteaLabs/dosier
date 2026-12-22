@@ -83,7 +83,7 @@ export function CoverPicker({ owner, icon, label, variant = 'avatar' }: { owner:
   async function choose(how: 'camera' | 'gallery' | 'file') {
     setSheet(false)
     try {
-      const picked = how === 'file' ? await pickFile(['image/*']) : await takePhoto(how === 'camera' ? CameraSource.Camera : CameraSource.Photos)
+      const picked = how === 'file' ? await pickFile(undefined, ['image/*']) : await takePhoto(how === 'camera' ? CameraSource.Camera : CameraSource.Photos)
       if (!picked) return
       if (!picked.mimeType.startsWith('image/')) {
         snackbar('Elige una imagen')

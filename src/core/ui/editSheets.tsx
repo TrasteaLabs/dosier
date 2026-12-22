@@ -74,7 +74,7 @@ export function FieldSheet(props: {
   return (
     <Sheet
       open={open}
-      onClose={() => close(dirty)}
+      onClose={() => !busy && close(dirty, () => setValues(values))}
       title={title}
       footer={
         <div className="add-sheet__actions">

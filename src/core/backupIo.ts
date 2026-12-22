@@ -1,22 +1,14 @@
-import { Capacitor, registerPlugin } from '@capacitor/core'
+import { Capacitor } from '@capacitor/core'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 import { FilePicker } from '@capawesome/capacitor-file-picker'
 import { memorySink, memorySource, type ByteSink, type ByteSource } from './files/bytes'
-import { fileSink, fileSource, PARTIAL_DIR } from './files/nativeIo'
+import { BackupFile, fileSink, fileSource, PARTIAL_DIR } from './files/nativeIo'
 import { formatDate } from './format'
 
 /** Entrada y salida de copias de seguridad: guardar el .zip donde se elija, elegir uno y las copias internas. */
 
 const SAFETY_DIR = 'backups'
 const KEEP_SAFETY = 3
-
-/** Plugin propio (android/app/src/main/java/.../BackupFilePlugin.java): copia archivos grandes sin pasar por la web. */
-const BackupFile = registerPlugin<{
-  /** «Guardar como» de Android: se elige el sitio y se copia allí. Si se cancela, falla con «cancelled». */
-  saveAs(o: { path: string; name: string }): Promise<void>
-  /** Trae a la carpeta de lo que está a medias un archivo elegido (content://) para poder leerlo por trozos. */
-  bring(o: { uri: string }): Promise<{ path: string }>
-}>('BackupFile')
 
 const cancelled = (e: unknown) => String(e).toLowerCase().includes('cancel')
 

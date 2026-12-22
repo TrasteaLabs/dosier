@@ -228,6 +228,14 @@ describe('reprogramar', () => {
     expect(n.scheduled().some((p) => p.id === 20261204)).toBe(false)
   })
 
+  it('el primer aviso cuenta también lo que vence justo en la primera antelación', async () => {
+    const db = await createTestDb()
+    await turnOnReminders(db, { enabled: true, offsets: ALL }, '2026-12-03')
+    const n = fakeNotifier()
+    await syncReminders(db, [module([e('itv', '2026-12-13'), e('justo', '2027-01-02', 'Seguro', 'Moto')])], n, NOW)
+    expect(n.scheduled().find((p) => p.id === 20261203)!.body).toBe('ITV · Coche y Seguro · Moto')
+  })
+
   it('al encenderlos sin nada cercano, no sale ningún primer aviso', async () => {
     const db = await createTestDb()
     await turnOnReminders(db, { enabled: true, offsets: [7] }, '2026-12-03')

@@ -4,14 +4,18 @@ import { App as CapApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { Haptics } from '@capacitor/haptics'
 import { useServices } from '../core/services'
-import { handleBack } from '../core/ui/back'
+import { handleBack, somethingOpen } from '../core/ui/back'
 import { listenForShares } from '../core/share'
 import { AddProvider } from '../core/ui/AddSheet'
+import { recoverOffered } from '../core/ui/recover'
 import { RemindersSync } from '../core/ui/RemindersSync'
 import { Scene } from '../core/ui/scene'
 import { useSnackbar } from '../core/ui/Snackbar'
 import { Icon } from '../core/ui/symbols/Icon'
 import { screenMotion } from './screenMotion'
+
+/** Cada cuánto se mira si ya se puede enseñar lo recibido de otra app. */
+const WAIT_MS = 400
 
 /** Rutas de primer nivel: en ellas se ve la barra de navegación inferior. */
 function useTopLevelPaths() {
@@ -54,8 +58,31 @@ export function AppShell() {
     }
   }, [navigate])
 
-  // Archivos compartidos desde otras apps: se abre la pantalla para elegir dónde guardarlos.
-  useEffect(() => listenForShares(() => navigate('/compartido'), () => snackbar('Recibiendo lo compartido…')), [navigate, snackbar])
+  // Archivos compartidos desde otras apps: se abre la pantalla para elegir dónde guardarlos. Con algo a medias (una
+  // hoja abierta, una importación, un «Recuperar» a la vista) se espera: cambiar de pantalla se lo llevaría.
+  useEffect(() => {
+    let waiting: ReturnType<typeof setInterval> | undefined
+    const busy = () => somethingOpen() || recoverOffered()
+    const stop = listenForShares(
+      () => {
+        clearInterval(waiting)
+        if (!busy()) return void navigate('/compartido')
+        if (somethingOpen()) snackbar('Ha llegado algo de otra app. Sale al cerrar esto.')
+        waiting = setInterval(() => {
+          if (busy()) return
+          clearInterval(waiting)
+          navigate('/compartido')
+        }, WAIT_MS)
+      },
+      () => {
+        if (!busy()) snackbar('Recibiendo lo compartido…')
+      },
+    )
+    return () => {
+      clearInterval(waiting)
+      stop()
+    }
+  }, [navigate, snackbar])
 
   const navItems = [
     { path: '/', label: 'Inicio', icon: 'home' as const, order: 0 },

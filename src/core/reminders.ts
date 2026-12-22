@@ -122,8 +122,9 @@ function reminderFor(day: string, list: UpcomingEntry[], fireAt: Date): PlannedR
 function firstReminder(all: UpcomingEntry[], now: Date, offsets: readonly number[]): PlannedReminder | null {
   const today = todayIso(now)
   const limit = addDays(today, Math.max(...offsets))
-  const list = [...new Map(withDate(all).map((e) => [e.key, e])).values()].filter((e) => e.date >= today && e.date < limit)
-  return list.length ? reminderFor(today, list, new Date(now.getTime() + CATCH_UP_MS)) : null
+  // La que vence justo en el límite tiene hoy su propio aviso: si sale este, va dentro (uno al día como mucho).
+  const list = [...new Map(withDate(all).map((e) => [e.key, e])).values()].filter((e) => e.date >= today && e.date <= limit)
+  return list.some((e) => e.date < limit) ? reminderFor(today, list, new Date(now.getTime() + CATCH_UP_MS)) : null
 }
 
 /** «Ya no hace falta»: por la clave de cada vencimiento, cuál se quitó (su fecha). Es del usuario: entra en la copia. */

@@ -20,16 +20,18 @@ export interface SharedPayload {
   title: string | null
   /** Archivos que la otra app mandó y no se pudieron leer. */
   failed: number
+  /** El envío de Android del que viene, para no volver a ofrecerlo una vez guardado. */
+  id?: string
 }
 
 interface ShareTargetPlugin {
   addListener(
     event: 'shareReceived',
-    fn: (data: { files?: SharedFile[]; failed?: number; title?: string; text?: string }) => void,
+    fn: (data: { id?: string; files?: SharedFile[]; failed?: number; title?: string; text?: string }) => void,
   ): Promise<PluginListenerHandle>
   addListener(event: 'shareSlow', fn: () => void): Promise<PluginListenerHandle>
   toJpeg(options: { path: string; name: string }): Promise<{ path?: string; name?: string }>
-  clear(): Promise<void>
+  clear(o: { id?: string }): Promise<void>
 }
 
 /** Plugin propio (android/app/src/main/java/.../ShareTargetPlugin.java). */
@@ -42,38 +44,59 @@ export async function heicToJpeg(path: string, name: string): Promise<{ path: st
 }
 
 const EMPTY: SharedPayload = { files: [], url: null, title: null, failed: 0 }
-let pending: SharedPayload = EMPTY
-/** El último envío era un texto sin enlace: no hay nada que guardar, pero se dice. */
+/** Lo recibido y sin guardar, del más antiguo al último. Un envío nuevo no quita el sitio al anterior. */
+let queue: SharedPayload[] = []
+/** Los que se han visto y se han dejado: siguen ahí, pero no se vuelven a enseñar solos. */
+const left = new WeakSet<SharedPayload>()
+/** El último envío no traía nada que guardar (un texto sin enlace, o archivos que no se pudieron leer), pero se dice. */
+let nothing: SharedPayload | null = null
 let textWithoutLink = false
+/** Quien enseña lo recibido (listenForShares). */
+let announce: () => void = () => {}
 
 export const sharedTextWithoutLink = () => textWithoutLink
 
-export const getPendingShare = () => pending
-export const hasPendingShare = () => pending.files.length > 0 || pending.url !== null
+export const getPendingShare = (): SharedPayload => nothing ?? queue.at(-1) ?? EMPTY
+export const hasPendingShare = () => !nothing && queue.length > 0
 
-export function clearPendingShare() {
-  pending = EMPTY
+/** Ya está guardado. Si queda otro que llegó antes o mientras tanto, le toca. */
+export function clearPendingShare(done: SharedPayload) {
+  queue = queue.filter((p) => p !== done)
+  nothing = null
   textWithoutLink = false
-  if (Capacitor.isNativePlatform()) void ShareTarget.clear().catch(() => {})
+  if (Capacitor.isNativePlatform()) void ShareTarget.clear({ id: done.id }).catch(() => {})
+  const next = queue.at(-1)
+  // Un momento después, cuando la hoja desde la que se ha guardado ya se ha cerrado.
+  if (next && !left.has(next)) setTimeout(() => announce(), 100)
 }
 
-/** Para la demo y las pruebas en el navegador. */
-export function setPendingShare(p: Partial<SharedPayload>) {
-  pending = { ...EMPTY, ...p }
+/** Se ha llegado a la pantalla de lo recibido (`seen`) o se ha salido de ella sin guardarlo. */
+export function markShare(p: SharedPayload, seen: boolean) {
+  if (seen) left.delete(p)
+  else if (getPendingShare() === p) left.add(p)
+}
+
+/** Lo que acaba de llegar (también para la demo y las pruebas en el navegador). */
+export function setPendingShare(p: Partial<SharedPayload>, onlyText = false) {
+  const share = { ...EMPTY, ...p }
+  const empty = !share.files.length && !share.url
+  nothing = empty ? share : null
+  if (!empty) queue.push(share)
+  textWithoutLink = onlyText
 }
 
 /**
  * Escucha los envíos desde otras apps (`onSlow`, si copiar lo recibido está tardando). Devuelve la función para dejar
  * de escuchar.
  */
-export function listenForShares(onShare: (payload: SharedPayload) => void, onSlow: () => void): () => void {
+export function listenForShares(onShare: () => void, onSlow: () => void): () => void {
+  announce = onShare
   if (!Capacitor.isNativePlatform()) return () => {}
-  const handle = ShareTarget.addListener('shareReceived', ({ files, failed = 0, title, text }) => {
+  const handle = ShareTarget.addListener('shareReceived', ({ id, files, failed = 0, title, text }) => {
     const url = text ? findUrl(text) : null
     if (!files?.length && !url && !text?.trim() && !failed) return
-    pending = { files: files ?? [], url, title: title?.trim() || null, failed }
-    textWithoutLink = !files?.length && !url && !failed
-    onShare(pending)
+    setPendingShare({ id, files: files ?? [], url, title: title?.trim() || null, failed }, !files?.length && !url && !failed)
+    onShare()
   })
   const slow = ShareTarget.addListener('shareSlow', onSlow)
   return () => {

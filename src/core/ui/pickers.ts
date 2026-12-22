@@ -49,13 +49,15 @@ export async function takePhoto(source: CameraSource): Promise<PickedFile | null
   }
 }
 
-export async function pickFile(types: string[] = ['application/pdf', 'image/*']): Promise<PickedFile | null> {
+/** `onPreparing` avisa de que ya se ha elegido, pero tarda un poco (una foto HEIC se pasa a JPEG). */
+export async function pickFile(onPreparing?: () => void, types: string[] = ['application/pdf', 'image/*']): Promise<PickedFile | null> {
   try {
     const { files } = await FilePicker.pickFiles({ types, limit: 1 })
     const f = files[0]
     if (!f) return null
     const mimeType = f.mimeType || 'application/octet-stream'
     if (f.path && (/^image\/hei[cf]/i.test(mimeType) || /\.hei[cf]$/i.test(f.name))) {
+      onPreparing?.()
       const jpeg = await heicToJpeg(f.path, f.name).catch(() => null)
       if (jpeg) return { fileName: jpeg.name, mimeType: 'image/jpeg', source: { kind: 'path', path: jpeg.path } }
     }

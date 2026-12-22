@@ -263,7 +263,11 @@ export function PapersSection({
         onClose={() => {
           const was = editing
           setEditing(null)
-          if (was && (form.title !== was.title || form.kind !== was.kind)) notice(() => setEditing(was))
+          if (was && (form.title !== was.title || form.kind !== was.kind))
+            notice(() => {
+              setForm(form)
+              setEditing(was)
+            })
         }}
         title="Papel"
         sheet

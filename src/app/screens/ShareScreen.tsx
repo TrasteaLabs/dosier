@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { formatBytes } from '../../core/attachments'
 import { useDbMutation, useDbQuery, useServices } from '../../core/services'
 import type { SearchHit } from '../../core/modules/types'
-import { attachShared, clearPendingShare, failedText, getPendingShare, hasPendingShare, sharedTextWithoutLink } from '../../core/share'
+import { attachShared, clearPendingShare, failedText, getPendingShare, hasPendingShare, markShare, sharedTextWithoutLink } from '../../core/share'
 import { titleFromUrl } from '../../core/webLinks'
 import { useAdd } from '../../core/ui/AddSheet'
 import { Button, EmptyState, ListGroup, ListItem, SectionHeader } from '../../core/ui/components'
@@ -34,13 +34,18 @@ function ShareContent() {
   const count = shared.files.length + (shared.url ? 1 : 0)
   const missing = failedText(shared)
 
-  const openAdd = () => add({ shared, replace: true, onSaved: () => clearPendingShare() })
+  const openAdd = () => add({ shared, replace: true, onSaved: () => clearPendingShare(shared) })
   useEffect(() => {
     if (hasPendingShare()) openAdd()
     // Con la hoja «Añadir» encima, el aviso de la pantalla no se ve.
     if (missing && count) snackbar(missing)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al llegar
   }, [])
+
+  useEffect(() => {
+    markShare(shared, true)
+    return () => markShare(shared, false)
+  }, [shared])
 
   const { data: hits = [] } = useDbQuery(
     ['share-search', terms.join(' ')],
@@ -56,9 +61,9 @@ function ShareContent() {
   async function addTo(hit: SearchHit) {
     try {
       await attach.mutateAsync(hit)
-      clearPendingShare()
       snackbar(`Añadido a «${hit.title}»`)
       navigate(hit.to, { replace: true })
+      clearPendingShare(shared)
     } catch {
       snackbar('No se pudo guardar')
     }

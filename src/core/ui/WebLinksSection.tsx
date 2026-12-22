@@ -16,8 +16,8 @@ export function useWebLinks(owner: Owner) {
 /** Hoja para añadir o cambiar un enlace web (la dirección y, si se quiere, un título). */
 export function WebLinkSheet({ owner, open, onClose, editing }: { owner: Owner; open: boolean; onClose: () => void; editing?: WebLink | null }) {
   const snackbar = useSnackbar()
-  const save = useDbMutation(async ({ db }, v: { url: string; title: string }) => {
-    if (editing) await updateWebLink(db, editing.id, v)
+  const save = useDbMutation(async ({ db }, { id, ...v }: { id?: string; url: string; title: string }) => {
+    if (id) await updateWebLink(db, id, v)
     else await addWebLink(db, owner, v)
   })
   const remove = useDbMutation(({ db }, id: string) => removeWebLink(db, id))
@@ -33,7 +33,7 @@ export function WebLinkSheet({ owner, open, onClose, editing }: { owner: Owner; 
       ]}
       initial={{ url: editing?.url ?? '', title: editing?.title ?? '' }}
       validate={(v): Record<string, string> => (normalizeUrl(v.url) ? {} : { url: 'Escribe una dirección web, por ejemplo fabricante.es/manual' })}
-      onSave={(v) => save.mutateAsync({ url: v.url, title: v.title })}
+      onSave={(v) => save.mutateAsync({ id: editing?.id, url: v.url, title: v.title })}
       onRemove={
         editing
           ? async () => {

@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 import { base64ToBytes, bytesToBase64, CHUNK, concatBytes, memorySink, memorySource, type ByteSink, type ByteSource } from './bytes'
 
@@ -8,6 +8,16 @@ import { base64ToBytes, bytesToBase64, CHUNK, concatBytes, memorySink, memorySou
  */
 
 const native = () => Capacitor.isNativePlatform()
+
+/** Plugin propio (android/app/src/main/java/.../BackupFilePlugin.java): archivos grandes sin pasarlos por la web. */
+export const BackupFile = registerPlugin<{
+  /** «Guardar como» de Android: se elige el sitio y se copia allí. Si se cancela, falla con «cancelled». */
+  saveAs(o: { path: string; name: string }): Promise<void>
+  /** Trae a la carpeta de lo que está a medias un archivo elegido (content://) para poder leerlo por trozos. */
+  bring(o: { uri: string }): Promise<{ path: string }>
+  /** Un trozo de un archivo de la app, en base64. */
+  read(o: { path: string; offset: number; length: number }): Promise<{ data: string }>
+}>('BackupFile')
 
 /** Escribe bytes en un archivo por trozos. */
 export async function writeBytes(path: string, bytes: Uint8Array, directory: Directory): Promise<void> {
@@ -54,19 +64,19 @@ async function readWebFile(path: string, directory: Directory): Promise<Uint8Arr
 }
 
 /**
- * Lo que se pide al plugin en cada lectura, y cuántas a la vez. Su lectura con posición se vuelve mucho más lenta
- * cuanto mayor es el trozo (3 MB de una vez tardan seis veces más que en trozos de 128 KB).
+ * Cuánto se pide en cada viaje al plugin, y cuántos a la vez: el puente con la web va mucho más lento cuanto mayor es
+ * el mensaje (3 MB de una vez tardan unas seis veces más que en trozos pequeños).
  */
 const READ_PIECE = 128 * 1024
 const READS_AT_ONCE = 4
 
 /**
- * Un archivo de la app para leerlo por trozos. En el móvil, cada lectura pide al plugin solo su trozo: pedirlo por el
- * servidor del WebView con `Range` trae el archivo entero (Capacitor ignora dónde empieza).
+ * Un archivo de la app para leerlo por trozos. En el móvil lee el plugin propio: el servidor del WebView ignora dónde
+ * empieza el trozo, y el plugin de archivos, pasados los 2 GB, lee otra vez desde el principio.
  */
 export async function fileSource(path: string, directory: Directory): Promise<ByteSource> {
   if (!native()) return memorySource(await readWebFile(path, directory))
-  const { size } = await Filesystem.stat({ path, directory })
+  const { size, uri } = await Filesystem.stat({ path, directory })
   return {
     size,
     async read(offset, length) {
@@ -76,13 +86,8 @@ export async function fileSource(path: string, directory: Directory): Promise<By
       for (let at = offset; at < end; at += READ_PIECE) starts.push(at)
       const pieces: Uint8Array[] = []
       for (let i = 0; i < starts.length; i += READS_AT_ONCE) {
-        const read = await Promise.all(
-          starts.slice(i, i + READS_AT_ONCE).map(async (at) => {
-            const { data } = await Filesystem.readFile({ path, directory, offset: at, length: Math.min(READ_PIECE, end - at) })
-            return base64ToBytes(data as string)
-          }),
-        )
-        pieces.push(...read)
+        const read = starts.slice(i, i + READS_AT_ONCE).map((at) => BackupFile.read({ path: uri, offset: at, length: Math.min(READ_PIECE, end - at) }))
+        for (const { data } of await Promise.all(read)) pieces.push(base64ToBytes(data))
       }
       return concatBytes(pieces)
     },

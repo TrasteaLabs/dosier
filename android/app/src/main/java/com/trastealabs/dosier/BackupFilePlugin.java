@@ -6,6 +6,7 @@ import android.content.ContentResolver;
 import android.content.Intent;
 import android.net.Uri;
 import android.provider.DocumentsContract;
+import android.util.Base64;
 import android.util.Log;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSObject;
@@ -20,6 +21,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.RandomAccessFile;
 
 /**
  * Saca y trae el .zip de la copia de seguridad sin pasarlo por la parte web (decisión 0018): «Guardar como» de Android
@@ -65,8 +67,9 @@ public class BackupFilePlugin extends Plugin {
             ContentResolver resolver = getContext().getContentResolver();
             try {
                 File file = new File(Uri.parse(call.getString("path")).getPath());
+                // «wt» vacía antes el archivo: al guardar encima de una copia mayor, quedaría la cola de la vieja.
                 long copied;
-                try (InputStream in = new FileInputStream(file); OutputStream out = resolver.openOutputStream(target, "w")) {
+                try (InputStream in = new FileInputStream(file); OutputStream out = resolver.openOutputStream(target, "wt")) {
                     if (out == null) throw new IOException("No se puede escribir ahí");
                     copied = copy(in, out);
                     out.flush();
@@ -116,6 +119,28 @@ public class BackupFilePlugin extends Plugin {
                 call.reject("No se pudo leer el archivo: " + e.getMessage(), e);
             }
         }).start();
+    }
+
+    /** Un trozo de un archivo de la app, en base64. La posición puede pasar de 2 GB. */
+    @PluginMethod
+    public void read(PluginCall call) {
+        String path = call.getString("path");
+        if (path == null) {
+            call.reject("Falta el archivo");
+            return;
+        }
+        long offset = call.getData().optLong("offset", 0);
+        try (RandomAccessFile file = new RandomAccessFile(new File(Uri.parse(path).getPath()), "r")) {
+            byte[] part = new byte[(int) Math.max(0, Math.min(call.getData().optLong("length", 0), file.length() - offset))];
+            file.seek(offset);
+            file.readFully(part);
+            JSObject data = new JSObject();
+            data.put("data", Base64.encodeToString(part, Base64.NO_WRAP));
+            call.resolve(data);
+        } catch (IOException e) {
+            Log.e(TAG, "No se pudo leer el archivo", e);
+            call.reject("No se pudo leer el archivo: " + e.getMessage(), e);
+        }
     }
 
     private static long copy(InputStream in, OutputStream out) throws IOException {

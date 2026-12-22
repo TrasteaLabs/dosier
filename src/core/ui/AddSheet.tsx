@@ -75,10 +75,21 @@ const HOW: { id: How; label: string; icon: IconName }[] = [
   { id: 'scan', label: 'Escanear', icon: 'document_scanner' },
 ]
 
-function pick(how: How): Promise<PickedFile | null> {
+function pick(how: How, onPreparing: () => void): Promise<PickedFile | null> {
   if (how === 'scan') return scanDocument()
-  if (how === 'file') return pickFile()
+  if (how === 'file') return pickFile(onPreparing)
   return takePhoto(how === 'camera' ? CameraSource.Camera : CameraSource.Photos)
+}
+
+/** Lo que hay en la hoja, para volver a ponerlo si se cierra sin guardar. */
+interface Draft {
+  options: AddOptions
+  kindId: string | null
+  name: string
+  captured: QuickFile[]
+  url: string | null
+  variant: string | null
+  started: { files: QuickFile[]; name: string }
 }
 
 function AddSheet({ options, onClose, onReopen }: { options: AddOptions | null; onClose: () => void; onReopen: (o: AddOptions) => void }) {
@@ -94,17 +105,42 @@ function AddSheet({ options, onClose, onReopen }: { options: AddOptions | null; 
   const [url, setUrl] = useState<string | null>(null)
   const [variant, setVariant] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  /** Preparando un archivo ya elegido (una foto HEIC se pasa a JPEG): hasta que llegue no se guarda sin él. */
+  const [preparing, setPreparing] = useState(false)
   const notice = useRecoverNotice()
-  const recovering = useRef(false)
+  const recovered = useRef<Draft | null>(null)
+  const shown = useRef<AddOptions | null>(null)
   /** Lo que venía ya puesto al abrirla (lo compartido desde otra app sigue en su pantalla: cerrar no lo pierde). */
-  const started = useRef<{ files: QuickFile[]; name: string }>({ files: [], name: '' })
+  const started = useRef<Draft['started']>({ files: [], name: '' })
+
+  /** Si hay algo escrito o capturado, ofrece recuperarlo tal como está ahora. */
+  const offer = (from: AddOptions) => {
+    const added = (!!name.trim() && name !== started.current.name) || captured.some((c) => !started.current.files.includes(c))
+    if (!added) return
+    const draft: Draft = { options: { ...from }, kindId, name, captured, url, variant, started: started.current }
+    notice(() => {
+      recovered.current = draft
+      onReopen(draft.options)
+    })
+  }
 
   // Al abrir: qué es (el pedido, o el de la pantalla) y lo compartido.
   useEffect(() => {
+    const previous = shown.current
+    shown.current = options
     if (!options) return
-    // Recuperada: se queda con lo que tenía.
-    if (recovering.current) {
-      recovering.current = false
+    // Se abre otra vez con la hoja ya abierta: lo que había no se pierde.
+    if (previous) offer(previous)
+    setPreparing(false)
+    const draft = recovered.current
+    recovered.current = null
+    if (draft?.options === options) {
+      setKindId(draft.kindId)
+      setVariant(draft.variant)
+      setCaptured(draft.captured)
+      setUrl(draft.url)
+      setName(draft.name)
+      started.current = draft.started
       return
     }
     const offered = kinds.filter((k) => !k.onlyWhenAsked)
@@ -142,42 +178,42 @@ function AddSheet({ options, onClose, onReopen }: { options: AddOptions | null; 
     null,
   )
   const close = () => {
-    const o = options
-    const added = (!!name.trim() && name !== started.current.name) || captured.some((c) => !started.current.files.includes(c))
-    if (o && added && !busy) {
-      notice(() => {
-        recovering.current = true
-        onReopen(o)
-      })
-    }
+    // Guardando no se cierra: si falla, lo capturado sigue ahí.
+    if (busy) return
+    if (options) offer(options)
     onClose()
   }
   const empty = !name.trim() && captured.length === 0 && !url
+  const blocked = empty || busy || preparing
 
   async function capture(how: How) {
     try {
-      const picked = await pick(how)
+      const picked = await pick(how, () => {
+        setPreparing(true)
+        snackbar('Preparando la foto…')
+      })
       if (picked) setCaptured((c) => [...c, fromPicked(picked)])
     } catch (e) {
       snackbar(scannerNotReady(e) ?? 'No se pudo abrir el archivo')
+    } finally {
+      setPreparing(false)
     }
   }
 
   async function submit(later: boolean) {
-    if (empty || busy || !kind) return
+    if (blocked || !kind) return
     setBusy(true)
     try {
       const to = await save.mutateAsync(later)
       if (Capacitor.isNativePlatform()) void Haptics.notification({ type: NotificationType.Success }).catch(() => {})
       const o = options
       onClose()
-      o?.onSaved?.(to)
       if (later) {
         // Desde una pantalla de paso (lo recibido de otra app) no se queda en ella.
         if (o?.replace) navigate('/', { replace: true })
         snackbar('Guardado en «Por completar»', { label: 'Abrir', onClick: () => navigate(to) })
-      }
-      else navigate(to, { replace: o?.replace })
+      } else navigate(to, { replace: o?.replace })
+      o?.onSaved?.(to)
     } catch {
       snackbar('No se pudo guardar')
     } finally {
@@ -193,10 +229,10 @@ function AddSheet({ options, onClose, onReopen }: { options: AddOptions | null; 
       title="Añadir"
       footer={
         <div className="add-sheet__actions">
-          <Button variant="outlined" onClick={() => submit(true)} disabled={empty || busy}>
+          <Button variant="outlined" onClick={() => submit(true)} disabled={blocked}>
             Completar luego
           </Button>
-          <Button variant="filled" onClick={() => submit(false)} disabled={empty || busy}>
+          <Button variant="filled" onClick={() => submit(false)} disabled={blocked}>
             Guardar
           </Button>
         </div>

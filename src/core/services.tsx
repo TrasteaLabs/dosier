@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isRestoring } from './backup'
 import type { Db } from './db/types'
 import type { FileStore } from './files/types'
 import type { AppModule } from './modules/types'
@@ -38,7 +39,10 @@ export function useDbMutation<A, R>(fn: (s: Services, args: A) => Promise<R>, fa
   const snackbar = useSnackbar()
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (args: A) => fn(services, args),
+    mutationFn: (args: A) => {
+      if (isRestoring()) return Promise.reject(new Error('Se está importando una copia'))
+      return fn(services, args)
+    },
     onSuccess: () => client.invalidateQueries(),
     onError: (e) => {
       console.error(e)

@@ -197,6 +197,19 @@ let restoring = 0
 export const isRestoring = () => restoring > 0
 
 /**
+ * Una importación de principio a fin, también la copia de lo de ahora. Mientras dura no se guarda nada más
+ * (useDbMutation): lo que entrara después de esa copia lo borraría la importación.
+ */
+export async function whileRestoring<T>(fn: () => Promise<T>): Promise<T> {
+  restoring++
+  try {
+    return await fn()
+  } finally {
+    restoring--
+  }
+}
+
+/**
  * Sustituye todos los datos por los de la copia. Todo o nada: si algo falla, la base de datos y los archivos quedan
  * como estaban. Los archivos se escriben antes, sin tocar nunca uno que ya exista, y los que sobran se borran después.
  * `external`: la copia viene de fuera de la app, así que pasa a ser la última copia hecha.

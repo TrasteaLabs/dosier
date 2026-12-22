@@ -12,6 +12,8 @@ import type { FileStore } from './files/types'
 const DAY = 24 * 60 * 60 * 1000
 
 const TEMP_DIRS: { path: string; directory: Directory }[] = [
+  // Los .zip de la copia que dejaba aquí la 0.6.
+  { path: 'exports', directory: Directory.Cache },
   { path: 'shared', directory: Directory.Cache },
   { path: 'scans', directory: Directory.Cache },
   { path: PARTIAL_DIR, directory: Directory.Cache },

@@ -173,7 +173,7 @@ export function ExtraSheet(props: {
   return (
     <Sheet
       open={open}
-      onClose={() => close(dirty)}
+      onClose={() => close(dirty, () => setRows(rows))}
       title="Datos propios"
       footer={
         <div className="add-sheet__actions">

@@ -1,6 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
+/** ms: lo que se queda un aviso que, sin tocarlo, pierde algo. */
+export const LONG_MS = 12_000
+
 interface SnackbarMessage {
   id: number
   text: string
@@ -31,7 +34,7 @@ export function SnackbarProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!msg) return
-    timer.current = setTimeout(() => setMsg(null), msg.action?.long ? 12_000 : msg.action ? 6000 : 3500)
+    timer.current = setTimeout(() => setMsg(null), msg.action?.long ? LONG_MS : msg.action ? 6000 : 3500)
     return () => clearTimeout(timer.current)
   }, [msg])
 

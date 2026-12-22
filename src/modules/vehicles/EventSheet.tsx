@@ -95,11 +95,16 @@ export function EventSheet(props: {
 
   // La próxima ITV se propone con la fecha de la que se acaba de pasar, y se puede cambiar. Si ya hay
   // apuntada una más reciente, esta es historia y la próxima no cambia; y nunca se propone adelantarla.
-  const { data: lastItv } = useDbQuery(['vehicle-last-itv', vehicleId], ({ db }) => lastItvOn(db, vehicleId))
-  const newerItv = type === 'itv' && !editing && lastItv && values.date && lastItv > values.date ? lastItv : null
-  const fromPassed = type === 'itv' && !editing && values.date && !newerItv ? nextItvDate(vehicle.details, values.date) : ''
-  const kept = !!fromPassed && !!vehicle.details.nextItv && vehicle.details.nextItv > fromPassed
-  const proposedItv = kept ? vehicle.details.nextItv! : fromPassed
+  const { data: lastItv } = useDbQuery(['vehicle-last-itv', vehicleId, event?.id], ({ db }) => lastItvOn(db, vehicleId, event?.id))
+  const newerItv = type === 'itv' && lastItv && values.date && lastItv > values.date ? lastItv : null
+  const fromPassed = type === 'itv' && values.date && !newerItv ? nextItvDate(vehicle.details, values.date) : ''
+  // Al corregir la ITV que puso la próxima, se parte de la que había antes de ella: la suya puede ser justo el error.
+  const wasItv = event?.type === 'itv'
+  const own = wasItv && !!event.itvSet && event.itvSet === vehicle.details.nextItv
+  const hadItv = own ? event.itvBefore : vehicle.details.nextItv
+  const sameItv = wasItv && values.date === event.date
+  const kept = sameItv || (!!fromPassed && !!hadItv && hadItv > fromPassed)
+  const proposedItv = sameItv ? (vehicle.details.nextItv ?? '') : kept ? hadItv! : fromPassed
   const nextItv = itvTouched ? values.nextItv : proposedItv
 
   const set = (k: keyof Values) => (v: string) => {
@@ -109,7 +114,7 @@ export function EventSheet(props: {
 
   const save = useDbMutation(async ({ db }, p: { input: EventInput; nextItv: string | null }) => {
     if (editing) {
-      await updateEvent(db, event!.id, p.input)
+      await updateEvent(db, event!.id, p.input, p.nextItv)
       return event!.id
     }
     return p.input.type === 'itv' ? addItvPassed(db, vehicleId, p.input, p.nextItv) : addEvent(db, vehicleId, p.input)
@@ -152,7 +157,7 @@ export function EventSheet(props: {
     }
     setBusy(true)
     try {
-      const id = await save.mutateAsync({ input, nextItv: (!newerItv && nextItv) || null })
+      const id = await save.mutateAsync({ input, nextItv: (!newerItv && (itvTouched || !sameItv) && nextItv) || null })
       finish()
       onSaved?.(id, type)
     } catch {
@@ -170,10 +175,21 @@ export function EventSheet(props: {
   const hidden = info && !editing ? ALL_FIELDS.filter((f) => !has(f)) : []
 
   const choosing = !type
+  const initialValues = started.current
   return (
     <Sheet
       open={open}
-      onClose={() => close(JSON.stringify(values) !== started.current || type !== (event?.type ?? initialType ?? null))}
+      onClose={() => {
+        // Guardando no se cierra: si falla, lo escrito sigue ahí.
+        if (busy) return
+        close(JSON.stringify(values) !== started.current || type !== (event?.type ?? initialType ?? null), () => {
+          setType(type)
+          setValues(values)
+          setShowAll(showAll)
+          setItvTouched(itvTouched)
+          started.current = initialValues
+        })
+      }}
       title={choosing ? 'Apuntar' : editing ? 'Corregir el apunte' : info!.label}
       footer={
         choosing ? undefined : (
@@ -205,7 +221,7 @@ export function EventSheet(props: {
           </button>
           <TextField label="Fecha" type="date" value={values.date} error={errors.date} onChange={(e) => set('date')(e.target.value)} />
           {newerItv && (
-            <p className="section-note">Ya hay una ITV más reciente, la del {formatDate(newerItv)}. La próxima no cambia.</p>
+            <p className="section-note">Ya hay una ITV más reciente, la del {formatDate(newerItv)}. {own ? 'La próxima será la suya.' : 'La próxima no cambia.'}</p>
           )}
           {has('title') && (
             <TextField label={TITLE_LABEL[type] ?? 'Qué se ha hecho'} value={values.title} onChange={(e) => set('title')(e.target.value)} />
@@ -224,7 +240,7 @@ export function EventSheet(props: {
               onChange={(e) => set('place')(e.target.value)}
             />
           )}
-          {type === 'itv' && !editing && !newerItv && (
+          {type === 'itv' && !newerItv && (
             <TextField
               label="Próxima ITV"
               type="date"

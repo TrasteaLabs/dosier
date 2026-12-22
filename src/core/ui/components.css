@@ -630,11 +630,6 @@
 .field__input[type='date']::-webkit-calendar-picker-indicator {
   opacity: 0.6;
 }
-@media (prefers-color-scheme: dark) {
-  .field__input[type='date']::-webkit-calendar-picker-indicator {
-    filter: invert(1);
-  }
-}
 
 /* ═════════ Diálogos (M3, opacos) ═════════ */
 

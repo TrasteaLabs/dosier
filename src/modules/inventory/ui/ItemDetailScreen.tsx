@@ -13,6 +13,8 @@ import { useSnackbar } from '../../../core/ui/Snackbar'
 import { Icon } from '../../../core/ui/symbols/Icon'
 import { Page, TopAppBar } from '../../../core/ui/TopAppBar'
 import { useWebLinks, WebLinkSheet, WebLinksSection } from '../../../core/ui/WebLinksSection'
+import { useOpenFromLink } from '../../../core/ui/openFromLink'
+import { useToday } from '../../../core/ui/today'
 import { daysBetween, todayIso } from '../../../core/util'
 import { inventoryConfig } from '../config'
 import {
@@ -96,7 +98,8 @@ export function ItemDetailScreen() {
   const snackbar = useSnackbar()
   const confirm = useConfirm()
   const [sheet, setSheet] = useState<SheetKey | null>(null)
-  const today = todayIso()
+  useOpenFromLink((key) => setSheet(key as SheetKey))
+  const today = useToday()
   const owner = { module: 'inventory', type: 'item', id }
   usePhotoScene(owner, null)
   useRememberOpened(owner)

@@ -102,6 +102,12 @@ export interface UpcomingEntry {
   dueText?: string
   /** Si vence por uso pero también tiene fecha, esa fecha: es con la que avisa el móvil. */
   remindDate?: string
+  /** Vence por uso y ya le toca (los que tienen fecha se miran por ella). */
+  overdue?: boolean
+  /** Qué vencimiento es, para «Ya no hace falta»: si cambia, vuelve a avisar. Sin él, es la fecha. */
+  mark?: string
+  /** Dónde se pone al día cuando ya ha vencido: su ficha, con la hoja de la fecha abierta. */
+  renew?: { label: string; to: string }
 }
 
 /** Cómo se muestra una ficha a la que apunta un enlace. */

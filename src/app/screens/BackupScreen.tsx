@@ -11,7 +11,8 @@ import { useConfirm } from '../../core/ui/Dialog'
 import { useSnackbar } from '../../core/ui/Snackbar'
 import { useScene } from '../../core/ui/scene'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
-import { localDay, todayIso } from '../../core/util'
+import { useToday } from '../../core/ui/today'
+import { localDay } from '../../core/util'
 import { backupModules } from '../modules'
 import { backupErrorText, percent } from './backupText'
 import { useBackupImport } from './useBackupImport'
@@ -27,7 +28,7 @@ export function BackupScreen() {
   const [exporting, setExporting] = useState<string | null>(null)
   const importer = useBackupImport('replace')
   const busy = exporting !== null || importer.busy
-  const today = todayIso()
+  const today = useToday()
 
   const { data: lastBackup } = useDbQuery(['settings', LAST_BACKUP_KEY], ({ db }) => getSetting<string | null>(db, LAST_BACKUP_KEY, null))
   const { data: safety = [] } = useDbQuery(['backup', 'safety'], () => listSafetyCopies())

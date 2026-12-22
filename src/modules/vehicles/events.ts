@@ -339,6 +339,9 @@ export async function upcomingNext(db: Db, today: string, days: number): Promise
       title: vehicleTitle({ name: r.v_name, brand: r.v_brand, model: r.v_model, createdAt: r.v_created_at }),
       icon: info.icon,
       to: `/vehiculos/${e.vehicleId}`,
+      mark: `${e.nextDate ?? ''}|${e.nextKm ?? ''}`,
+      // El mantenimiento se pone al día apuntándolo: el apunte nuevo sustituye a este.
+      renew: { label: 'Apuntar lo hecho', to: `/vehiculos/${e.vehicleId}?dato=apuntar&tipo=${e.type}` },
     }
     const left = e.nextKm != null && r.odometer_km != null ? e.nextKm - r.odometer_km : null
     const byKm = left != null && left <= NEXT_KM_NOTICE
@@ -348,7 +351,7 @@ export async function upcomingNext(db: Db, today: string, days: number): Promise
       out.push({ ...base, date: e.nextDate })
     } else if (kmFirst) {
       const state = left > 0 ? `faltan ${formatInt(left)} km` : left === 0 ? 'ya toca' : `pasado por ${formatInt(-left)} km`
-      out.push({ ...base, date: today, dueText: `a los ${formatInt(e.nextKm!)} km · ${state}`, remindDate: e.nextDate ?? undefined })
+      out.push({ ...base, date: today, dueText: `a los ${formatInt(e.nextKm!)} km · ${state}`, overdue: left <= 0, remindDate: e.nextDate ?? undefined })
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key))

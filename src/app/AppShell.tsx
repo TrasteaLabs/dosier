@@ -37,12 +37,13 @@ export function AppShell() {
     document.body.classList.toggle('has-nav', showNav)
   }, [showNav])
 
-  // Botón «atrás» de Android: primero cierra hojas y diálogos; luego navega; en el inicio, sale.
+  // Botón «atrás» de Android: primero cierra hojas y diálogos; luego navega; en el inicio, minimiza (cerrarla del todo
+  // cortaría lo que quede a medias, como reprogramar los avisos tras un cambio).
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return
     const sub = CapApp.addListener('backButton', () => {
       if (handleBack()) return
-      if (window.location.pathname === '/') void CapApp.exitApp()
+      if (window.location.pathname === '/') void CapApp.minimizeApp()
       else if (window.history.state?.idx > 0) navigate(-1)
       else navigate('/', { replace: true })
     })

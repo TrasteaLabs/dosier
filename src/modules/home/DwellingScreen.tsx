@@ -8,11 +8,11 @@ import { TextArea, TextField } from '../../core/ui/fields'
 import { Icon } from '../../core/ui/symbols/Icon'
 import { useRecoverNotice } from '../../core/ui/recover'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
-import { todayIso } from '../../core/util'
+import { useToday } from '../../core/ui/today'
 import { DWELLING_OWNER, getDwelling, saveDwelling, type Dwelling } from './dwelling'
 
 export function DwellingScreen() {
-  const today = todayIso()
+  const today = useToday()
   const { data } = useDbQuery(['dwelling'], ({ db }) => getDwelling(db))
   const save = useDbMutation(({ db }, d: Dwelling) => saveDwelling(db, d))
   const notice = useRecoverNotice()

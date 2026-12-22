@@ -15,7 +15,8 @@ import { useSnackbar } from '../../core/ui/Snackbar'
 import { Icon } from '../../core/ui/symbols/Icon'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
 import { useWebLinks, WebLinkSheet, WebLinksSection } from '../../core/ui/WebLinksSection'
-import { todayIso } from '../../core/util'
+import { useOpenFromLink } from '../../core/ui/openFromLink'
+import { useToday } from '../../core/ui/today'
 import {
   deleteItem,
   deletedAtOf,
@@ -111,8 +112,14 @@ export function VehicleDetailScreen() {
   const snackbar = useSnackbar()
   const confirm = useConfirm()
   const add = useAdd()
-  const today = todayIso()
+  const today = useToday()
   const [sheet, setSheet] = useState<SheetKey | null>(null)
+  /** Lo que se apunta desde «Lo que vence»: ya elegido. */
+  const [linkedType, setLinkedType] = useState<EventType>()
+  useOpenFromLink((key, params) => {
+    setLinkedType((params.get('tipo') as EventType | null) ?? undefined)
+    setSheet(key as SheetKey)
+  })
   const owner = vehicleRef(id)
   usePhotoScene(owner, null)
   useRememberOpened(owner)
@@ -359,13 +366,16 @@ export function VehicleDetailScreen() {
 
         <AddDataButton onClick={() => setSheet('add')} />
       </Page>
-      <Fab icon="edit_note" label="Apuntar" onClick={() => setSheet('apuntar')} />
+      <Fab icon="edit_note" label="Apuntar" onClick={() => {
+        setLinkedType(undefined)
+        setSheet('apuntar')
+      }} />
 
       <EventSheet
         open={sheet === 'apuntar' || sheet === 'km'}
         onClose={close}
         vehicle={data.vehicle}
-        initialType={sheet === 'km' ? 'odometer' : undefined}
+        initialType={sheet === 'km' ? 'odometer' : linkedType}
         places={data.places}
         onSaved={onEventSaved}
       />

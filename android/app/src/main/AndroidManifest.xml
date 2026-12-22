@@ -55,6 +55,15 @@
         <receiver
             android:name=".UpdateInstallReceiver"
             android:exported="false" />
+
+        <!-- El aviso de hoy que se perdió con el móvil apagado (encargo 005). -->
+        <receiver
+            android:name=".MissedReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 
     <!-- Avisos de vencimientos (encargo 003): alarmas no exactas. El plugin de avisos pide el permiso de

@@ -213,6 +213,7 @@ export const vehiclesModule: AppModule = {
         title: d.vehicleName,
         icon: d.kind === 'itv' ? ('directions_car' as const) : ('verified_user' as const),
         to: `/vehiculos/${d.vehicleId}`,
+        renew: { label: 'Poner la fecha nueva', to: `/vehiculos/${d.vehicleId}?dato=${d.kind}` },
       })),
       ...warranties.map((i) => ({
         key: `vehicles:warranty:${i.id}`,
@@ -221,6 +222,7 @@ export const vehiclesModule: AppModule = {
         title: i.kind === 'vehicle' ? vehicleTitle(i) : displayName(i.name, i.createdAt, 'm'),
         icon: 'verified_user' as const,
         to: i.kind === 'vehicle' ? `/vehiculos/${i.id}` : `/cosa/${i.id}`,
+        renew: { label: 'Poner la fecha nueva', to: `${i.kind === 'vehicle' ? '/vehiculos' : '/cosa'}/${i.id}?dato=warranty` },
       })),
     ]
   },

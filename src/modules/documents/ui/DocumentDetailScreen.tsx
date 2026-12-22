@@ -13,7 +13,8 @@ import { useScene } from '../../../core/ui/scene'
 import { useSnackbar } from '../../../core/ui/Snackbar'
 import { Page, TopAppBar } from '../../../core/ui/TopAppBar'
 import { useWebLinks, WebLinkSheet, WebLinksSection } from '../../../core/ui/WebLinksSection'
-import { todayIso } from '../../../core/util'
+import { useOpenFromLink } from '../../../core/ui/openFromLink'
+import { useToday } from '../../../core/ui/today'
 import { AddDataButton, AddDataSheet, Block, BlockRows, ExtraSheet, PersonDot, PersonSheet, type AddDataOption } from '../../inventory/ui/blocks'
 import {
   DOCUMENTS_MODULE,
@@ -43,8 +44,9 @@ export function DocumentDetailScreen() {
   const navigate = useNavigate()
   const snackbar = useSnackbar()
   const confirm = useConfirm()
-  const today = todayIso()
+  const today = useToday()
   const [sheet, setSheet] = useState<SheetKey | null>(null)
+  useOpenFromLink((key) => setSheet(key as SheetKey))
   const owner = documentRef(id)
   useRememberOpened(owner)
 

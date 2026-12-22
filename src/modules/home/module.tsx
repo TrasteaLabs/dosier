@@ -128,6 +128,7 @@ export const homeModule: AppModule = {
       title: displayName(i.name, i.createdAt),
       icon: 'verified_user',
       to: `/cosa/${i.id}`,
+      renew: { label: 'Poner la fecha nueva', to: `/cosa/${i.id}?dato=warranty` },
     }))
   },
 }

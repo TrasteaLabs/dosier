@@ -9,7 +9,8 @@ import { EmptyState, Fab } from '../../core/ui/components'
 import { Icon } from '../../core/ui/symbols/Icon'
 import type { IconName } from '../../core/ui/symbols/names'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
-import { daysBetween, todayIso } from '../../core/util'
+import { useToday } from '../../core/ui/today'
+import { daysBetween } from '../../core/util'
 import { listVehicles, type Vehicle } from './repo'
 
 export const vehicleIcon = (v: Pick<Vehicle['details'], 'vehicleType'>) : IconName => (v.vehicleType === 'motorcycle' ? 'two_wheeler' : 'directions_car')
@@ -41,7 +42,7 @@ export function KeyDate({ label, date, today, onClick }: { label: string; date: 
 
 export function VehiclesScreen() {
   const add = useAdd()
-  const today = todayIso()
+  const today = useToday()
   const { data } = useDbQuery(['vehicles'], async ({ db }) => ({
     vehicles: await listVehicles(db),
     covers: await listCovers(db, 'vehicles', 'vehicle'),

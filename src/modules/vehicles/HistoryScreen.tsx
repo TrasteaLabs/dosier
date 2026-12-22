@@ -6,7 +6,7 @@ import { Chip, EmptyState, Fab, ListGroup, SectionHeader, Skeleton } from '../..
 import { useScene } from '../../core/ui/scene'
 import { useSnackbar } from '../../core/ui/Snackbar'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
-import { todayIso } from '../../core/util'
+import { useToday } from '../../core/ui/today'
 import { EVENT_TYPES, listEvents, listPlaces, odometerReadings, yearSummary, type EventType } from './events'
 import { EventSheet } from './EventSheet'
 import { EventRow } from './history'
@@ -21,7 +21,7 @@ import { getVehicle } from './repo'
 export function HistoryScreen() {
   const { id = '' } = useParams()
   useScene({ work: true })
-  const today = todayIso()
+  const today = useToday()
   const year = Number(today.slice(0, 4))
   const [type, setType] = useState<EventType | null>(null)
   const [adding, setAdding] = useState(false)

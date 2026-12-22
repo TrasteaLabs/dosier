@@ -3,7 +3,7 @@
 Actualizado: 2026-12-22
 
 ## Encargo en curso
-005-nada-se-pierde · fase: construcción (bloque 4 de 7)
+005-nada-se-pierde · fase: construcción (bloque 5 de 7)
 
 - **005 · Nada se pierde** (0.7.0): los fallos que salieron al revisar la app entera. Plan en [docs/encargos/005-nada-se-pierde/plan.md](docs/encargos/005-nada-se-pierde/plan.md).
 - Después, **006 · A mano** (0.8.0): diseño y funciones, ya aprobado. Se lanza con la 005 fusionada. Plan en [docs/encargos/006-a-mano/plan.md](docs/encargos/006-a-mano/plan.md).

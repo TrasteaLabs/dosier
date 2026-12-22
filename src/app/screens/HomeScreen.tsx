@@ -1,13 +1,19 @@
-import { Link } from 'react-router'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router'
 import { formatDayMonth, formatToday, relativeDays } from '../../core/format'
-import { useDbQuery } from '../../core/services'
+import type { UpcomingEntry } from '../../core/modules/types'
+import { collectUpcoming, dismissDue, isOverdue, undismissDue } from '../../core/reminders'
+import { useDbMutation, useDbQuery } from '../../core/services'
 import { useAdd } from '../../core/ui/AddSheet'
 import { Button, EmptyState, ListGroup, ListItem, SectionHeader } from '../../core/ui/components'
+import { Dialog } from '../../core/ui/Dialog'
 import { EntryList, ThingCard, usePendingEntries, useRecentEntries } from '../../core/ui/entries'
 import { Icon } from '../../core/ui/symbols/Icon'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
 import { useScene } from '../../core/ui/scene'
-import { daysBetween, todayIso } from '../../core/util'
+import { useSnackbar } from '../../core/ui/Snackbar'
+import { useToday } from '../../core/ui/today'
+import { daysBetween } from '../../core/util'
 import { ATTENTION_DAYS, dueLine, sortUpcoming } from '../home/hero'
 import { backupReminder, backupState } from '../backupReminder'
 import { isFreshInstall } from '../fresh'
@@ -20,10 +26,8 @@ const PENDING_PREVIEW = 3
 const RECENT_MAX = 6
 
 function useUpcoming() {
-  const today = todayIso()
-  return useDbQuery(['upcoming', today], async ({ db, modules }) =>
-    sortUpcoming((await Promise.all(modules.map((m) => (m.upcoming ? m.upcoming(db, today) : [])))).flat()),
-  )
+  const today = useToday()
+  return useDbQuery(['upcoming', today], async ({ db, modules }) => sortUpcoming(await collectUpcoming(db, modules, today)))
 }
 
 /**
@@ -33,7 +37,7 @@ function useUpcoming() {
 export function HomeScreen() {
   useScene({})
   const add = useAdd()
-  const today = todayIso()
+  const today = useToday()
   const { data: pending } = usePendingEntries()
   const { data: recent } = useRecentEntries(RECENT_MAX)
   const { data: upcoming } = useUpcoming()
@@ -129,11 +133,29 @@ export function HomeScreen() {
   )
 }
 
-/** Todo lo que vence, de lo ya vencido a lo más lejano (se llega desde la línea de Inicio). */
+/** «venció hace 3 días», «vence mañana», o a cuántos kilómetros. */
+const dueText = (e: UpcomingEntry, today: string) => e.dueText ?? `${e.date < today ? 'venció' : 'vence'} ${relativeDays(e.date, today)}`
+
+/** Todo lo que vence, de lo ya vencido a lo más lejano (se llega desde la línea de Inicio). Lo ya vencido se resuelve
+ * aquí mismo: se pone la fecha nueva, o ya no hace falta. */
 export function DueScreen() {
   useScene({})
-  const today = todayIso()
+  const today = useToday()
+  const navigate = useNavigate()
+  const snackbar = useSnackbar()
   const { data } = useUpcoming()
+  const [open, setOpen] = useState<UpcomingEntry | null>(null)
+  /** Lo último abierto: la hoja no se queda en blanco mientras se cierra. */
+  const [shown, setShown] = useState<UpcomingEntry | null>(null)
+  const dismiss = useDbMutation(({ db }, e: UpcomingEntry) => dismissDue(db, e))
+  const undismiss = useDbMutation(({ db }, e: UpcomingEntry) => undismissDue(db, e))
+  const close = () => setOpen(null)
+
+  async function onDismiss(e: UpcomingEntry) {
+    close()
+    await dismiss.mutateAsync(e)
+    snackbar(`«${e.title}» ya no sale en lo que vence`, { label: 'Deshacer', onClick: () => undismiss.mutate(e) })
+  }
   return (
     <>
       <TopAppBar title="Lo que vence" back large />
@@ -146,11 +168,18 @@ export function DueScreen() {
               return (
                 <ListItem
                   key={e.key}
-                  to={e.to}
+                  {...(isOverdue(e, today)
+                    ? {
+                        onClick: () => {
+                          setShown(e)
+                          setOpen(e)
+                        },
+                      }
+                    : { to: e.to })}
                   leading={e.icon}
                   leadingTone={d <= ATTENTION_DAYS ? 'warning' : 'secondary'}
                   headline={e.title}
-                  supporting={e.dueText ? `${e.kind} · ${e.dueText}` : `${e.kind} · ${d < 0 ? 'venció' : 'vence'} ${relativeDays(e.date, today)}`}
+                  supporting={`${e.kind} · ${dueText(e, today)}`}
                   trailing={e.dueText ? undefined : <span className="tnum">{formatDayMonth(e.date)}</span>}
                 />
               )
@@ -158,6 +187,43 @@ export function DueScreen() {
           </ListGroup>
         )}
       </Page>
+
+      <Dialog open={!!open} onClose={close} title={shown?.title ?? ''} sheet>
+        {shown && (
+          <>
+            <p className="section-note">
+              {shown.kind} · {dueText(shown, today)}
+            </p>
+            <ul className="sheet-list">
+              {shown.renew && (
+                <ListItem
+                  leading="event_available"
+                  leadingTone="primary"
+                  headline={shown.renew.label}
+                  onClick={() => {
+                    close()
+                    navigate(shown.renew!.to)
+                  }}
+                />
+              )}
+              <ListItem
+                leading="check"
+                headline="Ya no hace falta"
+                supporting="Deja de salir aquí y en los avisos. Con una fecha nueva, vuelve."
+                onClick={() => onDismiss(shown)}
+              />
+              <ListItem
+                leading={shown.icon}
+                headline="Abrir su ficha"
+                onClick={() => {
+                  close()
+                  navigate(shown.to)
+                }}
+              />
+            </ul>
+          </>
+        )}
+      </Dialog>
     </>
   )
 }

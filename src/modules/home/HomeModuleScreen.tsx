@@ -11,7 +11,7 @@ import { iconFor, ROOM_SUGGESTIONS } from '../../core/ui/icons'
 import { Icon } from '../../core/ui/symbols/Icon'
 import { Sheet } from '../../core/ui/Sheet'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
-import { todayIso } from '../../core/util'
+import { useToday } from '../../core/ui/today'
 import { createLocation, listCategories, listItems, listLocations, type Category, type Item } from '../inventory/repo'
 import { PersonDot, usePeople } from '../inventory/ui/blocks'
 import { ItemRow } from '../inventory/ui/ItemRow'
@@ -30,7 +30,7 @@ function subtitleOf(item: Item, categories: Category[]) {
  */
 export function HomeModuleScreen() {
   const add = useAdd()
-  const today = todayIso()
+  const today = useToday()
   const [prefs, setPrefsState] = useState<CasaPrefs>(() => loadCasaPrefs())
   const setPrefs = (p: Partial<CasaPrefs>) =>
     setPrefsState((old) => {

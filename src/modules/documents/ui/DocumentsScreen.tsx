@@ -4,7 +4,7 @@ import { useAdd } from '../../../core/ui/AddSheet'
 import { Button, Chip, EmptyState, Fab, ListGroup, SectionHeader } from '../../../core/ui/components'
 import { useScene } from '../../../core/ui/scene'
 import { Page, TopAppBar } from '../../../core/ui/TopAppBar'
-import { todayIso } from '../../../core/util'
+import { useToday } from '../../../core/ui/today'
 import { PersonDot } from '../../inventory/ui/blocks'
 import { listDocuments, type Document } from '../repo'
 import { DocumentRow, useDocMeta, type DocMeta } from './common'
@@ -27,7 +27,7 @@ function byType(docs: Document[], meta: DocMeta) {
  * persona. Sin carpetas: se añaden con la hoja «Añadir» y se completan en su ficha.
  */
 export function DocumentsScreen() {
-  const today = todayIso()
+  const today = useToday()
   const add = useAdd()
   const [personId, setPersonIdState] = useState<string | null>(() => localStorage.getItem(PERSON_KEY))
   const setPersonId = (id: string | null) => {

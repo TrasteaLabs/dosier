@@ -5,7 +5,8 @@ import { getSetting } from '../../core/settings'
 import { ListGroup, ListItem, SectionHeader } from '../../core/ui/components'
 import { useScene } from '../../core/ui/scene'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
-import { localDay, todayIso } from '../../core/util'
+import { useToday } from '../../core/ui/today'
+import { localDay } from '../../core/util'
 import { LAST_BACKUP_KEY } from '../../core/backup'
 import { remindersSummary, usePermission } from './RemindersSettingsScreen'
 import { getReminderSettings } from '../../core/reminders'
@@ -26,7 +27,7 @@ export function SettingsScreen() {
   const [permission] = usePermission()
   const remindersOn = reminders?.enabled === true && permission !== 'denied' && permission !== 'prompt'
   const moduleSettings = modules.flatMap((m) => (m.settings ?? []).map((s) => ({ ...s, module: m.name })))
-  const today = todayIso()
+  const today = useToday()
 
   return (
     <>

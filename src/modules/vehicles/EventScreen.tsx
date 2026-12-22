@@ -7,7 +7,7 @@ import { Button, EmptyState, IconButton, ListItem, Skeleton } from '../../core/u
 import { Dialog, useConfirm } from '../../core/ui/Dialog'
 import { useSnackbar } from '../../core/ui/Snackbar'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
-import { todayIso } from '../../core/util'
+import { useToday } from '../../core/ui/today'
 import { AddDataButton, AddDataSheet, Block, Plate } from '../inventory/ui/blocks'
 import { deleteEvent, eventRef, eventTypeInfo, getEvent, listPlaces, restoreEvent, updateEvent, type VehicleEvent } from './events'
 import { EventSheet } from './EventSheet'
@@ -37,7 +37,7 @@ export function EventScreen() {
   const navigate = useNavigate()
   const snackbar = useSnackbar()
   const confirm = useConfirm()
-  const today = todayIso()
+  const today = useToday()
   const [sheet, setSheet] = useState<'edit' | 'menu' | 'add' | null>(null)
   const addingPaper = params.get('papel') === '1'
   const setAddingPaper = (open: boolean) => setParams(open ? { papel: '1' } : {}, { replace: true })

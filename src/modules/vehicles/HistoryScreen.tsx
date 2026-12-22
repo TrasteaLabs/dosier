@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useParams } from 'react-router'
 import { displayName, formatDayMonth, formatInt, formatMoney } from '../../core/format'
 import { useDbQuery } from '../../core/services'
-import { Chip, EmptyState, Fab, ListGroup, SectionHeader, Skeleton } from '../../core/ui/components'
+import { Button, Chip, EmptyState, ListGroup, SectionHeader, Skeleton } from '../../core/ui/components'
 import { useScene } from '../../core/ui/scene'
 import { useSnackbar } from '../../core/ui/Snackbar'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
@@ -51,12 +51,19 @@ export function HistoryScreen() {
   const shown = type ? events.filter((e) => e.type === type) : events
   const years = [...new Set(shown.map((e) => e.date.slice(0, 4)))]
 
+  // Aquí no flota: las filas llevan el coste a la derecha y lo taparía.
+  const addButton = (
+    <Button variant="filled" icon="edit_note" onClick={() => setAdding(true)}>
+      Apuntar
+    </Button>
+  )
+
   return (
     <>
       <TopAppBar title="Historial" subtitle={name} back large />
-      <Page withFab>
+      <Page>
         {events.length === 0 ? (
-          <EmptyState icon="history" title="Aún no hay nada apuntado">
+          <EmptyState icon="history" title="Aún no hay nada apuntado" action={addButton}>
             Apunta revisiones, averías, la ITV, repostajes o una lectura de kilómetros. Con el tiempo, aquí verás lo que lleva hecho y lo que ha costado.
           </EmptyState>
         ) : (
@@ -81,6 +88,7 @@ export function HistoryScreen() {
               </div>
               <OdometerTrend readings={data.readings} />
             </section>
+            <div className="screen-actions">{addButton}</div>
 
             {typesPresent.length > 1 && (
               <div className="chip-row" role="group" aria-label="Filtrar por tipo">
@@ -114,7 +122,6 @@ export function HistoryScreen() {
           </>
         )}
       </Page>
-      <Fab icon="edit_note" label="Apuntar" onClick={() => setAdding(true)} />
       <EventSheet open={adding} onClose={() => setAdding(false)} vehicle={vehicle} initialType={type ?? undefined} places={data.places} onSaved={() => snackbar('Apuntado')} />
     </>
   )

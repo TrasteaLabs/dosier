@@ -15,8 +15,11 @@ import {
   restoreEvent,
   updateEvent,
   upcomingNext,
+  vehicleNext,
   yearSummary,
 } from './events'
+import { nextDueText } from './eventText'
+import { dismissDue } from '../../core/reminders'
 
 let db: Db
 beforeEach(async () => {
@@ -245,6 +248,33 @@ describe('«lo siguiente» en los vencimientos', () => {
     const [a, b] = await upcomingNext(db, today, 90)
     expect(a.title).toBe('Seat León')
     expect(b.title).toMatch(/^Sin nombre · añadido el /)
+  })
+
+  it('en la ficha sale todo lo que toca, falte lo que falte, y lo más urgente primero', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    await addEvent(db, id, { date: '2026-01-01', type: 'tyres', nextDate: '2028-06-01' })
+    await addEvent(db, id, { date: '2026-01-02', type: 'service', nextDate: '2027-01-20', nextKm: 95_000 })
+    await addEvent(db, id, { date: '2026-01-03', type: 'oil', km: 75_000, nextKm: 85_000 })
+    await addEvent(db, id, { date: '2026-01-04', type: 'brakes', nextKm: 84_000 })
+    await addEvent(db, id, { date: '2026-11-01', type: 'odometer', km: 84_400 })
+    const other = await createVehicle(db, { name: 'Moto' })
+    await addEvent(db, other, { date: '2026-01-01', type: 'oil', nextDate: '2026-12-10' })
+    const next = await vehicleNext(db, id, today)
+    expect(next.map((n) => [n.kind, nextDueText(n, today)])).toEqual([
+      ['Frenos', 'A los 84.000 km · pasado por 400 km'],
+      ['Cambio de aceite', 'A los 85.000 km · faltan 600 km'],
+      ['Revisión', 'El 20 ene 2027 o a los 95.000 km · en 48 días'],
+      ['Neumáticos', 'El 1 jun 2028'],
+    ])
+  })
+
+  it('en la ficha, sin lectura de kilómetros sale al final, y lo que ya no hace falta no sale', async () => {
+    const id = await createVehicle(db, { name: 'Coche' })
+    await addEvent(db, id, { date: '2026-01-01', type: 'oil', nextKm: 90_000 })
+    await addEvent(db, id, { date: '2026-01-01', type: 'service', nextDate: '2026-12-01' })
+    expect((await vehicleNext(db, id, today)).map((n) => n.kind)).toEqual(['Revisión', 'Cambio de aceite'])
+    await dismissDue(db, (await upcomingNext(db, today, 90))[0])
+    expect((await vehicleNext(db, id, today)).map((n) => n.kind)).toEqual(['Cambio de aceite'])
   })
 
   it('los apuntes borrados y los vehículos de baja no avisan', async () => {

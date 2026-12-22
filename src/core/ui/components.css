@@ -220,6 +220,15 @@
   color: var(--on-action);
   font: var(--type-label-xl);
   box-shadow: var(--shadow-float);
+  transition:
+    opacity var(--dur-effect) var(--ease-standard),
+    translate var(--dur-effect) var(--ease-standard);
+}
+/* Al bajar se aparta; con el teclado se puede seguir llegando a él, y entonces vuelve. */
+.fab--away:not(:focus-visible) {
+  opacity: 0;
+  translate: 0 var(--shift-axis);
+  pointer-events: none;
 }
 .has-nav .fab {
   bottom: calc(var(--nav-h) + var(--space-4) + var(--safe-bottom));

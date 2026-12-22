@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Icon as Symbol, type IconName } from './symbols/Icon'
 import { ICON_CODEPOINTS } from './symbols/codepoints.gen'
@@ -38,8 +38,34 @@ export function IconButton({
   )
 }
 
-/** Botón flotante. Con `label` es extendido (icono + texto). */
+/** true mientras se baja por la página: lo que flota encima se aparta. Vuelve al subir un poco, o al llegar al final. */
+function useScrollingDown() {
+  const [down, setDown] = useState(false)
+  useEffect(() => {
+    let last = window.scrollY
+    const onScroll = () => {
+      const y = window.scrollY
+      const moved = y - last
+      const atEnd = y + window.innerHeight >= document.documentElement.scrollHeight - FAB_STEP
+      // Un salto es volver a donde se estaba, no alguien leyendo hacia abajo.
+      const jump = Math.abs(moved) > window.innerHeight / 2
+      if (y <= FAB_STEP || atEnd || jump) setDown(false)
+      else if (Math.abs(moved) < FAB_STEP) return
+      else setDown(moved > 0)
+      last = y
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+  return down
+}
+/** Lo que hay que desplazarse para que cuente (un dedo apoyado tiembla unos píxeles). */
+const FAB_STEP = 8
+
+/** Botón flotante, con icono y texto. Se aparta al bajar para no tapar lo que se lee; al final de la página hay sitio para él. */
 export function Fab({ icon, label, onClick, to }: { icon: IconName; label: string; onClick?: () => void; to?: string }) {
+  const away = useScrollingDown()
+  const className = cx('fab', away && 'fab--away')
   const content = (
     <>
       <Symbol name={icon} size="l" />
@@ -47,11 +73,11 @@ export function Fab({ icon, label, onClick, to }: { icon: IconName; label: strin
     </>
   )
   return to ? (
-    <Link to={to} className="fab">
+    <Link to={to} className={className}>
       {content}
     </Link>
   ) : (
-    <button type="button" className="fab" onClick={onClick}>
+    <button type="button" className={className} onClick={onClick}>
       {content}
     </button>
   )

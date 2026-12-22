@@ -17,6 +17,7 @@ import { Page, TopAppBar } from '../../core/ui/TopAppBar'
 import { useWebLinks, WebLinkSheet, WebLinksSection } from '../../core/ui/WebLinksSection'
 import { useOpenFromLink } from '../../core/ui/openFromLink'
 import { useToday } from '../../core/ui/today'
+import { addYears } from '../../core/util'
 import {
   deleteItem,
   deletedAtOf,
@@ -33,12 +34,12 @@ import {
   type ItemStatus,
 } from '../inventory/repo'
 import { AddDataButton, AddDataSheet, Block, BlockRows, ExtraSheet, Plate, PersonDot, PersonSheet, usePeople, type AddDataOption } from '../inventory/ui/blocks'
-import { WarrantyCard } from '../inventory/ui/ItemDetailScreen'
+import { WarrantyCard, warrantyShortcuts } from '../inventory/ui/ItemDetailScreen'
 import { ItemRow } from '../inventory/ui/ItemRow'
 import { EcoBadge, ecoLabelName } from './EcoBadge'
-import { eventTypeInfo, listEvents, listPlaces, odometerReadings, type EventType } from './events'
+import { eventTypeInfo, listEvents, listPlaces, odometerReadings, vehicleNext, type EventType } from './events'
 import { EventSheet } from './EventSheet'
-import { HistoryBlock } from './history'
+import { HistoryBlock, NextBlock } from './history'
 import { OdometerTrend } from './OdometerTrend'
 import { ECO_LABELS, getVehicle, updateVehicle, VEHICLE_TYPES, vehicleRef, type EcoLabel, type VehicleDetails } from './repo'
 import { KeyDate, vehicleIcon } from './VehiclesScreen'
@@ -53,6 +54,7 @@ type SheetKey =
   | 'itv'
   | 'insurance'
   | 'km'
+  | 'km-fix'
   | 'apuntar'
   | 'purchase'
   | 'warranty'
@@ -63,6 +65,9 @@ type SheetKey =
   | 'notes'
   | 'menu'
   | 'status'
+
+/** «Un año más» del seguro: desde que acaba; si ya hace más de un año, desde hoy. */
+const oneYearMore = (until: string | null, today: string) => addYears(until && addYears(until, 1) >= today ? until : today, 1)
 
 /** Distintivo ambiental: los de la DGT como en la pegatina, y «Sin etiqueta». */
 function EcoSheet({ open, onClose, current, onPick }: { open: boolean; onClose: () => void; current: EcoLabel | null; onPick: (v: EcoLabel | null) => Promise<void> }) {
@@ -123,7 +128,7 @@ export function VehicleDetailScreen() {
   usePhotoScene(owner, null)
   useRememberOpened(owner)
 
-  const { data, isLoading } = useDbQuery(['vehicle', id], async ({ db }) => {
+  const { data, isLoading } = useDbQuery(['vehicle', id, today], async ({ db }) => {
     const vehicle = await getVehicle(db, id)
     if (!vehicle) return null
     return {
@@ -135,6 +140,7 @@ export function VehicleDetailScreen() {
       events: await listEvents(db, id),
       readings: await odometerReadings(db, id),
       places: await listPlaces(db),
+      next: await vehicleNext(db, id, today),
     }
   })
   const { data: people = [] } = usePeople()
@@ -176,6 +182,8 @@ export function VehicleDetailScreen() {
   const saveDetails = (p: Partial<VehicleDetails>) => save.mutateAsync({ details: p })
   const hasPurchase = item.purchaseDate || item.purchasePriceCents != null || item.store
   const hasDates = details.nextItv || details.insuranceUntil
+  /** El apunte del que salen los kilómetros de la ficha: el más reciente que los trae. */
+  const lastReading = data.events.find((e) => e.km != null) ?? null
   const ecoShown = details.ecoLabel && details.ecoLabel !== 'none'
 
   async function onDelete() {
@@ -278,18 +286,22 @@ export function VehicleDetailScreen() {
           </div>
         )}
 
+        <NextBlock next={data.next} vehicleId={id} today={today} />
+
         {details.odometerKm != null && (
           <Card>
             <div className="odometer">
               <Icon name="speed" size="l" />
-              <div>
+              {/* La cifra se toca para corregirla, como cualquier otro dato de la ficha. */}
+              <button type="button" className="odometer__reading" onClick={() => setSheet(lastReading ? 'km-fix' : 'km')}>
                 <span className="odometer__value tnum">{formatInt(details.odometerKm)} km</span>
                 {details.odometerDate && (
                   <span className="odometer__date">
                     el {shortDate(details.odometerDate, today)} · {relativeDays(details.odometerDate, today)}
                   </span>
                 )}
-              </div>
+                <span className="sr-only">Corregir la última lectura</span>
+              </button>
               <Button variant="tonal" onClick={() => setSheet('km')}>
                 Nueva lectura
               </Button>
@@ -331,7 +343,7 @@ export function VehicleDetailScreen() {
 
         {item.extra.length > 0 && (
           <Block title="Datos propios" onEdit={() => setSheet('extra')}>
-            <BlockRows rows={item.extra.map((f) => ({ label: f.label, value: f.value }))} />
+            <BlockRows rows={item.extra.map((f) => ({ label: f.label, value: f.value }))} onEdit={() => setSheet('extra')} />
           </Block>
         )}
 
@@ -377,6 +389,14 @@ export function VehicleDetailScreen() {
         initialType={sheet === 'km' ? 'odometer' : linkedType}
         places={data.places}
         onSaved={onEventSaved}
+      />
+      <EventSheet
+        open={sheet === 'km-fix'}
+        onClose={close}
+        vehicle={data.vehicle}
+        event={lastReading}
+        places={data.places}
+        onSaved={() => snackbar('Apunte corregido')}
       />
 
       <AddDataSheet open={sheet === 'add'} onClose={close} options={missing} onPick={(k) => setSheet(k as SheetKey)} />
@@ -442,7 +462,7 @@ export function VehicleDetailScreen() {
         open={sheet === 'insurance'}
         onClose={close}
         title="Seguro"
-        fields={[{ key: 'date', label: 'Seguro hasta', type: 'date' }]}
+        fields={[{ key: 'date', label: 'Seguro hasta', type: 'date', shortcuts: [{ label: 'Un año más', value: oneYearMore(details.insuranceUntil, today) }] }]}
         initial={{ date: details.insuranceUntil ?? '' }}
         onSave={(v) => saveDetails({ insuranceUntil: valueOrNull(v.date) })}
         onRemove={details.insuranceUntil ? () => saveDetails({ insuranceUntil: null }) : undefined}
@@ -464,7 +484,7 @@ export function VehicleDetailScreen() {
         open={sheet === 'warranty'}
         onClose={close}
         title="Garantía"
-        fields={[{ key: 'until', label: 'En garantía hasta', type: 'date' }]}
+        fields={[{ key: 'until', label: 'En garantía hasta', type: 'date', shortcuts: warrantyShortcuts(item.purchaseDate) }]}
         initial={{ until: item.warrantyUntil ?? '' }}
         onSave={(v) => saveItem({ warrantyUntil: valueOrNull(v.until) })}
         onRemove={item.warrantyUntil ? () => saveItem({ warrantyUntil: null }) : undefined}

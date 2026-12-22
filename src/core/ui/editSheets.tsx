@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { parseMoney } from '../format'
-import { Button, ListItem } from './components'
+import { Button, Chip, ListItem } from './components'
 import { TextArea, TextField } from './fields'
 import { useRecoverable } from './recover'
 import { Sheet } from './Sheet'
@@ -13,7 +13,7 @@ import { Icon, type IconName } from './symbols/Icon'
 
 export type FieldSpec =
   | { key: string; label: string; type?: 'text'; suggestions?: string[]; supporting?: string; mono?: boolean }
-  | { key: string; label: string; type: 'date'; supporting?: string }
+  | { key: string; label: string; type: 'date'; supporting?: string; shortcuts?: { label: string; value: string }[] }
   | { key: string; label: string; type: 'money'; supporting?: string }
   | { key: string; label: string; type: 'number'; suffix?: string; supporting?: string }
   | { key: string; label: string; type: 'textarea'; supporting?: string }
@@ -113,7 +113,21 @@ export function FieldSheet(props: {
           }
           const set = (v: string) => setValues((s) => ({ ...s, [f.key]: v }))
           if (f.type === 'textarea') return <TextArea key={f.key} {...common} onChange={(e) => set(e.target.value)} />
-          if (f.type === 'date') return <TextField key={f.key} {...common} type="date" onChange={(e) => set(e.target.value)} />
+          if (f.type === 'date')
+            return (
+              <Fragment key={f.key}>
+                <TextField {...common} type="date" onChange={(e) => set(e.target.value)} />
+                {!!f.shortcuts?.length && (
+                  <div className="chip-row" role="group" aria-label={`Atajos de «${f.label}»`}>
+                    {f.shortcuts.map((s) => (
+                      <Chip key={s.label} selected={values[f.key] === s.value} onClick={() => set(s.value)}>
+                        {s.label}
+                      </Chip>
+                    ))}
+                  </div>
+                )}
+              </Fragment>
+            )
           if (f.type === 'money')
             return <TextField key={f.key} {...common} inputMode="decimal" suffix="€" onChange={(e) => set(e.target.value)} />
           if (f.type === 'number')

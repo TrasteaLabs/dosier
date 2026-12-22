@@ -15,7 +15,7 @@ import { Page, TopAppBar } from '../../../core/ui/TopAppBar'
 import { useWebLinks, WebLinkSheet, WebLinksSection } from '../../../core/ui/WebLinksSection'
 import { useOpenFromLink } from '../../../core/ui/openFromLink'
 import { useToday } from '../../../core/ui/today'
-import { daysBetween, todayIso } from '../../../core/util'
+import { addYears, daysBetween, todayIso } from '../../../core/util'
 import { inventoryConfig } from '../config'
 import {
   deleteItem,
@@ -37,6 +37,10 @@ import {
   type ItemStatus,
 } from '../repo'
 import { AddDataButton, AddDataSheet, Block, BlockRows, ExtraSheet, Plate, PersonDot, PersonSheet, usePeople, type AddDataOption } from './blocks'
+
+/** Atajos de la garantía, contados desde la compra: lo que dan casi todas. */
+export const warrantyShortcuts = (purchaseDate: string | null) =>
+  purchaseDate ? [2, 3].map((years) => ({ label: `${years} años`, value: addYears(purchaseDate, years) })) : undefined
 
 /** Tarjeta de garantía: vigente (con tiempo restante y progreso) o vencida. */
 export function WarrantyCard({ item, today, onEdit }: { item: Item; today: string; onEdit?: () => void }) {
@@ -252,7 +256,7 @@ export function ItemDetailScreen() {
 
         {item.extra.length > 0 && (
           <Block title="Datos propios" onEdit={() => setSheet('extra')}>
-            <BlockRows rows={item.extra.map((f) => ({ label: f.label, value: f.value }))} />
+            <BlockRows rows={item.extra.map((f) => ({ label: f.label, value: f.value }))} onEdit={() => setSheet('extra')} />
           </Block>
         )}
 
@@ -309,7 +313,7 @@ export function ItemDetailScreen() {
         open={sheet === 'warranty'}
         onClose={close}
         title="Garantía"
-        fields={[{ key: 'until', label: 'En garantía hasta', type: 'date' }]}
+        fields={[{ key: 'until', label: 'En garantía hasta', type: 'date', shortcuts: warrantyShortcuts(item.purchaseDate) }]}
         initial={{ until: item.warrantyUntil ?? '' }}
         onSave={(v) => save({ warrantyUntil: valueOrNull(v.until) })}
         onRemove={item.warrantyUntil ? () => save({ warrantyUntil: null }) : undefined}

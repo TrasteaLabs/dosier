@@ -24,7 +24,7 @@ export interface PlateRow {
   code?: boolean
 }
 
-function PlateValue({ row, onEdit }: { row: PlateRow; onEdit: () => void }) {
+function EditableValue({ row, onEdit }: { row: Omit<PlateRow, 'key'>; onEdit: () => void }) {
   const snackbar = useSnackbar()
   const press = useLongPress(async () => {
     snackbar((await copyText(row.value!)) ? `${row.label}: copiado` : 'No se pudo copiar')
@@ -59,7 +59,7 @@ export function Plate({ rows, onEdit, label = 'Placa de datos' }: { rows: PlateR
           <div key={r.key} className="data-plate__row">
             <dt className="data-plate__label">{r.label}</dt>
             <dd>
-              <PlateValue row={r} onEdit={() => onEdit(r.key)} />
+              <EditableValue row={r} onEdit={() => onEdit(r.key)} />
             </dd>
           </div>
         ))}
@@ -80,14 +80,17 @@ export function Block({ title, onEdit, children, editLabel }: { title: string; o
   )
 }
 
-/** Filas «etiqueta: valor» de un bloque (compra, datos propios). */
-export function BlockRows({ rows }: { rows: { label: string; value: ReactNode; code?: boolean }[] }) {
+/**
+ * Filas «etiqueta: valor» de un bloque (compra, datos propios). Con `onEdit`, cada valor funciona como los de la placa:
+ * se toca para cambiarlo y se mantiene pulsado para copiarlo.
+ */
+export function BlockRows({ rows, onEdit }: { rows: { label: string; value: string; code?: boolean }[]; onEdit?: () => void }) {
   return (
-    <dl className="block-rows">
+    <dl className={onEdit ? 'block-rows block-rows--editable' : 'block-rows'}>
       {rows.map((r, i) => (
         <div key={i} className="block-rows__row">
           <dt>{r.label}</dt>
-          <dd className={r.code ? 'tnum' : undefined}>{r.value}</dd>
+          <dd className={r.code ? 'tnum' : undefined}>{onEdit && r.value ? <EditableValue row={r} onEdit={onEdit} /> : r.value}</dd>
         </div>
       ))}
     </dl>

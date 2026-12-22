@@ -129,7 +129,7 @@ function firstReminder(all: UpcomingEntry[], now: Date, offsets: readonly number
 
 /** «Ya no hace falta»: por la clave de cada vencimiento, cuál se quitó (su fecha). Es del usuario: entra en la copia. */
 export const DISMISSED_KEY = 'dismissed_due'
-const markOf = (e: UpcomingEntry) => e.mark ?? e.date
+const markOf = (e: Pick<UpcomingEntry, 'mark' | 'date'>) => e.mark ?? e.date
 const getDismissed = (db: Db) => getSetting<Record<string, string>>(db, DISMISSED_KEY, {})
 
 /** Ya ha vencido (hoy todavía no). */
@@ -138,6 +138,12 @@ export const isOverdue = (e: UpcomingEntry, today: string) => (e.dueText ? !!e.o
 /** Deja de salir en Inicio, en la lista y en los avisos, hasta que cambie su fecha. */
 export async function dismissDue(db: Db, e: UpcomingEntry): Promise<void> {
   await db.transaction(async (tx) => setSetting(tx, DISMISSED_KEY, { ...(await getDismissed(tx)), [e.key]: markOf(e) }))
+}
+
+/** Dice si algo que vence se quitó con «Ya no hace falta» (y sigue siendo lo mismo). */
+export async function dismissedDue(db: Db): Promise<(e: Pick<UpcomingEntry, 'key' | 'mark' | 'date'>) => boolean> {
+  const dismissed = await getDismissed(db)
+  return (e) => dismissed[e.key] === markOf(e)
 }
 
 export async function undismissDue(db: Db, e: UpcomingEntry): Promise<void> {
@@ -149,9 +155,9 @@ export async function undismissDue(db: Db, e: UpcomingEntry): Promise<void> {
 
 /** Todo lo que vence, de todos los módulos, sin lo que «ya no hace falta». Lo usan Inicio, la lista y los avisos. */
 export async function collectUpcoming(db: Db, modules: AppModule[], today: string): Promise<UpcomingEntry[]> {
-  const dismissed = await getDismissed(db)
+  const dismissed = await dismissedDue(db)
   const all = (await Promise.all(modules.map((m) => (m.upcoming ? m.upcoming(db, today) : [])))).flat()
-  return all.filter((e) => dismissed[e.key] !== markOf(e))
+  return all.filter((e) => !dismissed(e))
 }
 
 /** Lo que hace falta del sistema de avisos del móvil (en los tests, uno de mentira). */

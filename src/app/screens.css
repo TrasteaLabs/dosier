@@ -48,16 +48,7 @@
   color: var(--accent-text);
   flex: none;
 }
-.item-hero__text {
-  min-width: 0;
-}
-.item-hero__name {
-  font: var(--type-headline-s);
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
 /* La línea de datos: qué es · de quién · dónde está guardado · cuándo vence. */
-.item-hero__model,
 .data-line {
   font: var(--type-body-m);
   color: var(--ink-2);

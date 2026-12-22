@@ -1,11 +1,18 @@
-import { Capacitor } from '@capacitor/core'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { Directory, Filesystem } from '@capacitor/filesystem'
+import { Share } from '@capacitor/share'
 import { FileOpener } from '@capacitor-community/file-opener'
+import { base64ToBytes } from './bytes'
 import type { FileSource, FileStore } from './types'
 import { fileSink, fileSource, readBytesFromUri, writeBase64, writeBytes } from './nativeIo'
 
 const DIR = 'attachments'
 const directory = Directory.Data
+/** Las copias con nombre legible de lo que se envía, en la caché. */
+export const SEND_DIR = 'enviar'
+
+/** Plugin propio (android/app/src/main/java/.../PdfThumbPlugin.java). */
+const PdfThumb = registerPlugin<{ firstPage(o: { path: string; size: number }): Promise<{ data: string }> }>('PdfThumb')
 
 async function blobToBase64(blob: Blob): Promise<string> {
   const buffer = new Uint8Array(await blob.arrayBuffer())
@@ -85,6 +92,41 @@ export function capacitorFileStore(): FileStore {
       const bytes = Uint8Array.from(atob(await this.readBase64(path)), (c) => c.charCodeAt(0))
       const url = URL.createObjectURL(new Blob([bytes], { type: mimeType }))
       window.open(url, '_blank', 'noopener')
+    },
+    async firstPage(path, size) {
+      if (!native) return null
+      try {
+        const { uri } = await Filesystem.getUri({ path, directory })
+        const { data } = await PdfThumb.firstPage({ path: uri, size })
+        return new Blob([base64ToBytes(data) as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' })
+      } catch {
+        return null
+      }
+    },
+    async send(items) {
+      if (!native) {
+        // En el navegador no hay «Compartir» con archivos en el que confiar: se descargan.
+        for (const { path, name, mimeType } of items) {
+          const a = document.createElement('a')
+          a.href = await this.displayUrl(path, mimeType)
+          a.download = name
+          a.click()
+        }
+        return
+      }
+      // Una carpeta por envío: la otra app puede seguir leyendo el anterior. La limpieza al arrancar (cleanup.ts) las quita.
+      const dir = `${SEND_DIR}/${Date.now()}`
+      await Filesystem.mkdir({ path: dir, directory: Directory.Cache, recursive: true })
+      const uris: string[] = []
+      for (const { path, name } of items) {
+        const { uri } = await Filesystem.copy({ from: path, directory, to: `${dir}/${name}`, toDirectory: Directory.Cache })
+        uris.push(uri)
+      }
+      try {
+        await Share.share({ files: uris, dialogTitle: 'Enviar' })
+      } catch (e) {
+        if (!/cancel/i.test(String((e as Error)?.message ?? e))) throw e
+      }
     },
     async exists(path) {
       try {

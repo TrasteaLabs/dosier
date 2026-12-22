@@ -1,4 +1,4 @@
-import { addFiles } from '../../core/attachments'
+import { addFiles, listFirstAttachments } from '../../core/attachments'
 import type { Db } from '../../core/db/types'
 import { countLabel, displayName, formatDate } from '../../core/format'
 import { addWebLink } from '../../core/webLinks'
@@ -25,9 +25,12 @@ import { DocumentsScreen } from './ui/DocumentsScreen'
 import { PAGE_KIND } from './ui/PagesSection'
 import { TypesSettingsScreen } from './ui/TypesSettingsScreen'
 
+/** La primera página de cada documento, para su miniatura. */
+const firstPages = (db: Db) => listFirstAttachments(db, 'documents', 'document')
+
 /** Documentos en las listas de Inicio: título (o «Sin nombre…»), tipo y de quién es. */
 async function documentCards(db: Db, docs: Document[]) {
-  const [types, people] = await Promise.all([listTypes(db), listPeople(db)])
+  const [types, people, pages] = await Promise.all([listTypes(db), listPeople(db), firstPages(db)])
   return docs.map((d) => {
     const type = types.find((t) => t.id === d.typeId)
     return {
@@ -37,6 +40,7 @@ async function documentCards(db: Db, docs: Document[]) {
       icon: typeIcon(type),
       to: `/documentos/${d.id}`,
       owner: documentRef(d.id),
+      thumb: pages.get(d.id),
       doc: d,
     }
   })
@@ -69,7 +73,7 @@ export const documentsModule: AppModule = {
     const doc = ref.type === 'document' ? await getDocument(db, ref.id) : null
     if (!doc) return null
     const [card] = await documentCards(db, [doc])
-    return { title: card.title, subtitle: card.subtitle, icon: card.icon, to: card.to }
+    return { title: card.title, subtitle: card.subtitle, icon: card.icon, to: card.to, thumb: card.thumb }
   },
   async pending(db) {
     return (await documentCards(db, await listPendingDocuments(db))).map(({ doc, ...c }) => ({ ...c, since: doc.pendingSince! }))
@@ -86,7 +90,7 @@ export const documentsModule: AppModule = {
     { label: 'Tipos de documento', description: 'Informe médico, seguro… y los tuyos', icon: 'category', path: '/ajustes/tipos-de-documento' },
   ],
   async search(db, terms) {
-    const [docs, types, people] = await Promise.all([searchDocuments(db, terms), listTypes(db), listPeople(db)])
+    const [docs, types, people, pages] = await Promise.all([searchDocuments(db, terms), listTypes(db), listPeople(db), firstPages(db)])
     return docs.map((d) => {
       const type = types.find((t) => t.id === d.typeId)
       return {
@@ -97,6 +101,7 @@ export const documentsModule: AppModule = {
           .join(' · '),
         icon: typeIcon(type),
         to: `/documentos/${d.id}`,
+        thumb: pages.get(d.id),
         // Desde «Compartir», lo recibido se añade como páginas del documento.
         owner: documentRef(d.id),
         kinds: [{ value: PAGE_KIND, label: 'Página', icon: 'description' }],

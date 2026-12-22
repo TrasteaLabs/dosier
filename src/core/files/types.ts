@@ -19,6 +19,10 @@ export interface FileStore {
   displayUrl(path: string, mimeType: string): Promise<string>
   /** Abre el archivo con la app del sistema (visor de PDF, galería…). */
   open(path: string, mimeType: string): Promise<void>
+  /** La primera página de un PDF como imagen de `size` de lado mayor, o null si aquí no se puede (navegador, contraseña, roto). */
+  firstPage(path: string, size: number): Promise<Blob | null>
+  /** Los manda a otra app, cada uno con su nombre. Si se cancela allí, termina bien. */
+  send(items: { path: string; name: string; mimeType: string }[]): Promise<void>
   /** Para leerlo por trozos (la copia de seguridad). */
   source(path: string): Promise<ByteSource>
   /** Para escribirlo por trozos. Va con un nombre temporal y solo ocupa su sitio al cerrarlo entero. */

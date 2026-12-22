@@ -5,7 +5,9 @@ import { useDbQuery } from '../../../core/services'
 import { ColorTag } from '../../../core/ui/ColorPicker'
 import { ListItem } from '../../../core/ui/components'
 import { iconFor } from '../../../core/ui/icons'
-import { CameraSource, canScan, pickFile, scanDocument, takePhoto, type PickedFile } from '../../../core/ui/pickers'
+import { PaperThumb } from '../../../core/ui/PaperThumb'
+import { canScan, type HowToPick } from '../../../core/ui/pickers'
+import type { ThumbFile } from '../../../core/ui/thumbnails'
 import { ATTENTION_DAYS, daysBetween } from '../../../core/util'
 import { listTypes, type Document, type DocType } from '../repo'
 
@@ -45,19 +47,19 @@ export function PersonTag({ person }: { person: Person | undefined }) {
 }
 
 /**
- * Fila de un documento (DESIGN.md › Fila de documento): su tipo, el título, la línea de datos (qué es · de quién ·
- * cuándo vence) y, a la derecha, la fecha de caducidad si la tiene. Si vence en 30 días o menos o ya venció, se dice en la línea.
+ * Fila de un documento (DESIGN.md › Fila de documento): su primera página, el título, de quién es y, a la derecha, la
+ * fecha de caducidad si la tiene. Si vence en 30 días o menos o ya venció, se dice en la línea. El tipo no se repite: lo
+ * dice el título de su sección. Con la lista ya filtrada por una persona, tampoco su nombre.
  */
-export function DocumentRow({ doc, meta, today }: { doc: Document; meta: DocMeta; today: string }) {
+export function DocumentRow({ doc, page, meta, today, hidePerson }: { doc: Document; page: ThumbFile | undefined; meta: DocMeta; today: string; hidePerson?: boolean }) {
   const type = meta.type(doc.typeId)
   const tone = expiryTone(doc.expiresOn, today)
-  const line = [type?.name, meta.person(doc.personId)?.name].filter(Boolean).join(' · ')
+  const line = hidePerson ? undefined : meta.person(doc.personId)?.name
   const warn = doc.expiresOn && (tone === 'error' || tone === 'warning')
   return (
     <ListItem
       to={`/documentos/${doc.id}`}
-      leading={typeIcon(type)}
-      leadingTone={tone === 'error' ? 'error' : tone === 'warning' ? 'warning' : 'secondary'}
+      leading={<PaperThumb file={page} icon={typeIcon(type)} tone={tone === 'error' ? 'error' : tone === 'warning' ? 'warning' : 'secondary'} />}
       headline={displayName(doc.title, doc.createdAt, 'm')}
       supporting={
         line || warn ? (
@@ -79,17 +81,8 @@ export function DocumentRow({ doc, meta, today }: { doc: Document; meta: DocMeta
 
 /* ─────────── Páginas ─────────── */
 
-export type PageSource = 'scan' | 'camera' | 'gallery' | 'file'
-
-/** Abre el escáner, la cámara, la galería o el selector de archivos. null si se cancela. */
-export function pickPage(how: PageSource): Promise<PickedFile | null> {
-  if (how === 'scan') return scanDocument()
-  if (how === 'file') return pickFile()
-  return takePhoto(how === 'camera' ? CameraSource.Camera : CameraSource.Photos)
-}
-
 /** Opciones para añadir páginas: escanear primero (en el móvil), luego foto, galería y archivo. */
-export function PageSourceItems({ onChoose }: { onChoose: (how: PageSource) => void }) {
+export function PageSourceItems({ onChoose }: { onChoose: (how: HowToPick) => void }) {
   return (
     <>
       {canScan() && (

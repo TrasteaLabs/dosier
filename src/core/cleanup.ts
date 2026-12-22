@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 import { isRestoring, referencedFiles } from './backup'
 import type { Db } from './db/types'
+import { SEND_DIR } from './files/capacitorStore'
 import { PARTIAL_DIR } from './files/nativeIo'
 import type { FileStore } from './files/types'
 
@@ -18,6 +19,8 @@ const TEMP_DIRS: { path: string; directory: Directory }[] = [
   { path: 'scans', directory: Directory.Cache },
   { path: PARTIAL_DIR, directory: Directory.Cache },
   { path: PARTIAL_DIR, directory: Directory.Data },
+  // Lo enviado a otra app: una carpeta por envío.
+  { path: SEND_DIR, directory: Directory.Cache },
 ]
 
 export async function removeOrphans(db: Db, files: FileStore, now = Date.now()): Promise<string[]> {
@@ -41,8 +44,9 @@ async function removeOldTemps(now = Date.now()) {
   for (const { path, directory } of TEMP_DIRS) {
     const list = await Filesystem.readdir({ path, directory }).catch(() => ({ files: [] }))
     for (const f of list.files) {
-      if (f.type !== 'file' || now - f.mtime < DAY) continue
-      await Filesystem.deleteFile({ path: `${path}/${f.name}`, directory }).catch(() => {})
+      if (now - f.mtime < DAY) continue
+      if (f.type === 'file') await Filesystem.deleteFile({ path: `${path}/${f.name}`, directory }).catch(() => {})
+      else if (path === SEND_DIR) await Filesystem.rmdir({ path: `${path}/${f.name}`, directory, recursive: true }).catch(() => {})
     }
   }
 }

@@ -1,0 +1,65 @@
+/* Los papeles a la vista: su miniatura en las listas y el visor de fotos. Solo tokens. */
+
+.paper-thumb {
+  display: block;
+  width: var(--lead-size);
+  height: var(--touch);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--r-mark);
+  background-color: var(--surface);
+  overflow: hidden;
+}
+/* Se ve el principio de la página, que es lo que la distingue: el membrete, el título. */
+.paper-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* ═════════ Visor de fotos ═════════ */
+
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 61;
+  display: flex;
+  flex-direction: column;
+  padding: var(--safe-top) 0 var(--safe-bottom);
+  background-color: var(--paper);
+  color: var(--ink);
+  animation: fade-in var(--dur-effect) var(--ease-standard);
+}
+.viewer__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--bar-h);
+  padding: 0 var(--space-1);
+}
+.viewer__title {
+  flex: 1;
+  min-width: 0;
+  font: var(--type-title-m);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viewer__stage {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: zoom-in;
+}
+.viewer__stage img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform-origin: center;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.viewer__stage[data-smooth] img {
+  transition: transform var(--dur-effect) var(--ease-standard);
+}

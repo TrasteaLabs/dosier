@@ -184,20 +184,6 @@
   font: var(--type-body-m);
   text-align: left;
 }
-.attachment-thumb {
-  width: var(--lead-size);
-  height: var(--lead-size);
-  border-radius: var(--r-sm);
-  object-fit: cover;
-  background-color: var(--ctl-fill);
-}
-.attachment-full {
-  width: 100%;
-  max-height: 65dvh;
-  object-fit: contain;
-  border-radius: var(--r-md);
-  background-color: var(--ctl-fill);
-}
 .btn--text-danger {
   color: var(--danger);
 }
@@ -272,4 +258,10 @@
 .warranty-card > .icon {
   flex: none;
   color: var(--accent-text);
+}
+
+/* Al llegar desde la hoja «Añadir», la búsqueda queda debajo de la barra y con sitio para los resultados. */
+.share-existing {
+  scroll-margin-top: calc(var(--bar-h) + var(--safe-top));
+  min-height: 100dvh;
 }

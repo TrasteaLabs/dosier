@@ -10,7 +10,7 @@ import type { SharedPayload } from '../share'
 import { titleFromUrl } from '../webLinks'
 import { Button, SegmentedButton } from './components'
 import { TextField } from './fields'
-import { CameraSource, canScan, pickFile, scanDocument, scannerNotReady, takePhoto, type PickedFile } from './pickers'
+import { canScan, pickPapers, scannerNotReady, type HowToPick, type PickedFile } from './pickers'
 import { useRecoverNotice } from './recover'
 import { Sheet } from './Sheet'
 import { useSnackbar } from './Snackbar'
@@ -34,6 +34,8 @@ export interface AddOptions {
   preset?: Record<string, string>
   /** Se llama tras guardar, con la ruta de la ficha nueva. */
   onSaved?: (to: string) => void
+  /** Lo recibido puede ser de algo que ya está: la hoja lo ofrece, y esto lleva a elegirlo. */
+  onExisting?: () => void
 }
 
 type Open = (o?: AddOptions) => void
@@ -67,19 +69,12 @@ function previewUrl(f: QuickFile): string | undefined {
   return Capacitor.isNativePlatform() ? Capacitor.convertFileSrc(f.source.path) : f.source.path
 }
 
-type How = 'camera' | 'gallery' | 'file' | 'scan'
-const HOW: { id: How; label: string; icon: IconName }[] = [
+const HOW: { id: HowToPick; label: string; icon: IconName }[] = [
   { id: 'camera', label: 'Foto', icon: 'photo_camera' },
   { id: 'gallery', label: 'Galería', icon: 'image' },
   { id: 'file', label: 'Archivo', icon: 'description' },
   { id: 'scan', label: 'Escanear', icon: 'document_scanner' },
 ]
-
-function pick(how: How, onPreparing: () => void): Promise<PickedFile | null> {
-  if (how === 'scan') return scanDocument()
-  if (how === 'file') return pickFile(onPreparing)
-  return takePhoto(how === 'camera' ? CameraSource.Camera : CameraSource.Photos)
-}
 
 /** Lo que hay en la hoja, para volver a ponerlo si se cierra sin guardar. */
 interface Draft {
@@ -186,13 +181,13 @@ function AddSheet({ options, onClose, onReopen }: { options: AddOptions | null; 
   const empty = !name.trim() && captured.length === 0 && !url
   const blocked = empty || busy || preparing
 
-  async function capture(how: How) {
+  async function capture(how: HowToPick) {
     try {
-      const picked = await pick(how, () => {
+      const picked = await pickPapers(how, () => {
         setPreparing(true)
         snackbar('Preparando la foto…')
       })
-      if (picked) setCaptured((c) => [...c, fromPicked(picked)])
+      if (picked.length) setCaptured((c) => [...c, ...picked.map(fromPicked)])
     } catch (e) {
       snackbar(scannerNotReady(e) ?? 'No se pudo abrir el archivo')
     } finally {
@@ -296,6 +291,20 @@ function AddSheet({ options, onClose, onReopen }: { options: AddOptions | null; 
             </button>
           ))}
         </div>
+
+        {options?.onExisting && (
+          <Button
+            variant="outlined"
+            icon="attach_file"
+            onClick={() => {
+              if (busy || preparing) return
+              close()
+              options.onExisting?.()
+            }}
+          >
+            Añadirlo a algo que ya tienes
+          </Button>
+        )}
 
         <form
           onSubmit={(e) => {

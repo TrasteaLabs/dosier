@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createTestDb } from '../test/db'
 import type { Db } from './db/types'
-import { addAttachment, getCover, listAttachments, listCovers, removeAttachment, restoreAttachment, setCover, type Owner } from './attachments'
+import { addAttachment, getCover, listFirstAttachments, moveAttachment, listAttachments, listCovers, removeAttachment, restoreAttachment, setCover, type Owner } from './attachments'
 import { memoryFileStore } from './files/memoryStore'
 
 let db: Db
@@ -53,5 +53,45 @@ describe('imagen principal', () => {
     expect(covers.size).toBe(2)
     expect(covers.get('clio')?.id).toBe(clio.id)
     expect(covers.get('moto')?.id).toBe(moto.id)
+  })
+})
+
+describe('orden de las páginas', () => {
+  const page = (fileName: string, id = 'dni') =>
+    addAttachment(db, files, { owner: owner(id), kind: 'page', fileName, mimeType: 'image/png', source: { kind: 'base64', data: btoa('png') } })
+  const names = async (id = 'dni') => (await listAttachments(db, owner(id))).map((a) => a.fileName)
+
+  it('sin tocarlo, el de llegada, aunque entren varias en el mismo instante', async () => {
+    for (const n of ['1.png', '2.png', '3.png', '4.png']) await page(n)
+    await db.run("UPDATE core_attachments SET created_at = '2026-01-01T00:00:00.000Z'")
+    expect(await names()).toEqual(['1.png', '2.png', '3.png', '4.png'])
+  })
+
+  it('se cambia de sitio con la de al lado, y la nueva entra la última', async () => {
+    await page('a.png')
+    const b = await page('b.png')
+    await page('c.png')
+    await page('otra.png', 'otro')
+    await moveAttachment(db, b.id, -1)
+    expect(await names()).toEqual(['b.png', 'a.png', 'c.png'])
+    await moveAttachment(db, b.id, -1) // ya es la primera
+    expect(await names()).toEqual(['b.png', 'a.png', 'c.png'])
+    await page('d.png')
+    expect(await names()).toEqual(['b.png', 'a.png', 'c.png', 'd.png'])
+    await moveAttachment(db, b.id, 1)
+    expect(await names()).toEqual(['a.png', 'b.png', 'c.png', 'd.png'])
+    expect(await names('otro')).toEqual(['otra.png'])
+  })
+
+  it('la miniatura de cada ficha es la de su primera página, y no la de una quitada', async () => {
+    const a = await page('a.png')
+    const b = await page('b.png')
+    await page('otra.png', 'otro')
+    const first = async () => new Map([...(await listFirstAttachments(db, 'vehicles', 'vehicle'))].map(([k, v]) => [k, v.fileName]))
+    expect(await first()).toEqual(new Map([['dni', 'a.png'], ['otro', 'otra.png']]))
+    await moveAttachment(db, b.id, -1)
+    expect((await first()).get('dni')).toBe('b.png')
+    await removeAttachment(db, b.id)
+    expect((await first()).get('dni')).toBe(a.fileName)
   })
 })

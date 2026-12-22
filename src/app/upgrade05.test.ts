@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTestDb, emptyTestDb } from '../test/db'
+import { addOldAttachment, createTestDb, emptyTestDb } from '../test/db'
 import { backupModules, migrationPlan, migrationPlanUpTo, PUBLISHED_SCHEMA } from './modules'
 import { createBackup, parseBackup, restoreBackup, type BackupModule } from '../core/backup'
 import { migrate } from '../core/db/migrate'
@@ -36,7 +36,7 @@ async function oldDb(version: keyof typeof PUBLISHED_SCHEMA) {
   await vehicle('furgo', { odometer_km: 120_000 })
   await vehicle('viejo', { odometer_km: 300_000, odometer_date: '2020-01-01' }, T(4))
   await insert(db, 'inv_items', { id: 'casco', module: 'vehicles', kind: 'item', name: 'Casco', parent_id: 'moto', created_at: T(1), updated_at: T(1) })
-  await addAttachment(db, files, {
+  await addOldAttachment(db, files, {
     owner: { module: 'vehicles', type: 'vehicle', id: 'coche' }, kind: 'photo', fileName: 'coche.jpg',
     mimeType: 'image/jpeg', source: { kind: 'base64', data: btoa('jpeg') }, cover: true,
   })
@@ -68,7 +68,8 @@ describe('actualizar una base 0.4 a la 0.5', () => {
     const before = await snapshot(db, ['inv_items', 'veh_details', 'core_attachments'])
     await migrate(db, migrationPlan)
     const after = await snapshot(db, ['inv_items', 'veh_details', 'core_attachments'])
-    expect(after).toEqual(before)
+    // El orden de los papeles llegó en la 0.8: los de antes entran sin colocar.
+    expect(after).toEqual({ ...before, core_attachments: before.core_attachments.map((a) => ({ ...a, position: 0 })) })
 
     const events = (await db.query<Row>('SELECT * FROM veh_events ORDER BY vehicle_id')).map((e) => ({ ...e }))
     expect(events.map((e) => [e.vehicle_id, e.type, e.km, e.date])).toEqual([

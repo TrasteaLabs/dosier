@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { Attachment } from '../attachments'
 import { useServices } from '../services'
 import type { FileStore } from '../files/types'
 
+export type ThumbFile = Pick<Attachment, 'storagePath' | 'mimeType'>
+const isPdf = (mime: string) => mime === 'application/pdf'
+
 /**
- * Miniaturas de las fotos para las listas y la cuadrícula: una cuadrícula con cien fotos
+ * Miniaturas de las fotos y de la primera página de los PDF, para las listas y la cuadrícula: una cuadrícula con cien fotos
  * enteras no se desplaza fina en el móvil. Se hacen una vez (fuera del hilo principal cuando
  * se puede) y se guardan en la caché del navegador de este dispositivo, no en la base de
  * datos ni en la copia: si se pierden, se vuelven a hacer.
@@ -15,7 +18,8 @@ export const THUMB_SIZE = 384
 const CACHE = 'dosier-miniaturas-1'
 const MAX_PARALLEL = 2
 
-const memory = new Map<string, string>()
+/** null: se intentó y no se puede (un PDF con contraseña, o en el navegador). No se vuelve a probar en esta sesión. */
+const memory = new Map<string, string | null>()
 const inflight = new Map<string, Promise<string | null>>()
 let running = 0
 const queue: (() => void)[] = []
@@ -53,6 +57,7 @@ async function toCache(path: string, blob: Blob) {
 }
 
 async function makeThumb(files: FileStore, path: string, mime: string): Promise<Blob | null> {
+  if (isPdf(mime)) return files.firstPage(path, THUMB_SIZE)
   if (typeof createImageBitmap === 'undefined') return null
   const source = await (await fetch(await files.displayUrl(path, mime))).blob()
   const probe = await createImageBitmap(source)
@@ -79,7 +84,7 @@ async function makeThumb(files: FileStore, path: string, mime: string): Promise<
 
 async function thumbnailUrl(files: FileStore, path: string, mime: string): Promise<string | null> {
   const known = memory.get(path)
-  if (known) return known
+  if (known !== undefined) return known
   let p = inflight.get(path)
   if (!p) {
     p = slot(async () => {
@@ -93,7 +98,7 @@ async function thumbnailUrl(files: FileStore, path: string, mime: string): Promi
         if (blob) await toCache(path, blob)
       }
       // Si no se pudo hacer la miniatura, la foto entera: mejor lenta que en blanco.
-      const url = blob ? URL.createObjectURL(blob) : await files.displayUrl(path, mime)
+      const url = blob ? URL.createObjectURL(blob) : isPdf(mime) ? null : await files.displayUrl(path, mime)
       memory.set(path, url)
       return url
     }).finally(() => inflight.delete(path))
@@ -102,30 +107,43 @@ async function thumbnailUrl(files: FileStore, path: string, mime: string): Promi
   return p
 }
 
-/** URL de la miniatura de una foto (undefined mientras se hace o si no es una imagen). */
-export function useThumbnailUrl(a: Pick<Attachment, 'storagePath' | 'mimeType'> | null | undefined): string | undefined {
+/** ¿Se ha visto ya en pantalla? Una lista larga no hace de golpe las miniaturas de lo que nadie mira. */
+export function useSeen<T extends HTMLElement>(): [RefObject<T | null>, boolean] {
+  const ref = useRef<T>(null)
+  const [seen, setSeen] = useState(typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    if (seen || !ref.current) return
+    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setSeen(true), { rootMargin: '25%' })
+    io.observe(ref.current)
+    return () => io.disconnect()
+  }, [seen])
+  return [ref, seen]
+}
+
+/**
+ * URL de la miniatura de una foto o un PDF (undefined mientras se hace, o si no tiene). Con `wanted` a false solo se usa
+ * la que ya estuviera hecha.
+ */
+export function useThumbnailUrl(a: ThumbFile | null | undefined, wanted = true): string | undefined {
   const { files } = useServices()
   const path = a?.storagePath
   const mime = a?.mimeType
-  const [url, setUrl] = useState<string | undefined>(() => (path ? memory.get(path) : undefined))
+  const [url, setUrl] = useState<string | undefined>(() => (path ? (memory.get(path) ?? undefined) : undefined))
   useEffect(() => {
     let alive = true
-    if (!path || !mime?.startsWith('image/')) {
+    if (!path || !mime || !(mime.startsWith('image/') || isPdf(mime))) {
       setUrl(undefined)
       return
     }
     const known = memory.get(path)
-    if (known) {
-      setUrl(known)
-      return
-    }
-    setUrl(undefined)
+    setUrl(known ?? undefined)
+    if (known !== undefined || !wanted) return
     thumbnailUrl(files, path, mime)
       .then((u) => alive && setUrl(u ?? undefined))
       .catch(() => {})
     return () => {
       alive = false
     }
-  }, [path, mime, files])
+  }, [path, mime, files, wanted])
   return url
 }

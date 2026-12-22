@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useState } from 'react'
+import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { formatBytes } from '../../core/attachments'
 import { useDbMutation, useDbQuery, useServices } from '../../core/services'
@@ -34,7 +34,19 @@ function ShareContent() {
   const count = shared.files.length + (shared.url ? 1 : 0)
   const missing = failedText(shared)
 
-  const openAdd = () => add({ shared, replace: true, onSaved: () => clearPendingShare(shared) })
+  const search = useRef<HTMLInputElement>(null)
+  const toExisting = () => {
+    // Cuando la hoja ya se ha ido: hasta entonces, lo de detrás no puede recibir el foco.
+    const focus = (left: number) => {
+      const el = search.current
+      if (el && !el.closest('[inert]')) {
+        el.focus()
+        el.closest('section')?.scrollIntoView?.({ block: 'start' })
+      } else if (left > 0) requestAnimationFrame(() => focus(left - 1))
+    }
+    focus(60)
+  }
+  const openAdd = () => add({ shared, replace: true, onSaved: () => clearPendingShare(shared), onExisting: toExisting })
   useEffect(() => {
     if (hasPendingShare()) openAdd()
     // Con la hoja «Añadir» encima, el aviso de la pantalla no se ve.
@@ -114,22 +126,24 @@ function ShareContent() {
           </Button>
         </div>
 
-        <SectionHeader>O añádelo a algo que ya tienes</SectionHeader>
-        <div className="search-bar">
-          <Icon name="search" size="l" />
-          <label htmlFor="share-search" className="sr-only">
-            Buscar la cosa, el vehículo o el documento
-          </label>
-          <input id="share-search" type="search" placeholder="Busca la cosa, el vehículo o el documento…" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </div>
-        {hits.length > 0 && (
-          <ListGroup label="Resultados">
-            {hits.map((h) => (
-              <ListItem key={h.key} leading={h.icon} headline={h.title} supporting={h.subtitle} muted={h.archived} onClick={() => addTo(h)} />
-            ))}
-          </ListGroup>
-        )}
-        {terms.length > 0 && hits.length === 0 && <p className="section-note">No hay nada con ese nombre: guárdalo como nuevo.</p>}
+        <section className="share-existing">
+          <SectionHeader>O añádelo a algo que ya tienes</SectionHeader>
+          <div className="search-bar">
+            <Icon name="search" size="l" />
+            <label htmlFor="share-search" className="sr-only">
+              Buscar la cosa, el vehículo o el documento
+            </label>
+            <input ref={search} id="share-search" type="search" placeholder="Busca la cosa, el vehículo o el documento…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </div>
+          {hits.length > 0 && (
+            <ListGroup label="Resultados">
+              {hits.map((h) => (
+                <ListItem key={h.key} leading={h.icon} headline={h.title} supporting={h.subtitle} muted={h.archived} onClick={() => addTo(h)} />
+              ))}
+            </ListGroup>
+          )}
+          {terms.length > 0 && hits.length === 0 && <p className="section-note">No hay nada con ese nombre: guárdalo como nuevo.</p>}
+        </section>
       </Page>
     </>
   )

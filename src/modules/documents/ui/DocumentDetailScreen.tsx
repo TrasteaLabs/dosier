@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router'
 import type { Owner } from '../../../core/attachments'
 import { displayName, formatDate } from '../../../core/format'
 import { refKey } from '../../../core/links'
+import { pagesToSend } from '../../../core/send'
 import { useDbMutation, useDbQuery } from '../../../core/services'
 import { Button, Chip, EmptyState, IconButton, ListGroup, ListItem, SectionHeader, Skeleton } from '../../../core/ui/components'
 import { Dialog, useConfirm } from '../../../core/ui/Dialog'
@@ -11,6 +12,7 @@ import { PendingBanner, useRememberOpened } from '../../../core/ui/entries'
 import { LinkPicker, useRefCards } from '../../../core/ui/links'
 import { useScene } from '../../../core/ui/scene'
 import { useSnackbar } from '../../../core/ui/Snackbar'
+import { useSend } from '../../../core/ui/useSend'
 import { Page, TopAppBar } from '../../../core/ui/TopAppBar'
 import { useWebLinks, WebLinkSheet, WebLinksSection } from '../../../core/ui/WebLinksSection'
 import { useOpenFromLink } from '../../../core/ui/openFromLink'
@@ -31,7 +33,7 @@ import {
   type DocumentInput,
 } from '../repo'
 import { expiryText, expiryTone, typeIcon, useDocMeta } from './common'
-import { PagesSection } from './PagesSection'
+import { PagesSection, usePages } from './PagesSection'
 
 type SheetKey = 'add' | 'title' | 'type' | 'person' | 'expiry' | 'data' | 'keyData' | 'notes' | 'link' | 'linking' | 'menu'
 
@@ -57,6 +59,8 @@ export function DocumentDetailScreen() {
   })
   const { data: linkCards = [] } = useRefCards(data?.links ?? [])
   const { data: webLinks = [] } = useWebLinks(owner)
+  const { data: pages = [] } = usePages(id)
+  const send = useSend()
   useScene({ tint: data && meta ? (meta.person(data.doc.personId)?.color ?? null) : null })
 
   const patch = useDbMutation(({ db }, p: Partial<DocumentInput>) => updateDocument(db, id, p))
@@ -116,7 +120,17 @@ export function DocumentDetailScreen() {
 
   return (
     <>
-      <TopAppBar title={title} titleOnScroll back actions={<IconButton icon="more_horiz" label="Más opciones" onClick={() => setSheet('menu')} />} />
+      <TopAppBar
+        title={title}
+        titleOnScroll
+        back
+        actions={
+          <>
+            {pages.length > 0 && <IconButton icon="share" label="Enviar" onClick={() => send(pagesToSend(doc.title, pages))} />}
+            <IconButton icon="more_horiz" label="Más opciones" onClick={() => setSheet('menu')} />
+          </>
+        }
+      />
       <Page>
         <button type="button" className={`ficha-name${unnamed ? ' ficha-name--unnamed' : ''}`} onClick={() => setSheet('title')}>
           <h1>{title}</h1>
@@ -137,7 +151,7 @@ export function DocumentDetailScreen() {
 
         <PendingBanner since={doc.pendingSince} onDone={() => done.mutateAsync(undefined)} onUndo={(since) => undoDone.mutateAsync(since)} />
 
-        <PagesSection documentId={id} />
+        <PagesSection documentId={id} title={doc.title} />
 
         {doc.expiresOn && (
           <button type="button" className={`key-date key-date--${tone} key-date--button doc-expiry-card`} onClick={() => setSheet('expiry')}>
@@ -160,7 +174,7 @@ export function DocumentDetailScreen() {
 
         {doc.keyData.length > 0 && (
           <Block title="Datos propios" onEdit={() => setSheet('keyData')}>
-            <BlockRows rows={doc.keyData.map((f) => ({ label: f.label, value: f.value }))} />
+            <BlockRows rows={doc.keyData.map((f) => ({ label: f.label, value: f.value }))} onEdit={() => setSheet('keyData')} />
           </Block>
         )}
 

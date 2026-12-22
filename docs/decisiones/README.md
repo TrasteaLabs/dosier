@@ -24,5 +24,6 @@ Las decisiones no se borran. Si una cambia, se escribe una nueva que la sustituy
 | [0016](0016-historial-y-avisos-locales.md) | Historial del vehículo y avisos locales | Aceptada |
 | [0017](0017-publicar-en-trastea-labs.md) | Publicar en Trastea Labs: identificador nuevo, actualizador e internet solo para él | Aceptada |
 | [0018](0018-la-copia-por-trozos.md) | La copia de seguridad, por trozos y donde se elija | Aceptada |
+| [0019](0019-ver-ordenar-y-enviar-papeles.md) | Los papeles se ven, se ordenan y se envían | Aceptada |
 
 Plantilla para nuevas decisiones: [plantilla.md](plantilla.md).

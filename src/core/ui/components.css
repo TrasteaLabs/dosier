@@ -1075,6 +1075,10 @@ body:has(.sheet:not([inert])) .snackbar-host {
   height: 100%;
   object-fit: cover;
 }
+/* De un papel se ve el principio de la página, que es lo que lo distingue. */
+.entry-thumb--paper img {
+  object-position: top;
+}
 .pending-banner {
   display: flex;
   align-items: center;

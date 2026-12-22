@@ -3,11 +3,16 @@ import type { RouteObject } from 'react-router'
 import type { IconName } from '../ui/symbols/names'
 import type { Db, Row } from '../db/types'
 import type { Migration } from '../db/migrate'
-import type { Owner } from '../attachments'
+import type { Attachment, Owner } from '../attachments'
 import type { AttachmentKind } from '../ui/AttachmentsSection'
 import type { FileSource, FileStore } from '../files/types'
 
+/** Un archivo guardado, para su miniatura. */
+export type PaperFile = Pick<Attachment, 'storagePath' | 'mimeType'>
+
 export interface SearchHit {
+  /** Su primera página, si es un papel: se enseña en vez del icono. */
+  thumb?: PaperFile
   /** Clave única global, p. ej. `inventory:item:<id>`. */
   key: string
   title: string
@@ -74,6 +79,8 @@ export interface PendingEntry {
   since: string
   /** Ficha, para enseñar su foto principal si la tiene. */
   owner: Owner
+  /** Su primera página, si es un papel. */
+  thumb?: PaperFile
 }
 
 /** Algo dado de alta hace poco, para «Lo último» de Inicio. */
@@ -86,6 +93,8 @@ export interface RecentEntry {
   /** Fecha de alta (marca ISO). */
   createdAt: string
   owner: Owner
+  /** Su primera página, si es un papel. */
+  thumb?: PaperFile
 }
 
 export interface UpcomingEntry {
@@ -116,6 +125,8 @@ export interface UpcomingEntry {
 
 /** Cómo se muestra una ficha a la que apunta un enlace. */
 export interface RefCard {
+  /** Su primera página, si es un papel: se enseña en vez del icono. */
+  thumb?: PaperFile
   title: string
   subtitle?: string
   icon: IconName

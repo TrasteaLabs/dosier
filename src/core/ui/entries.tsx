@@ -12,7 +12,7 @@ import { Button, EmptyState, ListGroup, ListItem } from './components'
 import { useScene } from './scene'
 import { useSnackbar } from './Snackbar'
 import { Icon, type IconName } from './symbols/Icon'
-import { useThumbnailUrl } from './thumbnails'
+import { useSeen, useThumbnailUrl, type ThumbFile } from './thumbnails'
 import { Page, TopAppBar } from './TopAppBar'
 
 /**
@@ -23,10 +23,11 @@ import { Page, TopAppBar } from './TopAppBar'
 type Entry = (PendingEntry | RecentEntry) & { cover: Attachment | null }
 
 /** Miniatura cuadrada de una ficha, o el icono de su categoría si no tiene foto. */
-export function EntryThumb({ cover, icon, className = 'entry-thumb' }: { cover: Attachment | null | undefined; icon: IconName; className?: string }) {
-  const url = useThumbnailUrl(cover)
+export function EntryThumb({ cover, icon, className = 'entry-thumb' }: { cover: ThumbFile | null | undefined; icon: IconName; className?: string }) {
+  const [ref, seen] = useSeen<HTMLSpanElement>()
+  const url = useThumbnailUrl(cover, seen)
   return (
-    <span className={`${className}${url ? ' has-image' : ''}`} aria-hidden>
+    <span ref={ref} className={`${className}${url ? ' has-image' : ''}`} aria-hidden>
       {url ? <img src={url} alt="" decoding="async" /> : <Icon name={icon} size="l" />}
     </span>
   )
@@ -39,7 +40,7 @@ export function EntryList({ entries, label, trailing }: { entries: Entry[]; labe
         <ListItem
           key={e.key}
           to={e.to}
-          leading={<EntryThumb cover={e.cover} icon={e.icon} />}
+          leading={<EntryThumb cover={e.cover ?? e.thumb} icon={e.icon} className={e.cover ? undefined : 'entry-thumb entry-thumb--paper'} />}
           headline={e.title}
           supporting={e.subtitle}
           trailing={trailing?.(e)}

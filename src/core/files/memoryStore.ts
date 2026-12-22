@@ -2,10 +2,12 @@ import { base64ToBytes, bytesToBase64, memorySink, memorySource } from './bytes'
 import type { FileStore } from './types'
 
 /** Almacén en memoria para los tests. */
-export function memoryFileStore(): FileStore & { files: Map<string, string> } {
+export function memoryFileStore(): FileStore & { files: Map<string, string>; sent: Parameters<FileStore['send']>[0][] } {
   const files = new Map<string, string>()
+  const sent: Parameters<FileStore['send']>[0][] = []
   return {
     files,
+    sent,
     async save(source, storageName) {
       const path = `attachments/${storageName}`
       const data = source.kind === 'base64' ? source.data : btoa(`contenido de ${source.path}`)
@@ -29,6 +31,10 @@ export function memoryFileStore(): FileStore & { files: Map<string, string> } {
       return `data:${mimeType};base64,${await this.readBase64(path)}`
     },
     async open() {},
+    firstPage: async () => null,
+    async send(items) {
+      sent.push(items)
+    },
     async exists(path) {
       return files.has(path)
     },

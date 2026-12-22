@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Lo que entra en la app (encargo 005): lo compartido no se duplica, y la hoja «Añadir» no pierde nombres. */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -15,7 +15,8 @@ import { AddProvider, useAdd } from '../core/ui/AddSheet'
 import { SnackbarProvider } from '../core/ui/Snackbar'
 import { listWebLinks } from '../core/webLinks'
 import { vehiclesModule } from '../modules/vehicles/module'
-import { listVehicles } from '../modules/vehicles/repo'
+import { createVehicle, listVehicles } from '../modules/vehicles/repo'
+import { ShareScreen } from './screens/ShareScreen'
 import { createTestDb } from '../test/db'
 
 afterEach(cleanup)
@@ -48,6 +49,38 @@ it('dice cuántos no llegaron', () => {
   expect(failedText(shared(['a.jpg'], { failed: 3 }))).toBe('No llegaron 3 de los 4 archivos')
   expect(failedText(shared([], { failed: 1 }))).toBe('El archivo no llegó')
   expect(failedText(shared([], { failed: 2 }))).toBe('No llegó ninguno de los 2 archivos')
+})
+
+it('desde la hoja se llega a «algo que ya tienes», y allí se le añade lo recibido', async () => {
+  const db = await createTestDb()
+  const id = await createVehicle(db, { name: 'Coche' })
+  setPendingShare(shared(['factura.jpg']))
+  const router = createMemoryRouter(
+    [
+      { path: '/compartido', element: <AddProvider><ShareScreen /></AddProvider> },
+      { path: '*', element: <p>Ficha</p> },
+    ],
+    { initialEntries: ['/compartido'] },
+  )
+  render(
+    <ServicesProvider services={{ db, files: memoryFileStore(), modules: [vehiclesModule] }}>
+      <QueryClientProvider client={new QueryClient()}>
+        <SnackbarProvider>
+          <RouterProvider router={router} />
+        </SnackbarProvider>
+      </QueryClientProvider>
+    </ServicesProvider>,
+  )
+  const sheet = await screen.findByRole('dialog')
+  act(() => within(sheet).getByRole('button', { name: 'Añadirlo a algo que ya tienes' }).click())
+  const search = screen.getByLabelText('Buscar la cosa, el vehículo o el documento')
+  await waitFor(() => expect(search).toHaveFocus())
+  fireEvent.change(search, { target: { value: 'coche' } })
+
+  fireEvent.click(await screen.findByRole('button', { name: /Coche/ }))
+  await screen.findByText('Ficha')
+  expect((await listAttachments(db, { module: 'vehicles', type: 'vehicle', id })).map((a) => a.fileName)).toEqual(['factura.jpg'])
+  expect(hasPendingShare()).toBe(false)
 })
 
 function mount(db: Db, payload?: SharedPayload) {

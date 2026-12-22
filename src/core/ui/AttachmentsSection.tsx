@@ -1,6 +1,6 @@
 import { useDeferredValue, useState } from 'react'
 import {
-  addAttachment,
+  addFiles,
   formatBytes,
   isImage,
   listAttachments,
@@ -11,6 +11,7 @@ import {
   type Owner,
 } from '../attachments'
 import { refKey } from '../links'
+import { pagesToSend } from '../send'
 import type { LinkTarget } from '../modules/types'
 import { useDbMutation, useDbQuery, useServices } from '../services'
 import { guessKind } from '../share'
@@ -22,9 +23,11 @@ import { Dialog, useConfirm } from './Dialog'
 import { SelectField, TextField } from './fields'
 import { useRecoverNotice } from './recover'
 import { useSnackbar } from './Snackbar'
-import { CameraSource, canScan, pickFile, scanDocument, scannerNotReady, takePhoto, type PickedFile } from './pickers'
+import { canScan, pickPapers, scannerNotReady, type HowToPick, type PickedFile } from './pickers'
 import { Sheet } from './Sheet'
-import { useThumbnailUrl } from './thumbnails'
+import { PaperThumb } from './PaperThumb'
+import { PhotoViewer } from './PhotoViewer'
+import { useSend } from './useSend'
 
 export interface AttachmentKind {
   value: string
@@ -39,11 +42,6 @@ export const DEFAULT_KINDS: AttachmentKind[] = [
   { value: 'photo', label: 'Foto', icon: 'image' },
   { value: 'other', label: 'Otro', icon: 'description' },
 ]
-
-function Thumb({ a }: { a: Attachment }) {
-  const url = useThumbnailUrl(a)
-  return url ? <img src={url} alt="" className="attachment-thumb" /> : <span className="attachment-thumb" aria-hidden />
-}
 
 export const papersKey = (owner: Owner) => ['papers', owner.module, owner.type, owner.id]
 
@@ -66,13 +64,6 @@ export function usePapers(owner: Owner) {
   })
 }
 
-type How = 'camera' | 'gallery' | 'file' | 'scan'
-function pick(how: How): Promise<PickedFile | null> {
-  if (how === 'scan') return scanDocument()
-  if (how === 'file') return pickFile()
-  return takePhoto(how === 'camera' ? CameraSource.Camera : CameraSource.Photos)
-}
-
 /**
  * Bloque «Papeles» de una ficha (cosa o vehículo): junta sus adjuntos y los documentos
  * vinculados, con «Añadir papel» (foto, galería, archivo o escanear varias hojas) y «Vincular
@@ -89,30 +80,33 @@ export function PapersSection({
   adding: boolean
   onAddingChange: (open: boolean) => void
 }) {
-  const { files, modules } = useServices()
+  const { db, files, modules } = useServices()
   const snackbar = useSnackbar()
   const confirm = useConfirm()
   const { data } = usePapers(owner)
   const [editing, setEditing] = useState<Attachment | null>(null)
-  const [viewing, setViewing] = useState<{ a: Attachment; url: string } | null>(null)
+  const [viewing, setViewing] = useState<Attachment | null>(null)
   const [linking, setLinking] = useState(false)
   const [unlinking, setUnlinking] = useState<(LinkTarget & { module: string }) | null>(null)
   const [form, setForm] = useState({ title: '', kind: 'other' })
   const notice = useRecoverNotice()
+  const send = useSend()
   const kindOf = (v: string) => kinds.find((k) => k.value === v) ?? DEFAULT_KINDS[DEFAULT_KINDS.length - 1]
   const providers = modules.filter((m) => m.papers && m.id !== owner.module)
 
-  const add = useDbMutation(({ db, files }, p: PickedFile) => {
-    const guessed = guessKind(p.fileName, p.mimeType)
-    return addAttachment(db, files, {
-      owner,
-      kind: kinds.some((k) => k.value === guessed) ? guessed : 'other',
-      title: p.defaultTitle,
-      fileName: p.fileName,
-      mimeType: p.mimeType,
-      source: p.source,
-    })
-  }, null)
+  // Todos o ninguno: si uno falla, reintentar no repite los que sí entraron.
+  const add = useDbMutation(
+    ({ db, files }, picked: PickedFile[]) =>
+      db.transaction((tx) =>
+        addFiles(tx, files, owner, picked.map((p) => ({ ...p, title: p.defaultTitle })), {
+          kind: (f) => {
+            const guessed = guessKind(f.fileName, f.mimeType)
+            return kinds.some((k) => k.value === guessed) ? guessed : 'other'
+          },
+        }),
+      ),
+    null,
+  )
   const update = useDbMutation(({ db }, a: { id: string; title: string; kind: string }) => updateAttachment(db, a.id, a))
   const toggleCover = useDbMutation(({ db }, a: Attachment) => setCover(db, a.id, !a.isCover))
   const remove = useDbMutation(({ db }, id: string) => removeAttachment(db, id))
@@ -122,12 +116,14 @@ export function PapersSection({
     modules.find((m) => m.id === t.module)!.papers!.unlink(db, t.ref, owner),
   )
 
-  async function choose(how: How) {
+  async function choose(how: HowToPick) {
     onAddingChange(false)
     try {
-      const picked = await pick(how)
-      if (!picked) return
-      const a = await add.mutateAsync(picked)
+      const picked = await pickPapers(how, () => snackbar('Preparando la foto…'))
+      if (!picked.length) return
+      const added = await add.mutateAsync(picked)
+      if (added.length > 1) return snackbar(`${added.length} papeles añadidos`)
+      const [a] = added
       snackbar('Papel añadido', {
         label: 'Cambiar nombre',
         onClick: () => {
@@ -142,7 +138,7 @@ export function PapersSection({
 
   async function open(a: Attachment) {
     try {
-      if (isImage(a)) setViewing({ a, url: await files.displayUrl(a.storagePath, a.mimeType) })
+      if (isImage(a)) setViewing(a)
       else await files.open(a.storagePath, a.mimeType)
     } catch {
       snackbar('No hay ninguna app para abrir este archivo')
@@ -172,8 +168,7 @@ export function PapersSection({
               <ListItem
                 key={refKey(t.ref)}
                 to={t.to}
-                leading={t.icon}
-                leadingTone="primary"
+                leading={<PaperThumb file={t.thumb} icon={t.icon} tone="primary" />}
                 headline={t.title}
                 supporting={t.subtitle ? `${t.subtitle} · vinculado` : 'Vinculado'}
                 trailing={<IconButton icon="more_horiz" label={`Opciones de ${t.title}`} onClick={(e) => (e.preventDefault(), e.stopPropagation(), setUnlinking(t))} />}
@@ -184,8 +179,7 @@ export function PapersSection({
               return (
                 <ListItem
                   key={a.id}
-                  leading={isImage(a) ? <Thumb a={a} /> : k.icon}
-                  leadingTone="secondary"
+                  leading={<PaperThumb file={a} icon={k.icon} />}
                   headline={a.title}
                   supporting={`${k.label} · ${formatBytes(a.sizeBytes)}`}
                   onClick={() => open(a)}
@@ -243,6 +237,19 @@ export function PapersSection({
       <Sheet open={!!unlinking} onClose={() => setUnlinking(null)} title={unlinking?.title ?? ''}>
         <ul className="sheet-list">
           <ListItem
+            leading="share"
+            leadingTone="primary"
+            headline="Enviar"
+            onClick={async () => {
+              const t = unlinking
+              setUnlinking(null)
+              if (!t) return
+              const pages = await listAttachments(db, t.ref)
+              if (pages.length) void send(pagesToSend(t.title, pages))
+              else snackbar('Este documento no tiene ninguna página')
+            }}
+          />
+          <ListItem
             leading="link_off"
             leadingTone="error"
             headline="Desvincular"
@@ -290,6 +297,20 @@ export function PapersSection({
       >
         <div className="form">
           <TextField label="Nombre" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+          {editing && (
+            <Button
+              variant="tonal"
+              icon="share"
+              className="align-start"
+              onClick={() => {
+                const a = editing
+                setEditing(null)
+                void send([{ ...a, title: form.title.trim() || a.title }])
+              }}
+            >
+              Enviar
+            </Button>
+          )}
           <SelectField label="Tipo" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })} options={kinds.map((k) => ({ value: k.value, label: k.label }))} />
           {editing && isImage(editing) && (
             <Button
@@ -309,23 +330,7 @@ export function PapersSection({
         </div>
       </Dialog>
 
-      <Dialog
-        open={!!viewing}
-        onClose={() => setViewing(null)}
-        title={viewing?.a.title ?? ''}
-        actions={
-          <>
-            <Button variant="text" onClick={() => viewing && files.open(viewing.a.storagePath, viewing.a.mimeType).catch(() => snackbar('No se pudo abrir'))}>
-              Abrir con…
-            </Button>
-            <Button variant="text" onClick={() => setViewing(null)}>
-              Cerrar
-            </Button>
-          </>
-        }
-      >
-        {viewing && <img src={viewing.url} alt={viewing.a.title} className="attachment-full" />}
-      </Dialog>
+      <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />
     </>
   )
 }

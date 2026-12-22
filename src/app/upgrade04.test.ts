@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTestDb, emptyTestDb } from '../test/db'
+import { addOldAttachment, createTestDb, emptyTestDb } from '../test/db'
 import { backupModules, migrationPlan, migrationPlanUpTo, PUBLISHED_SCHEMA } from './modules'
 import { createBackup, parseBackup, restoreBackup, type BackupModule } from '../core/backup'
 import { migrate } from '../core/db/migrate'
@@ -81,11 +81,11 @@ async function db03(): Promise<{ db: Db; files: FileStore }> {
   await insert(db, 'core_links', { id: 'l1', from_ref: 'documents:document:poliza', to_ref: 'inventory:item:horno', relation: 'related', ...stamp(12) })
   await insert(db, 'core_links', { id: 'l2', from_ref: 'documents:document:escaneo', to_ref: 'vehicles:vehicle:clio', relation: 'related', ...stamp(12) })
   await insert(db, 'core_settings', { key: 'algo', value: '1', ...stamp(12) })
-  await addAttachment(db, files, {
+  await addOldAttachment(db, files, {
     owner: { module: 'documents', type: 'document', id: 'escaneo' }, kind: 'page', fileName: 'escaneo.pdf',
     mimeType: 'application/pdf', source: { kind: 'base64', data: btoa('%PDF escaneo') },
   })
-  await addAttachment(db, files, {
+  await addOldAttachment(db, files, {
     owner: { module: 'inventory', type: 'item', id: 'horno' }, kind: 'photo', fileName: 'horno.jpg',
     mimeType: 'image/jpeg', source: { kind: 'base64', data: btoa('jpeg') }, cover: true,
   })
@@ -191,7 +191,7 @@ describe('copias antiguas en la 0.4', () => {
       await insert(db, 'inv_items', { id: 'clio', module: 'vehicles', kind: 'vehicle', name: 'Coche', ...stamp(11) })
       await insert(db, 'veh_details', { item_id: 'clio', vehicle_type: 'car', ...stamp(11) })
       for (const name of ['seguro.pdf', 'permiso.jpg']) {
-        await addAttachment(db, files, {
+        await addOldAttachment(db, files, {
           owner: { module: 'vehicles', type: 'vehicle', id: 'clio' }, kind: name.startsWith('seguro') ? 'insurance' : 'photo',
           fileName: name, mimeType: 'application/pdf', source: { kind: 'base64', data: btoa(name) },
         })

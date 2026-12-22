@@ -81,6 +81,12 @@ CREATE TABLE core_web_links (
 );
 CREATE INDEX idx_core_web_links_owner ON core_web_links (owner_module, owner_type, owner_id);`,
   },
+  {
+    version: 5,
+    description: 'Orden de los adjuntos de una ficha',
+    // Con todos a 0, el orden es el de siempre: el de alta.
+    sql: `ALTER TABLE core_attachments ADD COLUMN position INTEGER NOT NULL DEFAULT 0;`,
+  },
 ]
 
 export const coreBackupTables = ['core_attachments', 'core_links', 'core_settings', 'core_people', 'core_web_links']

@@ -3,9 +3,9 @@
 Actualizado: 2026-12-22
 
 ## Encargo en curso
-005-nada-se-pierde · fase: entregado
+006-a-mano · fase: construcción (bloque 1 de 8)
 
-- Lo siguiente, **006 · A mano** (0.8.0): diseño y funciones, ya aprobado y sin empezar. Plan en [docs/encargos/006-a-mano/plan.md](docs/encargos/006-a-mano/plan.md).
+- **006 · A mano** (0.8.0): diseño y funciones. Plan en [docs/encargos/006-a-mano/plan.md](docs/encargos/006-a-mano/plan.md).
 
 ## Hecho
 - **005 · Nada se pierde** (0.7.0, en beta): copia de seguridad por trozos (hasta 4 GB), con «Guardar como» y recordatorio al mes; «Recuperar» al cerrar una hoja sin guardar; próxima ITV y kilómetros al año bien al corregir o borrar; «Ya no hace falta» en lo que vence; varios archivos compartidos a la vez; los errores se dicen. Decisión [0018](docs/decisiones/0018-la-copia-por-trozos.md). [Entrega](docs/encargos/005-nada-se-pierde/entrega.md). Vuelta atrás: etiqueta `antes-005`.

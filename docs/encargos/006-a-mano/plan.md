@@ -1,6 +1,6 @@
 # 006 · A mano (0.8.0)
 
-Aprobado: 2026-12-22 · Uso semanal al empezar: <se anota al lanzarlo>
+Aprobado: 2026-12-22 · Uso semanal al empezar: 28 %
 
 Va después del [005](../005-nada-se-pierde/plan.md) y sobre su `main`: usa sus piezas (errores comunes, «Recuperar», `useToday`, `collectUpcoming` con lo descartado, la copia por trozos). Los números de línea son de antes del 005.
 
@@ -65,6 +65,8 @@ Las rutas cuelgan de `src/`.
 
 ## Bloques
 Construcción: Opus, esfuerzo medio. Una sesión.
+
+Al revisor y a cualquier ayudante se les dicen de entrada los ficheros con datos reales que no se abren ni se buscan por dentro (`src/dev/inventario.seed.ts` y los `.zip` de `entregas/`): en el 005 una búsqueda abrió uno por error.
 
 1. **Inicio y «Lo que vence»** · normal · apartado 1
 2. **Las fichas** · normal · apartado 2

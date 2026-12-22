@@ -77,7 +77,10 @@ it('desde la hoja se llega a «algo que ya tienes», y allí se le añade lo rec
   await waitFor(() => expect(search).toHaveFocus())
   fireEvent.change(search, { target: { value: 'coche' } })
 
-  fireEvent.click(await screen.findByRole('button', { name: /Coche/ }))
+  // Con prisa, dos toques: entra una sola vez.
+  const coche = await screen.findByRole('button', { name: /Coche/ })
+  fireEvent.click(coche)
+  fireEvent.click(coche)
   await screen.findByText('Ficha')
   expect((await listAttachments(db, { module: 'vehicles', type: 'vehicle', id })).map((a) => a.fileName)).toEqual(['factura.jpg'])
   expect(hasPendingShare()).toBe(false)

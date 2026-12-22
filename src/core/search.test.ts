@@ -39,7 +39,7 @@ describe('vehículos', () => {
   })
 
   it('la matrícula, con y sin espacios o guiones', async () => {
-    for (const q of ['0000 XXX', '0000xxx', '0000-xxx', 'xxx']) expect(await found(vehiclesModule, q), q).toEqual([['Coche', undefined]])
+    for (const q of ['0000 XXX', '0000xxx', '0000-xxx', '0000 - XXX', 'xxx']) expect(await found(vehiclesModule, q), q).toEqual([['Coche', undefined]])
   })
 
   it('datos propios, por su valor escrito de cualquier manera y por su nombre', async () => {
@@ -64,6 +64,13 @@ describe('vehículos', () => {
 })
 
 describe('casa y documentos', () => {
+  it('un código con guiones, escrito sin ellos, aunque sea corto o solo letras', async () => {
+    await createItem(db, 'home', { name: 'Filtro', serialNumber: 'AB-CD-EF' })
+    await createItem(db, 'home', { name: 'Bombilla', model: 'B-12' })
+    expect((await found(homeModule, 'abcdef')).map((h) => h[0])).toEqual(['Filtro'])
+    expect((await found(homeModule, 'b12')).map((h) => h[0])).toEqual(['Bombilla'])
+  })
+
   it('una cosa por su factura, y la vivienda por sus escrituras', async () => {
     const horno = await createItem(db, 'home', { name: 'Horno' })
     await paper({ module: 'inventory', type: 'item', id: horno }, 'IMG_1.pdf', 'Factura de la cocina')

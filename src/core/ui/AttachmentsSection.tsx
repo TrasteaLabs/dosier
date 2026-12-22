@@ -301,8 +301,10 @@ export function PapersSection({
               variant="tonal"
               icon="share"
               className="align-start"
-              onClick={() => {
+              onClick={async () => {
                 const a = editing
+                // Lo que se haya cambiado se guarda antes: sale con el nombre con el que se queda.
+                if (form.title !== a.title || form.kind !== a.kind) await update.mutateAsync({ id: a.id, ...form })
                 setEditing(null)
                 void send([{ ...a, title: form.title.trim() || a.title }])
               }}

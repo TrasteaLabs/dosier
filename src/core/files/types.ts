@@ -36,14 +36,16 @@ export interface FileStore {
 }
 
 export const extensionFor = (fileName: string, mimeType: string): string => {
-  const fromName = /\.([a-z0-9]{1,8})$/i.exec(fileName)?.[1]
-  if (fromName) return fromName.toLowerCase()
-  const known: Record<string, string> = {
-    'application/pdf': 'pdf',
-    'image/jpeg': 'jpg',
-    'image/png': 'png',
-    'image/webp': 'webp',
-    'image/heic': 'heic',
+  const fromName = /\.([a-z0-9]{1,8})$/i.exec(fileName)?.[1].toLowerCase()
+  const known: Record<string, string[]> = {
+    'application/pdf': ['pdf'],
+    'image/jpeg': ['jpg', 'jpeg', 'jpe', 'jfif'],
+    'image/png': ['png'],
+    'image/webp': ['webp'],
+    'image/heic': ['heic', 'heif'],
   }
-  return known[mimeType] ?? 'bin'
+  // De un tipo conocido, solo las suyas: en «Contrato v1.2», el 2 no es una extensión.
+  const own = known[mimeType]
+  if (own) return fromName && own.includes(fromName) ? fromName : own[0]
+  return fromName ?? 'bin'
 }

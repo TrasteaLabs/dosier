@@ -67,13 +67,18 @@ function ShareContent() {
     null,
   )
 
+  // Copiar un archivo grande tarda un momento: un segundo toque no lo guarda dos veces.
+  const adding = useRef(false)
   async function addTo(hit: SearchHit) {
+    if (adding.current) return
+    adding.current = true
     try {
       await attach.mutateAsync(hit)
       snackbar(`Añadido a «${hit.title}»`)
       navigate(hit.to, { replace: true })
       clearPendingShare(shared)
     } catch {
+      adding.current = false
       snackbar('No se pudo guardar')
     }
   }

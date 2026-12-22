@@ -23,6 +23,8 @@ it('lleva su extensión, una sola vez, y no se repite ninguno', () => {
   ])
   // El nombre de archivo sin extensión: la da su tipo.
   expect(sendNames([{ title: 'Foto', fileName: 'captura', mimeType: 'image/jpeg' }])).toEqual(['Foto.jpg'])
+  // Un punto en el nombre no es una extensión.
+  expect(sendNames([{ title: 'Contrato v1.2', fileName: 'Contrato v1.2', mimeType: 'application/pdf' }])).toEqual(['Contrato v1.2.pdf'])
 })
 
 it('las páginas de un documento se numeran si hay varias; sin nombre, cada una con el suyo', () => {

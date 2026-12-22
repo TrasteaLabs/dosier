@@ -18,18 +18,20 @@ const COMPACT_MIN = 4
 
 interface Haystack {
   plain: string
+  /** Cada palabra sin sus signos: «AB-CD-EF» es «abcdef». */
+  words: string
   compact: string
 }
 const haystack = (text: string): Haystack => {
   const plain = normalizeText(text)
-  return { plain, compact: compact(plain) }
+  return { plain, words: plain.replace(/[^\p{L}\p{N} ]/gu, ''), compact: compact(plain) }
 }
 
 function has(h: Haystack, term: string): boolean {
   if (h.plain.includes(term)) return true
-  if (!/\p{N}/u.test(term)) return false
   const c = compact(term)
-  return c.length >= COMPACT_MIN && h.compact.includes(c)
+  if (c && h.words.includes(c)) return true
+  return /\p{N}/u.test(term) && c.length >= COMPACT_MIN && h.compact.includes(c)
 }
 
 export interface IndexedEntry {

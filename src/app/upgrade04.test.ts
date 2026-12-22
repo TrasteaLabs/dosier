@@ -9,7 +9,8 @@ import type { FileStore } from '../core/files/types'
 import { addAttachment } from '../core/attachments'
 import { displayName } from '../core/format'
 import { quickSaveIsPending } from '../core/pending'
-import { searchTerms } from '../core/util'
+import { searchIn } from '../test/search'
+import { homeModule } from '../modules/home/module'
 import { addWebLink, findUrl, listWebLinks, normalizeUrl } from '../core/webLinks'
 import {
   createItem,
@@ -17,7 +18,6 @@ import {
   listItems,
   listPendingItems,
   markItemDone,
-  searchItems,
   updateItem,
 } from '../modules/inventory/repo'
 import {
@@ -308,7 +308,7 @@ describe('una cosa sin nombre', () => {
     expect((await getItem(db, id))?.name).toBe('')
     expect((await listItems(db, { module: 'home' })).map((i) => i.id)).toContain(id)
     expect((await listItems(db, { module: 'home', personId: 'p1' })).map((i) => i.id)).toEqual([id])
-    expect((await searchItems(db, 'home', searchTerms('electronica'))).map((i) => i.id)).toEqual([id])
+    expect((await searchIn(db, homeModule, 'electronica')).map((h) => h.owner?.id)).toEqual([id])
     const item = (await getItem(db, id))!
     expect(displayName(item.name, '2026-12-03T10:00:00.000Z')).toBe('Sin nombre · añadida el 3 dic')
     expect(displayName('', '2026-12-03T10:00:00.000Z', 'm')).toBe('Sin nombre · añadido el 3 dic')

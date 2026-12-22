@@ -59,6 +59,9 @@
 .search-group {
   margin-top: var(--space-2);
 }
+.search-hit__line {
+  display: block;
+}
 
 /* La mudanza (encargo 004): en la app recién instalada, traer la copia de la de antes. */
 .home-bring {

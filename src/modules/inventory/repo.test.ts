@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createTestDb } from '../../test/db'
 import type { Db } from '../../core/db/types'
-import { searchTerms } from '../../core/util'
+import { searchIn } from '../../test/search'
+import { homeModule } from '../home/module'
 import {
   countItemsBy,
   createCategory,
@@ -18,7 +19,6 @@ import {
   listItems,
   listLocations,
   reorderLocations,
-  searchItems,
   setItemStatus,
   updateItem,
   warrantiesEndingSoon,
@@ -119,7 +119,7 @@ describe('cosas', () => {
     await setItemStatus(db, id, 'sold')
     expect(await listItems(db, { module: 'home' })).toHaveLength(0)
     expect(await listItems(db, { module: 'home', includeArchived: true })).toHaveLength(1)
-    expect(await searchItems(db, 'home', ['tele'])).toHaveLength(1)
+    expect(await searchIn(db, homeModule, 'tele')).toHaveLength(1)
   })
 
   it('el borrado es lógico y se lleva los accesorios', async () => {
@@ -160,8 +160,8 @@ describe('cosas', () => {
   it('actualizar sustituye los datos y recalcula la búsqueda', async () => {
     const id = await createItem(db, 'home', { name: 'Horno', brand: 'Bosch' })
     await updateItem(db, id, { name: 'Horno', brand: 'Siemens' })
-    expect(await searchItems(db, 'home', ['bosch'])).toHaveLength(0)
-    expect(await searchItems(db, 'home', ['siemens'])).toHaveLength(1)
+    expect(await searchIn(db, homeModule, 'bosch')).toHaveLength(0)
+    expect(await searchIn(db, homeModule, 'siemens')).toHaveLength(1)
   })
 })
 
@@ -179,13 +179,13 @@ describe('buscador', () => {
   })
 
   it('ignora tildes y mayúsculas, y exige todos los términos', async () => {
-    expect(await searchItems(db, 'home', searchTerms('CLIMATIZADOR salon'))).toHaveLength(1)
-    expect(await searchItems(db, 'home', searchTerms('climatizador bosch'))).toHaveLength(0)
+    expect(await searchIn(db, homeModule, 'CLIMATIZADOR salon')).toHaveLength(1)
+    expect(await searchIn(db, homeModule, 'climatizador bosch')).toHaveLength(0)
   })
 
   it('busca en modelo, nº de serie, tienda y campos extra', async () => {
     for (const q of ['ftxm35', 'e123_45%', 'leroy', 'kaf970']) {
-      expect(await searchItems(db, 'home', searchTerms(q)), q).toHaveLength(1)
+      expect(await searchIn(db, homeModule, q), q).toHaveLength(1)
     }
   })
 
@@ -193,14 +193,14 @@ describe('buscador', () => {
     const salon = await createLocation(db, 'home', 'Salón')
     const [, electronica] = await listCategories(db, 'home')
     await createItem(db, 'home', { name: 'TV', brand: 'LG', locationId: salon, categoryId: electronica.id })
-    expect((await searchItems(db, 'home', searchTerms('tv salon'))).map((i) => i.name)).toEqual(['TV'])
-    expect((await searchItems(db, 'home', searchTerms('electrónica LG'))).map((i) => i.name)).toEqual(['TV'])
-    expect(await searchItems(db, 'home', searchTerms('salon bosch'))).toHaveLength(0)
+    expect((await searchIn(db, homeModule, 'tv salon')).map((h) => h.title)).toEqual(['TV'])
+    expect((await searchIn(db, homeModule, 'electrónica LG')).map((h) => h.title)).toEqual(['TV'])
+    expect(await searchIn(db, homeModule, 'salon bosch')).toHaveLength(0)
   })
 
   it('trata % y _ como texto, no como comodines', async () => {
-    expect(await searchItems(db, 'home', ['%'])).toHaveLength(1)
-    expect(await searchItems(db, 'home', ['_'])).toHaveLength(1)
+    expect(await searchIn(db, homeModule, '%')).toHaveLength(1)
+    expect(await searchIn(db, homeModule, '_')).toHaveLength(1)
   })
 })
 

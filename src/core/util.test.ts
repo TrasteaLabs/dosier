@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, addYears, daysBetween, likeEscape, normalizeText, searchTerms, todayIso } from './util'
+import { addDays, addYears, daysBetween, normalizeText, searchTerms, todayIso } from './util'
 
 describe('fechas', () => {
   it('suma años respetando el 29 de febrero', () => {
@@ -27,8 +27,5 @@ describe('texto', () => {
     expect(normalizeText('  Climatización   SALÓN ')).toBe('climatizacion salon')
     expect(searchTerms('Lavavajillas  Bosch')).toEqual(['lavavajillas', 'bosch'])
     expect(searchTerms('   ')).toEqual([])
-  })
-  it('escapa comodines de LIKE', () => {
-    expect(likeEscape('50%_off\\')).toBe('50\\%\\_off\\\\')
   })
 })

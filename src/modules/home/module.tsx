@@ -15,9 +15,11 @@ import {
   listLocations,
   listPendingItems,
   listRecentItems,
-  searchItems,
+  listItems,
   warrantiesEndingSoon,
 } from '../inventory/repo'
+import { itemFields } from '../inventory/search'
+import { paperFields } from '../../core/search'
 import { HomeModuleScreen } from './HomeModuleScreen'
 import { PlaceScreen } from './PlaceScreen'
 import { RoomsSettingsScreen } from './RoomsSettingsScreen'
@@ -74,17 +76,37 @@ export const homeModule: AppModule = {
     { label: 'Habitaciones', description: 'Las de tu casa, su icono y su orden', icon: 'door_open', path: '/ajustes/estancias' },
     { label: 'Categorías de casa', description: 'Electrodomésticos, electrónica…', icon: 'sell', path: '/ajustes/categorias/home' },
   ],
-  async search(db, terms) {
-    const [items, locations, categories] = await Promise.all([searchItems(db, 'home', terms), listLocations(db, 'home'), listCategories(db, 'home')])
-    return items.map((i) => ({
-      key: `inventory:item:${i.id}`,
-      title: displayName(i.name, i.createdAt),
-      subtitle: [locations.find((l) => l.id === i.locationId)?.name, [i.brand, i.model].filter(Boolean).join(' ')].filter(Boolean).join(' · '),
-      icon: iconFor(categories.find((c) => c.id === i.categoryId)?.icon),
-      to: `/cosa/${i.id}`,
-      archived: i.status !== 'active',
-      owner: { module: 'inventory', type: 'item', id: i.id },
-    }))
+  async searchable(db) {
+    const [items, locations, categories, fields, papers, homePapers, dwelling] = await Promise.all([
+      listItems(db, { module: 'home', includeArchived: true }),
+      listLocations(db, 'home'),
+      listCategories(db, 'home'),
+      itemFields(db, 'home'),
+      paperFields(db, 'inventory', 'item'),
+      paperFields(db, DWELLING_OWNER.module, DWELLING_OWNER.type),
+      getDwelling(db),
+    ])
+    return [
+      ...items.map((i) => ({
+        key: `inventory:item:${i.id}`,
+        title: displayName(i.name, i.createdAt),
+        subtitle: [locations.find((l) => l.id === i.locationId)?.name, [i.brand, i.model].filter(Boolean).join(' ')].filter(Boolean).join(' · '),
+        icon: iconFor(categories.find((c) => c.id === i.categoryId)?.icon),
+        to: `/cosa/${i.id}`,
+        archived: i.status !== 'active',
+        owner: itemRef(i.id),
+        fields: [...fields(i), ...(papers.get(i.id) ?? [])],
+      })),
+      {
+        key: 'home:dwelling',
+        title: dwelling.name,
+        subtitle: 'La vivienda',
+        icon: 'home',
+        to: '/hogar/vivienda',
+        owner: DWELLING_OWNER,
+        fields: [...(homePapers.get(DWELLING_OWNER.id) ?? []), { label: 'Notas', value: dwelling.notes }],
+      },
+    ]
   },
   async describe(db, ref) {
     if (ref.type !== DWELLING_OWNER.type) return null

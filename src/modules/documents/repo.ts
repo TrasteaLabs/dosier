@@ -1,9 +1,9 @@
 import { isTagColor, type TagColor } from '../../core/colors'
 import type { Db, SqlValue } from '../../core/db/types'
 import { addLink, linksFrom, linksTo, removeLink, type Ref } from '../../core/links'
-import { getPerson, listPeople } from '../../core/people'
+import { getPerson } from '../../core/people'
 import { builtinTypeId, type BuiltinTypeCode } from './builtinTypes'
-import { addDays, likeEscape, newId, normalizeText, nowIso, parseJson } from '../../core/util'
+import { addDays, newId, normalizeText, nowIso, parseJson } from '../../core/util'
 
 export const DOCUMENTS_MODULE = 'documents'
 
@@ -581,35 +581,5 @@ export async function expiringDocuments(db: Db, today: string, days: number): Pr
      ORDER BY expires_on`,
     [addDays(today, days)],
   )
-  return rows.map(documentFromRow)
-}
-
-/**
- * Busca por título, emisor, datos clave y notas, y también por el nombre del tipo, de la
- * carpeta y de la persona («seguro coche»). Cada término debe aparecer en alguno.
- */
-export async function searchDocuments(db: Db, terms: string[]): Promise<Document[]> {
-  if (!terms.length) return []
-  // Tipos, carpetas y personas son pocos: se comparan en JS, donde sí se ignoran las tildes.
-  const [types, folders, people] = await Promise.all([listTypes(db), listFolders(db, { includeArchived: true }), listPeople(db)])
-  const where = ['deleted_at IS NULL']
-  const params: SqlValue[] = []
-  const idsMatching = <T extends { id: string; name: string }>(list: T[], t: string) =>
-    list.filter((x) => normalizeText(x.name).includes(t)).map((x) => x.id)
-  for (const t of terms) {
-    const alt = [`search_text LIKE ? ESCAPE '\\'`]
-    params.push(`%${likeEscape(t)}%`)
-    for (const [column, ids] of [
-      ['type_id', idsMatching(types, t)],
-      ['folder_id', idsMatching(folders, t)],
-      ['person_id', idsMatching(people, t)],
-    ] as const) {
-      if (!ids.length) continue
-      alt.push(`${column} IN (${ids.map(() => '?').join(', ')})`)
-      params.push(...ids)
-    }
-    where.push(`(${alt.join(' OR ')})`)
-  }
-  const rows = await db.query<DocumentRow>(`SELECT * FROM doc_documents WHERE ${where.join(' AND ')} ${NEWEST_FIRST} LIMIT 50`, params)
   return rows.map(documentFromRow)
 }

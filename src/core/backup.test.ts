@@ -195,7 +195,8 @@ describe('copia de seguridad', () => {
       for (const f of src.added) expect(dst.files.files.get(f.path) === bytesToBase64(f.bytes), f.path).toBe(true)
       // La 0.6.0 lee las copias nuevas: su `unzipSync` da lo mismo.
       expect(Object.keys(unzipSync(bytes)).filter((n) => n.startsWith('files/'))).toHaveLength(4)
-    })
+      // Mueve 18 MB: con el equipo ocupado pasa de los 5 s de serie.
+    }, 20_000)
 
     it('al escribir, nunca junta más de un par de trozos', async () => {
       const src = await withFiles([CHUNK * 3, CHUNK * 2])

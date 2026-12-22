@@ -231,6 +231,11 @@ export async function listEvents(db: Db, vehicleId: string): Promise<VehicleEven
   return rows.map(fromRow)
 }
 
+/** El historial de todos los vehículos, para el buscador. */
+export async function listAllEvents(db: Db): Promise<VehicleEvent[]> {
+  return (await db.query<EventRow>('SELECT * FROM veh_events WHERE deleted_at IS NULL ORDER BY date DESC, created_at DESC')).map(fromRow)
+}
+
 /** Talleres y sitios ya usados (para proponerlos al escribir), del más usado al menos. */
 export async function listPlaces(db: Db): Promise<string[]> {
   const rows = await db.query<{ place: string }>(

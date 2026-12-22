@@ -2,8 +2,9 @@ import { addFiles, listFirstAttachments } from '../../core/attachments'
 import type { Db } from '../../core/db/types'
 import { countLabel, displayName, formatDate } from '../../core/format'
 import { addWebLink } from '../../core/webLinks'
+import { findEntries, indexEntries, paperFields } from '../../core/search'
 import { listPeople } from '../../core/people'
-import type { AppModule } from '../../core/modules/types'
+import type { AppModule, SearchHit } from '../../core/modules/types'
 import {
   createDocument,
   type Document,
@@ -14,10 +15,10 @@ import {
   expiringDocuments,
   getDocument,
   listDocuments,
+  listFolders,
   listPendingDocuments,
   listRecentDocuments,
   listTypes,
-  searchDocuments,
 } from './repo'
 import { EXPIRY_NOTICE_DAYS, typeIcon } from './ui/common'
 import { DocumentDetailScreen } from './ui/DocumentDetailScreen'
@@ -42,6 +43,27 @@ async function documentCards(db: Db, docs: Document[]) {
       owner: documentRef(d.id),
       thumb: pages.get(d.id),
       doc: d,
+    }
+  })
+}
+
+/** Cada documento con todo por lo que se le puede encontrar. */
+async function searchableDocuments(db: Db) {
+  const [docs, folders, papers] = await Promise.all([listDocuments(db), listFolders(db, { includeArchived: true }), paperFields(db, 'documents', 'document')])
+  return (await documentCards(db, docs)).map((card) => {
+    const d = card.doc
+    return {
+      ...card,
+      subtitle: [card.subtitle, d.documentDate && formatDate(d.documentDate)].filter(Boolean).join(' · '),
+      // Desde «Compartir», lo recibido se añade como páginas del documento.
+      kinds: [{ value: PAGE_KIND, label: 'Página', icon: 'description' as const }],
+      fields: [
+        { label: 'Emisor', value: d.issuer },
+        ...d.keyData.map((f) => ({ ...f, own: true })),
+        { label: 'Carpeta', value: folders.find((f) => f.id === d.folderId)?.name },
+        ...(papers.get(d.id) ?? []),
+        { label: 'Notas', value: d.notes },
+      ],
     }
   })
 }
@@ -89,25 +111,7 @@ export const documentsModule: AppModule = {
   settings: [
     { label: 'Tipos de documento', description: 'Informe médico, seguro… y los tuyos', icon: 'category', path: '/ajustes/tipos-de-documento' },
   ],
-  async search(db, terms) {
-    const [docs, types, people, pages] = await Promise.all([searchDocuments(db, terms), listTypes(db), listPeople(db), firstPages(db)])
-    return docs.map((d) => {
-      const type = types.find((t) => t.id === d.typeId)
-      return {
-        key: `documents:document:${d.id}`,
-        title: displayName(d.title, d.createdAt, 'm'),
-        subtitle: [type?.name, people.find((p) => p.id === d.personId)?.name, d.documentDate && formatDate(d.documentDate)]
-          .filter(Boolean)
-          .join(' · '),
-        icon: typeIcon(type),
-        to: `/documentos/${d.id}`,
-        thumb: pages.get(d.id),
-        // Desde «Compartir», lo recibido se añade como páginas del documento.
-        owner: documentRef(d.id),
-        kinds: [{ value: PAGE_KIND, label: 'Página', icon: 'description' }],
-      }
-    })
-  },
+  searchable: async (db) => (await searchableDocuments(db)).map(({ doc: _doc, ...e }) => e),
   async upcoming(db, today) {
     const [docs, types] = await Promise.all([expiringDocuments(db, today, EXPIRY_NOTICE_DAYS), listTypes(db)])
     return docs.map((d) => {
@@ -130,8 +134,9 @@ export const documentsModule: AppModule = {
       return (await documentCards(db, await documentsLinkedTo(db, target))).map(({ doc: _doc, owner, ...c }) => ({ ...c, ref: owner }))
     },
     async candidates(db, terms) {
-      const docs = terms.length ? await searchDocuments(db, terms) : await listRecentDocuments(db, 30)
-      return (await documentCards(db, docs)).map(({ doc: _doc, owner, ...c }) => ({ ...c, ref: owner }))
+      const card = ({ title, subtitle, icon, to, thumb, owner }: SearchHit) => ({ title, subtitle, icon, to, thumb, ref: owner! })
+      if (terms.length) return findEntries(indexEntries(await searchableDocuments(db)), terms).map(card)
+      return (await documentCards(db, await listRecentDocuments(db, 30))).map(card)
     },
     async link(db, paper, target) {
       if (paper.module === 'documents') await linkDocument(db, paper.id, target)

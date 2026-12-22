@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type MouseEvent } from 'react'
 import { NavLink, Outlet, ScrollRestoration, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { App as CapApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
@@ -92,9 +92,14 @@ export function AppShell() {
     { path: '/ajustes', label: 'Ajustes', icon: 'settings' as const, order: 1000 },
   ].sort((a, b) => a.order - b.order)
 
-  // Al cambiar de pestaña, un toque corto (SegmentTick), solo en el móvil.
-  const tick = (path: string) => {
-    if (path !== location.pathname && Capacitor.isNativePlatform()) void Haptics.selectionChanged().catch(() => {})
+  // Al cambiar de pestaña, un toque corto (SegmentTick), solo en el móvil. La que ya se ve sube al principio.
+  const tap = (e: MouseEvent, path: string) => {
+    if (path !== location.pathname) {
+      if (Capacitor.isNativePlatform()) void Haptics.selectionChanged().catch(() => {})
+      return
+    }
+    e.preventDefault()
+    window.scrollTo({ top: 0, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }
 
   return (
@@ -103,12 +108,13 @@ export function AppShell() {
       <div className="screen" key={location.pathname} data-motion={motion ?? undefined}>
         <Outlet />
       </div>
-      <ScrollRestoration />
+      {/* Cada pestaña recuerda su sitio; las demás pantallas, el suyo al volver a ellas. */}
+      <ScrollRestoration getKey={(l) => (topLevel.includes(l.pathname) ? l.pathname : l.key)} />
       <RemindersSync />
       {showNav && (
         <nav className="nav-bar glass--bar" aria-label="Navegación principal">
           {navItems.map((n) => (
-            <NavLink key={n.path} to={n.path} end={n.path === '/'} className="nav-bar__item" replace data-light="off" onClick={() => tick(n.path)}>
+            <NavLink key={n.path} to={n.path} end={n.path === '/'} className="nav-bar__item" replace data-light="off" onClick={(e) => tap(e, n.path)}>
               {({ isActive }) => (
                 <>
                   <span className="nav-bar__pill">

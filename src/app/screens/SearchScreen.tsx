@@ -1,42 +1,35 @@
-import { useDeferredValue, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { useDbQuery, useServices } from '../../core/services'
+import { SEARCH_SHOWN } from '../../core/search'
 import { EmptyState, IconButton, ListGroup, ListItem, SectionHeader, Tag } from '../../core/ui/components'
-import { Page } from '../../core/ui/TopAppBar'
-import { searchTerms } from '../../core/util'
+import { PaperThumb } from '../../core/ui/PaperThumb'
 import { useScene } from '../../core/ui/scene'
+import { Page } from '../../core/ui/TopAppBar'
+import { useSearch } from '../../core/ui/useSearch'
 import './home.css'
 
 export function SearchScreen() {
-  const { modules } = useServices()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const [query, setQuery] = useState(params.get('q') ?? '')
-  const deferred = useDeferredValue(query)
-  const terms = searchTerms(deferred)
+  const inUrl = params.get('q') ?? ''
+  const [query, setQuery] = useState(inUrl)
+  const { query: searched, terms, groups, loading } = useSearch(query)
   const input = useRef<HTMLInputElement>(null)
   useScene({ work: true })
 
   useEffect(() => {
-    input.current?.focus()
+    // Al volver de una ficha se viene a la lista, no a escribir: el teclado la taparía.
+    if (!input.current?.value) input.current?.focus()
     document.title = 'Buscar · Dosier'
   }, [])
 
-  // La búsqueda queda en la URL: al volver de una ficha se conserva.
+  // La búsqueda queda en la dirección: al volver de una ficha se conserva. Solo si cambia: cada dirección nueva
+  // perdería el sitio de la lista.
   useEffect(() => {
-    setParams(query ? { q: query } : {}, { replace: true })
-  }, [query, setParams])
+    if (query !== inUrl) setParams(query ? { q: query } : {}, { replace: true })
+  }, [query, inUrl, setParams])
 
-  const { data: groups = [], isFetching } = useDbQuery(
-    ['search', terms.join(' ')],
-    async ({ db }) => {
-      const results = await Promise.all(
-        modules.filter((m) => m.search).map(async (m) => ({ module: m, hits: await m.search!(db, terms) })),
-      )
-      return results.filter((r) => r.hits.length)
-    },
-    terms.length > 0,
-  )
+  const total = groups.reduce((n, g) => n + g.hits.length, 0)
 
   return (
     <>
@@ -55,45 +48,69 @@ export function SearchScreen() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          {query && <IconButton icon="close" label="Borrar búsqueda" onClick={() => setQuery('')} />}
+          {query && (
+            <IconButton
+              icon="close"
+              label="Borrar búsqueda"
+              onClick={() => {
+                setQuery('')
+                input.current?.focus()
+              }}
+            />
+          )}
         </div>
       </header>
       <Page>
+        <p className="sr-only" role="status">
+          {terms.length > 0 && !loading && (total === 0 ? 'Sin resultados' : total === 1 ? '1 resultado' : `${total} resultados`)}
+        </p>
         {terms.length === 0 ? (
           <EmptyState icon="search" title="Busca en todo">
-            Cosas por nombre, marca, modelo o nº de serie, y papeles por título, tipo o persona («seguro coche»). También en las notas y en cualquier dato que hayas apuntado.
+            Cosas, vehículos y papeles, por su nombre o por lo que tengan apuntado: marca, matrícula, nº de póliza, taller, tienda, de quién es o las notas.
           </EmptyState>
-        ) : groups.length === 0 && isFetching ? (
+        ) : loading ? (
           <div className="skeleton" role="status" aria-busy="true">
             <span className="skeleton__row" aria-hidden />
             <span className="skeleton__row" aria-hidden />
             <span className="sr-only">Buscando</span>
           </div>
-        ) : groups.length === 0 ? (
+        ) : total === 0 ? (
           <EmptyState icon="search_off" title="Sin resultados">
-            No encuentro nada con «{deferred}». Prueba con menos palabras o con otra forma de decirlo.
+            No encuentro nada con «{searched}». Prueba con menos palabras o con otra forma de decirlo.
           </EmptyState>
         ) : (
-          <div aria-live="polite">
-            {groups.map(({ module, hits }) => (
-              <section key={module.id} aria-label={module.name} className="search-group">
-                <SectionHeader>{module.name}</SectionHeader>
-                <ListGroup>
-                  {hits.map((h) => (
-                    <ListItem
-                      key={h.key}
-                      to={h.to}
-                      leading={h.icon}
-                      headline={h.title}
-                      supporting={h.subtitle}
-                      muted={h.archived}
-                      trailing={h.archived ? <Tag>De baja</Tag> : undefined}
-                    />
-                  ))}
-                </ListGroup>
-              </section>
-            ))}
-          </div>
+          groups.map(({ id, name, hits }) => (
+            <section key={id} aria-label={name} className="search-group">
+              <SectionHeader>{name}</SectionHeader>
+              <ListGroup>
+                {hits.slice(0, SEARCH_SHOWN).map((h) => (
+                  <ListItem
+                    key={h.key}
+                    to={h.to}
+                    leading={<PaperThumb file={h.thumb} icon={h.icon} />}
+                    headline={h.title}
+                    supporting={
+                      h.where ? (
+                        <>
+                          {h.subtitle && <span className="search-hit__line">{h.subtitle}</span>}
+                          <span className="search-hit__line">{h.where}</span>
+                        </>
+                      ) : (
+                        h.subtitle
+                      )
+                    }
+                    muted={h.archived}
+                    trailing={h.archived ? <Tag>De baja</Tag> : undefined}
+                  />
+                ))}
+              </ListGroup>
+              {hits.length > SEARCH_SHOWN && (
+                <p className="section-note">
+                  Hay {hits.length} y se ven los {SEARCH_SHOWN} primeros. Añade otra palabra para acercarte.
+                </p>
+              )}
+            </section>
+          ))
         )}
       </Page>
     </>

@@ -27,6 +27,19 @@ export interface SearchHit {
   kinds?: AttachmentKind[]
 }
 
+/** Un dato por el que se encuentra una ficha, con el nombre que tiene en ella: se dice en los resultados. */
+export interface SearchField {
+  label: string
+  value: string | null | undefined
+  /** Dato que ha escrito el usuario con su propio nombre: también se busca por el nombre («póliza»). */
+  own?: boolean
+}
+
+export interface SearchEntry extends SearchHit {
+  /** Lo que se busca además del título y el subtítulo. */
+  fields: SearchField[]
+}
+
 /** Un archivo capturado al añadir (foto, galería, archivo, escaneo o recibido de otra app). */
 export interface QuickFile {
   fileName: string
@@ -197,7 +210,8 @@ export interface AppModule {
   routes?: RouteObject[]
   /** Pantallas de ajustes propias del módulo. */
   settings?: { label: string; description: string; icon: IconName; path: string }[]
-  search?(db: Db, terms: string[]): Promise<SearchHit[]>
+  /** Todo lo suyo, con sus datos, para el buscador (core/search.ts). En el orden en que se enseñaría. */
+  searchable?(db: Db): Promise<SearchEntry[]>
   upcoming?(db: Db, today: string): Promise<UpcomingEntry[]>
   /** Lo que el usuario dejó «por completar», para la lista de Inicio. */
   pending?(db: Db): Promise<PendingEntry[]>

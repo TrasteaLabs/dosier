@@ -1,10 +1,11 @@
-import { useDeferredValue, useState } from 'react'
+import { useState } from 'react'
 import type { Owner } from '../attachments'
 import type { Db } from '../db/types'
 import { refKey } from '../links'
 import type { AppModule, LinkTarget, RefCard } from '../modules/types'
+import { SEARCH_SHOWN } from '../search'
 import { useDbQuery, useServices } from '../services'
-import { searchTerms } from '../util'
+import { useSearch } from './useSearch'
 import { ListGroup, ListItem, SectionHeader } from './components'
 import { Dialog } from './Dialog'
 import { Icon } from './symbols/Icon'
@@ -45,7 +46,7 @@ export function LinkPicker({
 }) {
   const { modules } = useServices()
   const [query, setQuery] = useState('')
-  const terms = searchTerms(useDeferredValue(query))
+  const { terms, groups } = useSearch(query, (m) => m.id !== excludeModule, open)
   const others = modules.filter((m) => m.id !== excludeModule)
   const taken = new Set(exclude.map(refKey))
 
@@ -54,16 +55,9 @@ export function LinkPicker({
     async ({ db }) => (await Promise.all(others.map((m) => (m.linkTargets ? m.linkTargets(db) : [])))).flat(),
     open,
   )
-  const { data: hits = [] } = useDbQuery(
-    ['link-search', excludeModule, terms.join(' ')],
-    async ({ db }) => {
-      const all = (await Promise.all(others.filter((m) => m.search).map((m) => m.search!(db, terms)))).flat()
-      return all.flatMap((h): LinkTarget[] => (h.owner ? [{ ref: h.owner, title: h.title, subtitle: h.subtitle, icon: h.icon, to: h.to }] : []))
-    },
-    open && terms.length > 0,
-  )
+  const hits = groups.flatMap((g) => g.hits.flatMap((h): LinkTarget[] => (h.owner ? [{ ref: h.owner, title: h.title, subtitle: h.where ?? h.subtitle, icon: h.icon, to: h.to }] : [])))
 
-  const list = (terms.length ? hits : main).filter((t) => !taken.has(refKey(t.ref)))
+  const list = (terms.length ? hits : main).filter((t) => !taken.has(refKey(t.ref))).slice(0, SEARCH_SHOWN)
 
   function close() {
     setQuery('')

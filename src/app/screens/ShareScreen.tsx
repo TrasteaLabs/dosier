@@ -1,7 +1,8 @@
-import { useDeferredValue, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { formatBytes } from '../../core/attachments'
-import { useDbMutation, useDbQuery, useServices } from '../../core/services'
+import { SEARCH_SHOWN } from '../../core/search'
+import { useDbMutation } from '../../core/services'
 import type { SearchHit } from '../../core/modules/types'
 import { attachShared, clearPendingShare, failedText, getPendingShare, hasPendingShare, markShare } from '../../core/share'
 import { titleFromUrl } from '../../core/webLinks'
@@ -9,9 +10,10 @@ import { useAdd } from '../../core/ui/AddSheet'
 import { Button, EmptyState, ListGroup, ListItem, SectionHeader } from '../../core/ui/components'
 import { Icon } from '../../core/ui/symbols/Icon'
 import { useSnackbar } from '../../core/ui/Snackbar'
+import { useSearch } from '../../core/ui/useSearch'
+import { PaperThumb } from '../../core/ui/PaperThumb'
 import { useScene } from '../../core/ui/scene'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
-import { searchTerms } from '../../core/util'
 
 /**
  * Lo que llega desde «Compartir» de otra app (un pantallazo, un PDF, un enlace) entra por la
@@ -24,13 +26,12 @@ export function ShareScreen() {
 
 function ShareContent() {
   useScene({ work: true })
-  const { modules } = useServices()
   const navigate = useNavigate()
   const snackbar = useSnackbar()
   const add = useAdd()
   const [shared] = useState(getPendingShare)
   const [query, setQuery] = useState('')
-  const terms = searchTerms(useDeferredValue(query))
+  const { terms, groups, loading } = useSearch(query)
   const count = shared.files.length + (shared.url ? 1 : 0)
   const missing = failedText(shared)
 
@@ -59,11 +60,7 @@ function ShareContent() {
     return () => markShare(shared, false)
   }, [shared])
 
-  const { data: hits = [] } = useDbQuery(
-    ['share-search', terms.join(' ')],
-    async ({ db }) => (await Promise.all(modules.filter((m) => m.search).map((m) => m.search!(db, terms)))).flat().filter((h) => h.owner),
-    terms.length > 0,
-  )
+  const hits = groups.flatMap((g) => g.hits).filter((h) => h.owner).slice(0, SEARCH_SHOWN)
 
   const attach = useDbMutation(
     ({ db, files }, hit: SearchHit) => attachShared(db, files, hit.owner!, shared, hit.kinds?.length === 1 ? hit.kinds[0].value : null),
@@ -138,11 +135,11 @@ function ShareContent() {
           {hits.length > 0 && (
             <ListGroup label="Resultados">
               {hits.map((h) => (
-                <ListItem key={h.key} leading={h.icon} headline={h.title} supporting={h.subtitle} muted={h.archived} onClick={() => addTo(h)} />
+                <ListItem key={h.key} leading={<PaperThumb file={h.thumb} icon={h.icon} />} headline={h.title} supporting={h.where ?? h.subtitle} muted={h.archived} onClick={() => addTo(h)} />
               ))}
             </ListGroup>
           )}
-          {terms.length > 0 && hits.length === 0 && <p className="section-note">No hay nada con ese nombre: guárdalo como nuevo.</p>}
+          {terms.length > 0 && !loading && hits.length === 0 && <p className="section-note">No hay nada con ese nombre: guárdalo como nuevo.</p>}
         </section>
       </Page>
     </>

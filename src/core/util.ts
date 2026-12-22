@@ -55,11 +55,6 @@ export function searchTerms(query: string): string[] {
   return normalizeText(query).split(' ').filter(Boolean)
 }
 
-/** Escapa `%`, `_` y `\` para usar un término dentro de un LIKE con `ESCAPE '\'`. */
-export function likeEscape(term: string): string {
-  return term.replace(/[\\%_]/g, (c) => `\\${c}`)
-}
-
 export const toBool = (v: unknown): boolean => v === 1 || v === true || v === '1'
 
 export function parseJson<T>(value: unknown, fallback: T): T {

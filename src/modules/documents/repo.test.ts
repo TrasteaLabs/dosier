@@ -7,7 +7,8 @@ import { addAttachment, listAttachments } from '../../core/attachments'
 import { createBackup, parseBackup, restoreBackup, summarizeBackup } from '../../core/backup'
 import { memoryFileStore } from '../../core/files/memoryStore'
 import { createPerson, listPeople } from '../../core/people'
-import { searchTerms } from '../../core/util'
+import { searchIn } from '../../test/search'
+import { documentsModule } from './module'
 import {
   createDocument,
   createFolder,
@@ -32,7 +33,6 @@ import {
   removeDocument,
   removeType,
   restoreDocument,
-  searchDocuments,
   setFolderArchived,
   unlinkDocument,
   updateDocument,
@@ -208,7 +208,7 @@ describe('enlaces, caducidad y buscador', () => {
     const folder = await createFolder(db, { name: 'Sanidad · Nora', personId: nora })
     await createDocument(db, { title: 'Resultados', folderId: folder, typeId: builtinTypeId('lab_test'), issuer: 'Hospital La Paz' })
     await createDocument(db, { title: 'Seguro moto', keyData: [{ label: 'Póliza', value: 'MT-777' }], notes: 'Renovar en marzo' })
-    const find = async (q: string) => (await searchDocuments(db, searchTerms(q))).map((d) => d.title)
+    const find = async (q: string) => (await searchIn(db, documentsModule, q)).map((d) => d.title)
     expect(await find('analitica nora')).toEqual(['Resultados'])
     expect(await find('la paz')).toEqual(['Resultados'])
     expect(await find('sanidad')).toEqual(['Resultados'])

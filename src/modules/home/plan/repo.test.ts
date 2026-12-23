@@ -190,6 +190,7 @@ describe('muebles y cosas', () => {
     await importPlan(db, plan)
     return { room, tv, robot, plan }
   }
+  const noIds = (p: Plan) => ({ ...p, things: p.things.map((t) => (t.itemId ? { ...t, id: '' } : t)) })
   const of = async (item: string) => (await things()).filter((t) => t.itemId === item)
 
   it('lo guardado es lo que se puso', async () => {
@@ -255,7 +256,7 @@ describe('muebles y cosas', () => {
       expect(byId(await loadPlan(db)).shapes).toEqual(byId(before).shapes)
       expect(await things()).toEqual(before.things)
     }
-    expect(await db.query('SELECT item_id FROM home_plan_things WHERE deleted_at IS NULL AND shape_id IS NULL AND item_id IS NOT NULL')).toHaveLength(2)
+    expect(await db.query('SELECT item_id FROM home_plan_things WHERE deleted_at IS NULL AND shape_id IS NULL AND item_id IS NOT NULL')).toEqual([])
     // Y quitarla del plano no deja que asome una copia de antes.
     await removeThing(db, 'tele')
     expect(await of(tv)).toEqual([])
@@ -287,7 +288,8 @@ describe('muebles y cosas', () => {
         expect(byId(await loadPlan(db))).toEqual(byId(before))
         expect(await things()).toEqual(before.things)
         await recoverPrevious(db)
-        expect(await loadPlan(db)).toEqual(after)
+        // Las que esperan por colocar son otras filas, con lo mismo.
+        expect(noIds(await loadPlan(db))).toEqual(noIds(after))
       }
       expect([(await of(tv)).length, (await of(robot)).length]).toEqual([1, 1])
     })
@@ -357,6 +359,17 @@ describe('muebles y cosas', () => {
       await recoverPrevious(db)
       await importPlan(db, { ...NEW, floors: [floor('m0')], shapes: [shape('otra', 'm0', [0, 0, 3000, 3000])] })
       expect(await of(radio)).toMatchObject([{ shapeId: null }])
+    })
+    it('quitar la planta traída y deshacerlo no tapa el sitio de antes: recuperar la devuelve a él', async () => {
+      const { tv } = await furnished()
+      const [before] = await of(tv)
+      await importPlan(db, NEW)
+      await addThing(db, 'nueva', { itemId: tv })
+      await deleteFloor(db, 'n0')
+      await restoreFloor(db, 'n0')
+      expect(await of(tv)).toMatchObject([{ shapeId: 'nueva' }])
+      await recoverPrevious(db)
+      expect(await of(tv)).toEqual([before])
     })
     it('quitar la estancia donde la puso el fichero la deja por colocar, no en su sitio de antes en otra planta', async () => {
       const { robot } = await furnished()

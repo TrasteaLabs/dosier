@@ -320,9 +320,10 @@ export function AddThingSheet({ open, onClose, data, shape, actions, onAdded }: 
   if (!shape) return null
 
   const icons = new Map(categories.map((c) => [c.id, iconFor(c.icon)]))
-  const roomOf = new Map(plan.things.flatMap((t) => (t.itemId ? [[t.itemId, plan.shapes.find((s) => s.id === t.shapeId)] as const] : [])))
-  const waiting = new Set(plan.things.flatMap((t) => (t.itemId && !t.shapeId ? [t.itemId] : [])))
-  const here = items.filter((i) => shape.locationId && i.locationId === shape.locationId && (!roomOf.has(i.id) || waiting.has(i.id)))
+  // En un tramo por colocar no se ve, así que cuenta como que falta; en este mismo, no.
+  const at = (t: PlanThing) => plan.shapes.find((s) => s.id === t.shapeId && (isPlaced(s) || s.id === shape.id))
+  const roomOf = new Map(plan.things.flatMap((t) => (t.itemId && at(t) ? [[t.itemId, at(t)!] as const] : [])))
+  const here = items.filter((i) => shape.locationId && i.locationId === shape.locationId && !roomOf.has(i.id))
   const words = normalizeText(query).split(/\s+/).filter(Boolean)
   const text = (i: (typeof items)[number]) => normalizeText([displayName(i.name, i.createdAt), i.brand, i.model].filter(Boolean).join(' '))
   const found = items.filter((i) => {

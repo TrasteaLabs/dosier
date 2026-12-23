@@ -305,6 +305,16 @@ it('la habitación dice cuáles están en el plano y lleva a poner las que falta
   expect(await things()).toHaveLength(2)
 })
 
+it('lo que está en un tramo por colocar se cuenta como que falta, y se ofrece', async () => {
+  const loose = await addShape(db, { floorId: (await loadPlan(db)).floors[0].id, room: { pieceOf: taller.shape }, kind: 'room', source: 'measured', width: 1000, depth: 1000 })
+  await addThing(db, loose.id, { itemId: sierra })
+  open()
+  await tap(3000, 1500)
+  await press(/^Añadir aquí/)
+  await press(/^Sierra/)
+  await waitFor(async () => expect(await things()).toMatchObject([{ itemId: sierra, shapeId: taller.shape }]))
+})
+
 it('lo vendido o borrado no se ve ni quita sitio, pero su marca sigue guardada', async () => {
   await addThing(db, taller.shape, { itemId: sierra, type: 'table', width: 1000, depth: 600 })
   await setItemStatus(db, sierra, 'sold')

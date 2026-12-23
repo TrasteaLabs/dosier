@@ -257,10 +257,12 @@ export const restoreOpening = (db: Db, id: string) => setDeleted(db, 'home_openi
 
 const insertThing = (db: Db, t: PlanThing) => insertRow(db, 'home_plan_things', THING, t, nowIso())
 
+const dropWaiting = (db: Db, itemId: string, now: string) =>
+  db.run('UPDATE home_plan_things SET deleted_at = ?, updated_at = ? WHERE item_id = ? AND shape_id IS NULL AND deleted_at IS NULL', [now, now, itemId])
+
 /** Una copia suya «por colocar». Si le quedaba otra de antes, la sustituye. */
 async function insertWaiting(db: Db, t: PlanThing): Promise<void> {
-  const now = nowIso()
-  await db.run('UPDATE home_plan_things SET deleted_at = ?, updated_at = ? WHERE item_id = ? AND shape_id IS NULL AND deleted_at IS NULL', [now, now, t.itemId])
+  await dropWaiting(db, t.itemId!, nowIso())
   await insertThing(db, { ...t, id: newId(), shapeId: null, x: null, y: null })
 }
 
@@ -283,6 +285,10 @@ async function backInPlace(db: Db, was: Plan, floors: string[]): Promise<void> {
       [t.itemId, ...floors],
     )
     if (row) await db.run('UPDATE home_plan_things SET updated_at = ? WHERE id = ?', [now, row.id])
+  }
+  // Su copia por colocar ya no hace falta: si se quedara, taparía su sitio la próxima vez.
+  for (const t of (await loadPlan(db)).things) {
+    if (t.itemId && t.shapeId) await dropWaiting(db, t.itemId, now)
   }
 }
 

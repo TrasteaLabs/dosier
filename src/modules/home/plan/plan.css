@@ -121,9 +121,10 @@
 .plan-number {
   display: inline-grid;
   place-items: center;
-  min-width: 1.75em;
-  height: 1.75em;
-  padding: 0 0.25em;
+  /* En renglones y no en `em`: con la letra grande de Android, la cifra crece y el `em` no. */
+  min-width: 1.75lh;
+  height: 1.75lh;
+  padding: 0 0.25lh;
   border-radius: var(--r-full);
   background: var(--action);
   color: var(--on-action);
@@ -139,6 +140,62 @@
 }
 .plan-note {
   margin-top: var(--space-3);
+}
+
+/* ═════════ La maqueta ═════════ */
+
+.plan-to-3d {
+  margin-bottom: var(--space-3);
+}
+.house-view {
+  position: relative;
+  width: 100%;
+  height: var(--plan3d-h);
+  overflow: hidden;
+  /* Un dedo la gira: la página se desplaza desde fuera. */
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.house-view > canvas {
+  position: absolute;
+  inset: 0;
+}
+.house-view__labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.house-view__wait {
+  position: absolute;
+  inset: 0 0 calc(var(--touch) + var(--hairline)) 0;
+  background-color: var(--skeleton);
+}
+.house-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--plan-ink);
+  white-space: nowrap;
+}
+.house-view__labels[hidden],
+.house-label[hidden],
+.house-label:not([data-style='number']) > .plan-number,
+.house-label[data-style='number'] > :not(.plan-number),
+.house-label[data-style='name'] > .plan-label__dims {
+  display: none;
+}
+.house-fact {
+  font-variant-numeric: tabular-nums;
+}
+.house-fact__from {
+  display: block;
+  font: var(--type-body-s);
+  color: var(--ink-2);
 }
 
 /* ═════════ Las hojas ═════════ */

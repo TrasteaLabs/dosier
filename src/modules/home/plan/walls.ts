@@ -32,7 +32,7 @@ const lineOf = (s: PlacedShape, side: Side) => ({
 })
 
 /** Lo que separa ese lado de otro tramo (negativo si se pisan). */
-function distance(s: PlacedShape, side: Side, other: PlacedShape): number {
+export function distance(s: PlacedShape, side: Side, other: PlacedShape): number {
   const gap = lineOf(other, OPPOSITE[side]).line - lineOf(s, side).line
   return side === 'top' || side === 'left' ? -gap : gap
 }

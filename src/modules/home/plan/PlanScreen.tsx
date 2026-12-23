@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { countLabel } from '../../../core/format'
 import { useDbMutation } from '../../../core/services'
@@ -27,7 +27,7 @@ import { ScaleSheet } from './ScaleSheet'
 import { isPlaced, roomKey, type Shape } from './types'
 import { marked } from './units'
 import { usePlan, type PlanData } from './usePlan'
-import { floorArea, isOrphan, loadPlanPrefs, roomIconOf, roomLine, roomSpoken, savePlanPrefs, type PlanPrefs } from './view'
+import { floorArea, handedToPlan, handToPlan, isOrphan, loadPlanPrefs, roomIconOf, roomLine, roomSpoken, savePlanPrefs, type PlanPrefs } from './view'
 
 /** «Plano de la casa»: el dibujo de cada planta y, debajo, la lista de sus estancias, que vale por sí sola. */
 export function PlanScreen() {
@@ -52,11 +52,13 @@ type SheetKind = 'measure' | 'piece' | 'place' | 'move' | 'room' | 'floor' | 'ne
 export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data: PlanData; menu?: boolean; onMenuClose?: () => void }) {
   const { plan, locations, counts, nameOf } = data
   const [params] = useSearchParams()
-  const wanted = params.get('estancia')
+  // Se llega a una estancia por su habitación o, al volver de la maqueta, por su tramo.
+  const [handed] = useState(handedToPlan)
+  useEffect(() => handToPlan(null), [])
+  const wanted = plan.shapes.find((s) => (handed ? s.id === handed : s.locationId && s.locationId === params.get('estancia')))
   const [prefs, setPrefsState] = useState<PlanPrefs>(() => {
     const p = loadPlanPrefs()
-    const room = wanted && plan.shapes.find((s) => s.locationId === wanted)
-    const level = room && plan.floors.find((f) => f.id === room.floorId)?.level
+    const level = wanted && plan.floors.find((f) => f.id === wanted.floorId)?.level
     return typeof level === 'number' ? { ...p, level } : p
   })
   const setPrefs = (p: Partial<PlanPrefs>) => {
@@ -64,7 +66,7 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
     savePlanPrefs(next)
     setPrefsState(next)
   }
-  const [picked, setPicked] = useState<string | null>(() => plan.shapes.find((s) => wanted && s.locationId === wanted)?.id ?? null)
+  const [picked, setPicked] = useState<string | null>(wanted?.id ?? null)
   const [numbers, setNumbers] = useState<Map<string, number>>(new Map())
   /** Una hoja cada vez. Lo elegido (`picked`) se queda al cerrarla, y así sale con su contenido. */
   const [sheet, setSheet] = useState<SheetKind | null>(null)
@@ -233,6 +235,11 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
         onPick={(id) => show('room', id)}
         onNumbers={setNumbers}
       />
+      {plan.shapes.some(isPlaced) && (
+        <Button variant="tonal" icon="deployed_code" className="plan-to-3d" onClick={() => navigate('/hogar/plano/3d', { state: { fromPlan: true } })}>
+          Ver en 3D
+        </Button>
+      )}
       {!rooms.length && (
         <EmptyState icon="square_foot" title={`Nada en ${floor.name.toLowerCase()} todavía`}>
           Empieza por la escalera, que es lo que la une con la otra planta.

@@ -56,15 +56,22 @@ export interface PlanPrefs {
   level: number
   /** La de abajo, en gris. */
   below: boolean
+  /** En 3D, todas las plantas a la vez. */
+  whole: boolean
 }
 const KEY = 'dosier.plano'
+
+/** El tramo con el que se vuelve de la maqueta al plano. Va de una pantalla a otra, sin guardarse. */
+let handed: string | null = null
+export const handToPlan = (shapeId: string | null) => void (handed = shapeId)
+export const handedToPlan = () => handed
 
 export function loadPlanPrefs(storage: Pick<Storage, 'getItem'> = localStorage): PlanPrefs {
   try {
     const raw = JSON.parse(storage.getItem(KEY) ?? '{}') as Partial<PlanPrefs>
-    return { level: Number.isInteger(raw.level) ? raw.level! : 0, below: raw.below === true }
+    return { level: Number.isInteger(raw.level) ? raw.level! : 0, below: raw.below === true, whole: raw.whole === true }
   } catch {
-    return { level: 0, below: false }
+    return { level: 0, below: false, whole: false }
   }
 }
 

@@ -17,6 +17,7 @@ Cada licencia se ha comprobado en su fuente (encargo 004): la ficha del paquete 
 | @capawesome/capacitor-file-picker | elegir archivos del móvil | MIT | sí |
 | sql.js (con SQLite) | base de datos en el navegador y en los tests | MIT (SQLite es de dominio público) | sí |
 | fflate | crear y leer la copia de seguridad `.zip` | MIT | sí |
+| three.js | la maqueta en 3D de la casa | MIT, © 2010-2026 three.js authors ([texto](licencias/three.LICENSE.txt), de [mrdoob/three.js](https://github.com/mrdoob/three.js)) | sí |
 
 ## Librerías de Android (Gradle)
 

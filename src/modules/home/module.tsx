@@ -24,6 +24,7 @@ import { HomeModuleScreen } from './HomeModuleScreen'
 import { PlaceScreen } from './PlaceScreen'
 import { RoomsSettingsScreen } from './RoomsSettingsScreen'
 import { DwellingScreen } from './DwellingScreen'
+import { HouseScreen } from './plan/HouseScreen'
 import { ImportScreen } from './plan/ImportScreen'
 import { PlanScreen } from './plan/PlanScreen'
 import { loadPlan } from './plan/repo'
@@ -67,6 +68,7 @@ export const homeModule: AppModule = {
     { path: '/hogar/ya-no-estan', element: <GoneScreen module="home" /> },
     { path: '/hogar/vivienda', element: <DwellingScreen /> },
     { path: '/hogar/plano', element: <PlanScreen /> },
+    { path: '/hogar/plano/3d', element: <HouseScreen /> },
     { path: '/hogar/plano/importar', element: <ImportScreen /> },
     { path: '/hogar/estancia/:id', element: <PlaceScreen by="location" /> },
     { path: '/hogar/categoria/:id', element: <PlaceScreen by="category" /> },

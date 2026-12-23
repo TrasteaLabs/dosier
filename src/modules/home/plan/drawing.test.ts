@@ -72,9 +72,11 @@ describe('Cómo se cuenta', () => {
 
   it('la planta que se miraba se recuerda, y lo que no se entiende no rompe nada', () => {
     let kept = ''
-    savePlanPrefs({ level: -1, below: true }, { setItem: (_, v) => void (kept = v) })
-    expect(loadPlanPrefs({ getItem: () => kept })).toEqual({ level: -1, below: true })
-    expect(loadPlanPrefs({ getItem: () => '{"level":"x"}' })).toEqual({ level: 0, below: false })
-    expect(loadPlanPrefs({ getItem: () => 'roto' })).toEqual({ level: 0, below: false })
+    savePlanPrefs({ level: -1, below: true, whole: true }, { setItem: (_, v) => void (kept = v) })
+    expect(loadPlanPrefs({ getItem: () => kept })).toEqual({ level: -1, below: true, whole: true })
+    expect(loadPlanPrefs({ getItem: () => '{"level":"x"}' })).toEqual({ level: 0, below: false, whole: false })
+    // Lo guardado por la 0.10.0, que no conocía «Toda la casa».
+    expect(loadPlanPrefs({ getItem: () => '{"level":1,"below":true}' })).toEqual({ level: 1, below: true, whole: false })
+    expect(loadPlanPrefs({ getItem: () => 'roto' })).toEqual({ level: 0, below: false, whole: false })
   })
 })

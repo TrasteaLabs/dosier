@@ -50,6 +50,13 @@ for (const [name, t] of Object.entries(themes())) {
       }
     })
 
+    it('en la maqueta, el corte de las paredes contra los suelos y contra la propia pared (3:1), y la pared distinta del suelo', () => {
+      for (const back of ['--plan-room', '--plan-stairs', '--plan-outdoor', '--plan-picked']) expect(contrast(c('--plan3d-cut'), c(back)), back).toBeGreaterThanOrEqual(3)
+      expect(contrast(c('--plan3d-cut'), c('--plan3d-wall')), 'pared').toBeGreaterThanOrEqual(name === 'light' ? 3 : 2)
+      expect(contrast(c('--plan3d-wall'), c('--plan-room')), 'suelo').toBeGreaterThanOrEqual(1.15)
+      expect(contrast(c('--plan3d-glass'), c('--plan3d-wall')), 'cristal').toBeGreaterThanOrEqual(1.4)
+    })
+
     for (const tag of TAG_COLORS) {
       it(`la etiqueta ${tag}, sobre su pastilla y sobre la escena`, () => {
         const color = c(`--tag-${tag}`)

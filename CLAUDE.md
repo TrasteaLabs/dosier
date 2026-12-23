@@ -56,7 +56,7 @@ Ninguna versión se publica sin haberla probado antes. Hay que hacerlo **gastand
 Detalles técnicos:
 - El emulador no llega al servidor de Vite por `10.0.2.2` si el cortafuegos lo bloquea. Hay que usar `adb reverse tcp:5173 tcp:5173` y `http://localhost:5173`.
 - Para que la app recargue en vivo, se configura `server.url` en Capacitor (solo en desarrollo, `CAP_DEV_SERVER=1`, nunca en la APK que se entrega), y Vite debe ignorar la carpeta `android/`.
-- Demo de diseño en `/demo` (solo en desarrollo): piezas de Cristal y los estados de Ajustes › Actualizaciones.
+- Demo de diseño en `/demo` (solo en desarrollo): piezas de Cristal, los estados de Ajustes › Actualizaciones, y el plano y la casa en 3D con casas inventadas (`/demo/plano`, `/demo/plano3d`).
 
 ## Compilar y firmar
 

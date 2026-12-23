@@ -80,6 +80,8 @@ export const USUAL = {
   floorHeight: 2500,
   wall: 100,
   outerWall: 300,
+  /** El forjado entre dos plantas: solo se ve en 3D. */
+  slab: 300,
   door: { width: 800, height: 2030, sill: 0 },
   window: { width: 1200, height: 1200, sill: 900 },
   gap: { width: 900, height: 2100, sill: 0 },

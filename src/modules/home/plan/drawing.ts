@@ -2,7 +2,7 @@ import { boundsOf, floorBelow, floorOffsets, horizontal, placedOn, roomsOf, type
 import { USUAL, type Opening, type PlacedShape, type Plan, type ShapeKind, type Side } from './types.ts'
 import { wallAt, wallsOf } from './walls.ts'
 
-/** Lo que hay que dibujar de una planta, en milímetros y ya en orden. Sin pantalla: lo pinta PlanDrawing.tsx. */
+/** Lo que hay que dibujar de una planta, en milímetros y ya en orden. Sin pantalla: lo pinta PlanStage.tsx. */
 export interface PlanScene {
   frame: Rect
   /** El contorno de la planta de abajo, si se pide. */

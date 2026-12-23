@@ -12,6 +12,7 @@ import { ShareScreen } from './screens/ShareScreen'
 import { PeopleSettingsScreen } from './screens/PeopleSettingsScreen'
 import { RemindersSettingsScreen } from './screens/RemindersSettingsScreen'
 import { DemoScreen } from './demo/DemoScreen'
+import { HouseDemo } from './demo/HouseDemo'
 import { PlanDemo } from './demo/PlanDemo'
 import { PendingScreen } from '../core/ui/entries'
 
@@ -38,7 +39,7 @@ export function buildRoutes(modules: AppModule[]): RouteObject[] {
             { path: '/compartido', element: <ShareScreen /> },
             { path: '/por-completar', element: <PendingScreen /> },
             { path: '/vencimientos', element: <DueScreen /> },
-            ...(WITH_DEMO ? [{ path: '/demo', element: <DemoScreen /> }, { path: '/demo/plano', element: <PlanDemo /> }] : []),
+            ...(WITH_DEMO ? [{ path: '/demo', element: <DemoScreen /> }, { path: '/demo/plano', element: <PlanDemo /> }, { path: '/demo/plano3d', element: <HouseDemo /> }] : []),
             ...modules.flatMap((m) => m.routes ?? []),
             { path: '*', element: <NotFoundScreen /> },
           ],

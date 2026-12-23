@@ -64,6 +64,9 @@ describe('lo prohibido', () => {
 const CLEAN = CSS.map((c) => c.file).filter((f) => !/(^|\/)(tokens|fonts)\.css$/.test(f))
 const LOOSE = /\b\d+(\.\d+)?px\b|#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/i
 
+/** Un color escrito en el código: hexadecimal, `rgb()` o dado a mano a la biblioteca del 3D. */
+const PAINT = /#[0-9a-f]{3,8}\b|\b0x[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(|new Color\([^)]|setStyle\(|setHex\(|setHSL\(/i
+
 describe('valores sueltos', () => {
   for (const file of CLEAN) {
     it(`${file}: sin px ni colores fuera de tokens.css`, () => {
@@ -76,6 +79,12 @@ describe('valores sueltos', () => {
   it('los iconos son letras (.icon), no dibujos: ningún selector apunta a svg', () => {
     const hits = CSS.filter((c) => /(^|[\s>,+~(])svg\b/m.test(c.text)).map((c) => c.file)
     expect(hits).toEqual([])
+  })
+  it('lo que pinta el 3D tampoco lleva colores escritos: salen de los tokens', () => {
+    const painters = CODE.filter((f) => /\/plan\/(three\/|stage3d|HouseStage)/.test(`/${rel(f)}`))
+    expect(painters.length).toBeGreaterThanOrEqual(4)
+    expect(painters.flatMap((f) => readFileSync(f, 'utf8').split('\n').filter((l) => PAINT.test(l)).map((l) => `${rel(f)}: ${l.trim()}`))).toEqual([])
+    for (const l of ["new Color('red')", 'new Color(0xff0000)', "'#fff'", 'color: 0x112233', "setStyle('red')", 'new Color(1, 0, 0)']) expect(PAINT.test(l), l).toBe(true)
   })
   it('se vigilan todas las hojas de estilo', () => {
     expect(CLEAN.length).toBeGreaterThanOrEqual(14)

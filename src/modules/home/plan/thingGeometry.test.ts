@@ -158,6 +158,17 @@ describe('poner algo nuevo', () => {
     expect(freeSpot(full, 'A', thing('n', null, [null, null, 800, 800]))).toEqual({ shapeId: 'A', x: 2000, y: 1500 })
     expect(freeSpot(plan([A], [thing('x', 'A', [2000, 1500, 2000, 2000], { type: 'rug' })]), 'A', thing('n', null, [null, null, 800, 800]))).toEqual({ shapeId: 'A', x: 2000, y: 1500 })
   })
+  it('dos cosas sin medida no caen una encima de otra, y si no caben separadas, más juntas', () => {
+    const mark = thing('n', null, [null, null, null, null])
+    const fill = (width: number, depth: number, n: number) => {
+      let q = plan([shape('S', 'f', [0, 0, width, depth])], [])
+      for (let i = 0; i < n; i++) q = { ...q, things: [...q.things, { ...mark, id: `n${i}`, ...freeSpot(q, 'S', mark) }] }
+      const far = q.things.flatMap((a, i) => q.things.slice(i + 1).map((b) => Math.max(Math.abs(a.x! - b.x!), Math.abs(a.y! - b.y!))))
+      return Math.min(...far)
+    }
+    expect(fill(4000, 3000, 6)).toBeGreaterThanOrEqual(695)
+    expect(fill(900, 900, 3)).toBeGreaterThanOrEqual(195)
+  })
   it('en una L cae en el tramo grande, y en una estancia sin colocar también tiene sitio', () => {
     expect(freeSpot(plan(L, []), 'L2', thing('n', null, [null, null, 800, 800]))).toEqual({ shapeId: 'L1', x: 2000, y: 1000 })
     expect(freeSpot(plan([shape('S', 'f', [null, null, 1000, 2000])], []), 'S', thing('n', null, [null, null, null, null]))).toEqual({ shapeId: 'S', x: 500, y: 1000 })

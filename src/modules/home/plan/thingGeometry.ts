@@ -242,8 +242,11 @@ export function changeThing(plan: Plan, id: string, patch: Partial<Pick<PlanThin
 
 /* ─────────── Poner una nueva ─────────── */
 
+/** Lo que se separan dos marcas recién puestas, en mm: más juntas, una tapa a la otra. */
+const MARK_GAP = 700
+
 /** El sitio libre más cercano al centro de la estancia. Si no queda ninguno, el centro. */
-export function freeSpot(plan: Plan, shapeId: string, t: PlanThing): Spot {
+export function freeSpot(plan: Plan, shapeId: string, t: PlanThing, gap = isSized(t) ? 0 : MARK_GAP): Spot {
   const shape = plan.shapes.find((s) => s.id === shapeId)!
   const pieces = piecesOf(plan, shape)
   const rects = freeRects(pieces)
@@ -256,7 +259,9 @@ export function freeSpot(plan: Plan, shapeId: string, t: PlanThing): Spot {
     ? []
     : plan.things.filter((o): o is PutThing => o.id !== t.id && isPut(o) && ids.has(o.shapeId) && !isFlat(o.type)).map((o) => {
         const p = origin.get(o.shapeId)!
-        return rectAt({ x: p.x + o.x, y: p.y + o.y }, footprint(o))
+        const own = footprint(o)
+        const side = isSized(o) ? 0 : Math.max(0, 2 * gap - size.width)
+        return rectAt({ x: p.x + o.x, y: p.y + o.y }, { width: Math.max(own.width, side), depth: Math.max(own.depth, side) })
       })
   const clear = (c: Point) => {
     const r = rectAt(c, size)
@@ -278,6 +283,7 @@ export function freeSpot(plan: Plan, shapeId: string, t: PlanThing): Spot {
           if (far < best.far && clear({ x, y })) best = { far, at: { x, y } }
         }
     }
+  if (gap && best.far === Infinity) return freeSpot(plan, shapeId, t, 0)
   const { shapeId: id, x, y } = put({ ...t, shapeId: null }, pieces, best.at)
   return { shapeId: id, x, y }
 }

@@ -163,6 +163,20 @@ export interface PapersProvider {
   candidates(db: Db, terms: string[]): Promise<LinkTarget[]>
   link(db: Db, paper: Owner, target: Owner): Promise<void>
   unlink(db: Db, paper: Owner, target: Owner): Promise<void>
+  /**
+   * Guarda un papel nuevo, ya vinculado a esas fichas (la renovación del seguro, desde su vehículo). Así quien lo
+   * guarda no toca las tablas de este módulo. Devuelve el papel.
+   */
+  create(s: { db: Db; files: FileStore }, paper: NewPaper, targets: Owner[]): Promise<Owner>
+}
+
+export interface NewPaper {
+  title: string
+  /** Qué es: el código de un tipo de serie («insurance»). */
+  type: string
+  issuer?: string | null
+  personId?: string | null
+  files: QuickFile[]
 }
 
 export interface BackupSpec {

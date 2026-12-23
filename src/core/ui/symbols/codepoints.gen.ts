@@ -21,6 +21,7 @@ export const ICON_CODEPOINTS: Record<IconName, number> = {
   block: 0xe033,
   bolt: 0xea0b,
   build: 0xe869,
+  call: 0xe0b0,
   car_repair: 0xea56,
   cardiology: 0xe09c,
   category: 0xe574,

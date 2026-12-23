@@ -8,13 +8,14 @@ import { quickSaveIsPending } from '../pending'
 import { useDbMutation, useServices } from '../services'
 import type { SharedPayload } from '../share'
 import { titleFromUrl } from '../webLinks'
+import { CapturedFile, CapturedRow, CaptureHow, fromPicked } from './capture'
 import { Button, SegmentedButton } from './components'
 import { TextField } from './fields'
-import { canScan, pickPapers, scannerNotReady, type HowToPick, type PickedFile } from './pickers'
+import { pickPapers, scannerNotReady, type HowToPick } from './pickers'
 import { useRecoverNotice } from './recover'
 import { Sheet } from './Sheet'
 import { useSnackbar } from './Snackbar'
-import { Icon, type IconName } from './symbols/Icon'
+import { Icon } from './symbols/Icon'
 
 /**
  * «Añadir», en un toque (decisión 0015): una sola hoja para todo. Primero qué es (Cosa de casa,
@@ -59,22 +60,6 @@ export function AddProvider({ children }: { children: ReactNode }) {
     </AddContext.Provider>
   )
 }
-
-const fromPicked = (p: PickedFile): QuickFile => ({ fileName: p.fileName, mimeType: p.mimeType, source: p.source, title: p.defaultTitle })
-
-/** Vista previa de una imagen capturada (las de la cámara y las compartidas son rutas del móvil). */
-function previewUrl(f: QuickFile): string | undefined {
-  if (!f.mimeType.startsWith('image/')) return undefined
-  if (f.source.kind === 'base64') return `data:${f.mimeType};base64,${f.source.data}`
-  return Capacitor.isNativePlatform() ? Capacitor.convertFileSrc(f.source.path) : f.source.path
-}
-
-const HOW: { id: HowToPick; label: string; icon: IconName }[] = [
-  { id: 'camera', label: 'Foto', icon: 'photo_camera' },
-  { id: 'gallery', label: 'Galería', icon: 'image' },
-  { id: 'file', label: 'Archivo', icon: 'description' },
-  { id: 'scan', label: 'Escanear', icon: 'document_scanner' },
-]
 
 /** Lo que hay en la hoja, para volver a ponerlo si se cierra sin guardar. */
 interface Draft {
@@ -254,43 +239,14 @@ function AddSheet({ options, onClose, onReopen }: { options: AddOptions | null; 
 
         {(captured.length > 0 || url) && (
           <ul className="add-sheet__captured" aria-label="Lo que se va a guardar">
-            {captured.map((f, i) => {
-              const src = previewUrl(f)
-              return (
-                <li key={i} className="captured">
-                  {src ? <img src={src} alt="" className="captured__thumb" /> : <Icon name="description" size="l" className="captured__icon" />}
-                  <span className="captured__name">{f.fileName}</span>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label={`Quitar ${f.fileName}`}
-                    onClick={() => setCaptured((c) => c.filter((_, j) => j !== i))}
-                  >
-                    <Icon name="close" size="m" />
-                  </button>
-                </li>
-              )
-            })}
-            {url && (
-              <li className="captured">
-                <Icon name="link" size="l" className="captured__icon" />
-                <span className="captured__name">{titleFromUrl(url)}</span>
-                <button type="button" className="icon-btn" aria-label="Quitar el enlace" onClick={() => setUrl(null)}>
-                  <Icon name="close" size="m" />
-                </button>
-              </li>
-            )}
+            {captured.map((f, i) => (
+              <CapturedFile key={i} file={f} onRemove={() => setCaptured((c) => c.filter((_, j) => j !== i))} />
+            ))}
+            {url && <CapturedRow icon="link" name={titleFromUrl(url)} removeLabel="Quitar el enlace" onRemove={() => setUrl(null)} />}
           </ul>
         )}
 
-        <div className="add-sheet__how">
-          {HOW.filter((h) => h.id !== 'scan' || canScan()).map((h) => (
-            <button key={h.id} type="button" className="add-how" onClick={() => capture(h.id)}>
-              <Icon name={h.icon} size="l" />
-              <span>{h.label}</span>
-            </button>
-          ))}
-        </div>
+        <CaptureHow onPick={capture} />
 
         {options?.onExisting && (
           <Button

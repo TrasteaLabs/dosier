@@ -328,3 +328,122 @@
 [data-text='xl'] .list-item__trailing:has(.event-row__cost) {
   display: none;
 }
+
+/* El seguro (encargo 007): el vigente en una tarjeta, con los años anteriores dentro. */
+.key-dates > .key-date:only-child {
+  grid-column: 1 / -1;
+}
+.insurance {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.insurance__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+.insurance__who,
+.insurance__cost {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.insurance__insurer,
+.insurance__yearly {
+  font: var(--type-title-m);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.insurance__detail {
+  font: var(--type-body-m);
+  color: var(--ink-2);
+}
+.insurance__rows {
+  display: flex;
+  flex-direction: column;
+}
+.insurance__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch);
+}
+.insurance__row dt {
+  flex: none;
+  font: var(--type-body-m);
+  color: var(--ink-2);
+}
+.insurance__row dd {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font: var(--type-body-l);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.insurance__value {
+  flex: 1;
+  min-width: 0;
+}
+.insurance__notes {
+  white-space: pre-wrap;
+}
+[data-text='xl'] .insurance__row {
+  flex-wrap: wrap;
+}
+[data-text='xl'] .insurance__row dt {
+  width: 100%;
+}
+.insurance__list {
+  margin: 0 calc(-1 * var(--space-4));
+}
+.insurance__list[hidden] {
+  display: none;
+}
+.insurance__renew {
+  align-self: flex-start;
+}
+.insurance__more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--touch);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: var(--type-title-s);
+  text-align: start;
+  cursor: pointer;
+}
+.insurance__more .icon {
+  color: var(--ink-2);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .insurance__more .icon {
+    transition: rotate var(--dur-effect) var(--ease-standard);
+  }
+}
+.insurance__more[aria-expanded='true'] .icon {
+  rotate: 180deg;
+}
+.insurance-paper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.insurance-paper__legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font: var(--type-title-s);
+  color: var(--ink);
+}

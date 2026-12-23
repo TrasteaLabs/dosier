@@ -11,6 +11,11 @@ import { ICON_NAMES } from '../../core/ui/symbols/names'
 import { DEMO_UPDATES, demoUpdateView } from '../../core/update/demoUpdate'
 import { forceUpdateView } from '../../core/update/useUpdate'
 import { Link } from 'react-router'
+import type { LinkTarget } from '../../core/modules/types'
+import { addDays, addYears } from '../../core/util'
+import { useToday } from '../../core/ui/today'
+import type { InsuranceTerm } from '../../modules/vehicles/insurance'
+import { InsuranceBlock } from '../../modules/vehicles/InsuranceBlock'
 import './demo.css'
 
 /**
@@ -142,6 +147,8 @@ export function DemoScreen() {
         <DemoList state={state} />
       </section>
 
+      <DemoInsurance />
+
       <section className="demo__section glass">
         <h2>Actualizaciones</h2>
         <p className="demo__support">Pinta Ajustes › Actualizaciones en cada estado, con una versión de mentira.</p>
@@ -159,6 +166,62 @@ export function DemoScreen() {
     </div>
     </Page>
     </>
+  )
+}
+
+const INSURANCE_STATES = ['completo', 'solo la fecha', 'a punto de vencer', 'vencido', 'sin fecha', 'extremo'] as const
+
+const PAPER: LinkTarget = {
+  ref: { module: 'documents', type: 'document', id: 'demo' },
+  title: 'Seguro · Coche · 2027',
+  subtitle: 'Seguro',
+  icon: 'shield',
+  to: '/demo',
+}
+
+/** El bloque «Seguro» de un vehículo en cada estado, con un seguro inventado. */
+function DemoInsurance() {
+  const [state, setState] = useState<(typeof INSURANCE_STATES)[number]>('completo')
+  const today = useToday()
+  const long = state === 'extremo'
+  const ends = state === 'vencido' ? addDays(today, -12) : state === 'a punto de vencer' ? addDays(today, 9) : addDays(today, 190)
+  const term = (id: string, over: Partial<InsuranceTerm>): InsuranceTerm => ({
+    id, vehicleId: 'demo', insurer: null, policyNumber: null, coverage: null, excessCents: null, assistancePhone: null, premiumCents: null,
+    paymentFrequency: null, startsOn: null, endsOn: null, notes: null, createdAt: '', updatedAt: '', ...over,
+  })
+  const full: Partial<InsuranceTerm> = {
+    insurer: long ? 'Mutua de Seguros Generales y Reaseguros de Ejemplo, Sociedad Cooperativa' : 'Aseguradora de ejemplo',
+    policyNumber: long ? 'EJ-0000-1111-2222-3333-4444/0005-RENOVACION' : 'EJ-0000/11',
+    coverage: 'comprehensive',
+    excessCents: 30_000,
+    assistancePhone: '900 000 000',
+    premiumCents: long ? 124_999 : 3_650,
+    paymentFrequency: long ? 'quarterly' : 'monthly',
+    notes: long ? 'Con coche de sustitución quince días al año, lunas sin franquicia y asistencia desde el kilómetro cero en toda Europa.' : null,
+  }
+  const terms =
+    state === 'solo la fecha'
+      ? [term('a', { endsOn: ends })]
+      : state === 'sin fecha'
+        ? [term('a', { insurer: 'Aseguradora de ejemplo' })]
+        : [
+            term('a', { ...full, endsOn: ends }),
+            term('b', { insurer: 'Aseguradora de ejemplo', premiumCents: 42_000, endsOn: addYears(ends, -1) }),
+            term('c', { insurer: 'Otra de ejemplo', endsOn: addYears(ends, -2) }),
+            ...(long ? Array.from({ length: 12 }, (_, i) => term(`x${i}`, { insurer: full.insurer, premiumCents: 40_000 + i * 700, endsOn: addYears(ends, -3 - i) })) : []),
+          ]
+  return (
+    <section className="demo__section glass">
+      <h2>Seguro de un vehículo</h2>
+      <div className="demo__chips" role="radiogroup" aria-label="Estado del seguro">
+        {INSURANCE_STATES.map((s) => (
+          <button key={s} type="button" role="radio" aria-checked={state === s} className="demo__chip" aria-pressed={state === s} onClick={() => setState(s)}>
+            {s}
+          </button>
+        ))}
+      </div>
+      <InsuranceBlock terms={terms} papers={{ a: terms.length > 1 ? [PAPER] : [], b: [PAPER] }} today={today} onEdit={() => {}} onRenew={() => {}} />
+    </section>
   )
 }
 

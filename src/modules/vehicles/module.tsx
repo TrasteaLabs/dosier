@@ -21,6 +21,8 @@ import {
 } from './repo'
 import { eventTypeInfo, getEvent, listAllEvents, upcomingNext, type VehicleEvent } from './events'
 import { eventHeadline } from './eventText'
+import { getInsurance } from './insurance'
+import { termHeadline } from './insurancePapers'
 import { paperFields } from '../../core/search'
 import { itemFields } from '../inventory/search'
 import { GoneScreen } from '../inventory/ui/GoneScreen'
@@ -163,6 +165,13 @@ export const vehiclesModule: AppModule = {
         icon: eventTypeInfo(e.type).icon,
         to: `/vehiculos/${v.item.id}/apunte/${e.id}`,
       }
+    }
+    // Un papel del seguro dice también de qué periodo es («Seguro · Coche · Hasta el 15 mar 2027»).
+    if (ref.type === 'insurance') {
+      const term = await getInsurance(db, ref.id)
+      const v = term ? await getVehicle(db, term.vehicleId) : null
+      if (!term || !v) return null
+      return { title: 'Seguro', subtitle: [vehicleTitle(v.item), termHeadline(term)].join(' · '), icon: 'verified_user', to: `/vehiculos/${v.item.id}` }
     }
     const v = ref.type === 'vehicle' ? await getVehicle(db, ref.id) : null
     return v ? vehicleCard(v) : null

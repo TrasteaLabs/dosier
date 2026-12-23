@@ -20,6 +20,7 @@ import {
   listRecentDocuments,
   listTypes,
 } from './repo'
+import { builtinTypeIdOf } from './builtinTypes'
 import { EXPIRY_NOTICE_DAYS, typeIcon } from './ui/common'
 import { DocumentDetailScreen } from './ui/DocumentDetailScreen'
 import { DocumentsScreen } from './ui/DocumentsScreen'
@@ -139,6 +140,12 @@ export const documentsModule: AppModule = {
     },
     async unlink(db, paper, target) {
       if (paper.module === 'documents') await unlinkDocument(db, paper.id, target)
+    },
+    async create({ db, files }, paper, targets) {
+      const id = await createDocument(db, { title: paper.title, typeId: builtinTypeIdOf(paper.type), issuer: paper.issuer, personId: paper.personId ?? null })
+      await addFiles(db, files, documentRef(id), paper.files, { kind: () => PAGE_KIND })
+      for (const target of targets) await linkDocument(db, id, target)
+      return documentRef(id)
     },
   },
 }

@@ -22,6 +22,7 @@ export const ICON_NAMES = [
   'block',
   'bolt',
   'build',
+  'call',
   'car_repair',
   'cardiology',
   'category',

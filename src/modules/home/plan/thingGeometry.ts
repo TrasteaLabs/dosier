@@ -86,6 +86,12 @@ function nearest(rects: Rect[], size: Size, c: Point): Point {
 const shapeOf = (plan: Plan, t: PlanThing) => (t.shapeId === null ? undefined : plan.shapes.find((s) => s.id === t.shapeId))
 const originOf = (s: Shape): Point => (isPlaced(s) ? { x: s.x, y: s.y } : { x: 0, y: 0 })
 
+/** Los muebles y las cosas de una estancia, con todos sus tramos. */
+export function thingsIn(plan: Plan, shape: Shape): PlanThing[] {
+  const pieces = new Set(plan.shapes.filter((s) => roomKey(s) === roomKey(shape) && isPlaced(s)).map((s) => s.id))
+  return plan.things.filter((t) => t.shapeId !== null && pieces.has(t.shapeId))
+}
+
 /** Su centro en la planta. null si está por colocar, ella o su estancia. */
 export function centerOf(plan: Plan, t: PlanThing): Point | null {
   const s = shapeOf(plan, t)
@@ -199,6 +205,15 @@ export function dropThing(plan: Plan, id: string, floorId: string, to: Point, sn
   return same(t, next) ? plan : replace(plan, { ...next, positionSource: 'estimated' })
 }
 
+/** Dónde está algo: su tramo y su centro desde la esquina de ese tramo. */
+export type Spot = Pick<PutThing, 'shapeId' | 'x' | 'y'>
+
+/** La deja en un sitio ya decidido. */
+export const placeThing = (plan: Plan, id: string, { shapeId, x, y }: Spot): Plan => ({
+  ...plan,
+  things: plan.things.map((t) => (t.id === id ? { ...t, shapeId, x, y, positionSource: 'estimated' } : t)),
+})
+
 /** La corre en línea recta, sin salir de su estancia. Contra la pared, se queda. */
 export function nudgeThing(plan: Plan, id: string, dx: number, dy: number): Plan {
   const t = plan.things.find((x) => x.id === id)
@@ -228,7 +243,7 @@ export function changeThing(plan: Plan, id: string, patch: Partial<Pick<PlanThin
 /* ─────────── Poner una nueva ─────────── */
 
 /** El sitio libre más cercano al centro de la estancia. Si no queda ninguno, el centro. */
-export function freeSpot(plan: Plan, shapeId: string, t: PlanThing): { shapeId: string; x: number; y: number } {
+export function freeSpot(plan: Plan, shapeId: string, t: PlanThing): Spot {
   const shape = plan.shapes.find((s) => s.id === shapeId)!
   const pieces = piecesOf(plan, shape)
   const rects = freeRects(pieces)

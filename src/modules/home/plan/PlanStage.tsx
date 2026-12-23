@@ -5,8 +5,8 @@ import { clampView, FIT, fitted, MAX_ZOOM, zoomAt, type Size, type View } from '
 import { labelSpot, labelStyle, sceneOf, shapeAt, thingAt, thingsOf, type PlanScene, type SceneThing } from './drawing'
 import { useTextMeasure } from './textMeasure'
 import { drawThing, type Mark } from './thingDrawing'
-import { dropThing } from './thingGeometry'
-import type { Plan } from './types'
+import { dropThing, type Spot } from './thingGeometry'
+import { isPut, type Plan } from './types'
 import { dims, type NameOf, type ThingLook } from './view'
 import './plan.css'
 
@@ -39,6 +39,7 @@ export function PlanStage({
   zoomable,
   small,
   tools,
+  panel,
   looks,
   pickedThing,
   onPick,
@@ -57,13 +58,15 @@ export function PlanStage({
   small?: boolean
   /** Botones propios de la pantalla, junto a los de acercar. */
   tools?: ReactNode
+  /** Lo que se dice de lo elegido, pegado al dibujo: así se ve mientras se arrastra. */
+  panel?: ReactNode
   /** Con esto se pintan los muebles y las cosas; sin ello, solo las paredes. */
   looks?: ThingLook
   pickedThing?: string | null
   onPick?: (shapeId: string) => void
   onPickThing?: (thingId: string) => void
-  /** Dónde se ha soltado lo elegido, en mm de la planta, y hasta dónde llega el imán. */
-  onMoveThing?: (thingId: string, to: Point, snap: number) => Promise<unknown>
+  /** Dónde ha quedado lo que se arrastraba. */
+  onMoveThing?: (thingId: string, to: Spot) => Promise<unknown>
   /** Qué número lleva cada tramo cuyo nombre no cabe con el dibujo entero. */
   onNumbers?: (numbers: Map<string, number>) => void
 }) {
@@ -138,8 +141,9 @@ export function PlanStage({
     onDrop: () => {
       if (!dragging) return
       // Sin moverse de su sitio no hay nada que guardar. Si falla, vuelve a donde estaba.
-      if (shownPlan === plan) return setDrag(null)
-      void onMoveThing!(dragging.id, dragging.to, dragging.snap).catch(() => setDrag(null))
+      const t = shownPlan.things.find((x) => x.id === dragging.id)
+      if (shownPlan === plan || !t || !isPut(t)) return setDrag(null)
+      void onMoveThing!(t.id, { shapeId: t.shapeId, x: t.x, y: t.y }).catch(() => setDrag(null))
     },
     onDragCancel: () => setDrag(null),
   })
@@ -231,6 +235,7 @@ export function PlanStage({
           </div>
         )}
       </div>
+      {panel}
       {zoomable && (
         <div className="plan-stage__tools">
           {tools}

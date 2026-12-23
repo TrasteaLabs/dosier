@@ -3,7 +3,7 @@ import { getSetting, setSetting } from '../../../core/settings'
 import { newId, nowIso } from '../../../core/util'
 import { countItemsBy, createLocation, deleteLocation, listItems, listLocations } from '../../inventory/repo'
 import { floorBelow, onlyStairs } from './geometry'
-import { freeSpot, settleThings } from './thingGeometry'
+import { freeSpot, placeThing, settleThings } from './thingGeometry'
 import { USUAL, type Floor, type Opening, type Plan, type PlanThing, type Shape, type ShapeKind, type Source } from './types'
 
 /**
@@ -264,6 +264,7 @@ function storedOn(plan: Plan, floors: string[]): PlanThing[] {
   return plan.things.filter((t) => t.itemId && t.shapeId && shapes.has(t.shapeId))
 }
 
+export type Seen = (t: PlanThing) => boolean
 export type NewThing = Partial<Pick<PlanThing, 'itemId' | 'type' | 'label' | 'width' | 'depth' | 'sizeSource'>>
 
 const blank = (id: string, t: NewThing): PlanThing => ({
@@ -279,29 +280,29 @@ export interface AddedThing {
 
 /**
  * Pone algo en el sitio libre más cercano al centro de una estancia. Una cosa guardada que ya estaba en el plano (o por
- * colocar) no se repite: se trae aquí.
+ * colocar) no se repite: se trae aquí. `seen` dice qué se ve en el plano: lo demás no quita sitio.
  */
-export async function addThing(db: Db, shapeId: string, input: NewThing): Promise<AddedThing> {
+export async function addThing(db: Db, shapeId: string, input: NewThing, seen: Seen = () => true): Promise<AddedThing> {
   return db.transaction(async (tx) => {
     const plan = await loadPlan(tx)
     if (!plan.shapes.some((s) => s.id === shapeId)) throw new Error('Esa estancia ya no está en el plano')
     const was = input.itemId ? plan.things.find((t) => t.itemId === input.itemId) : undefined
     if (was) {
-      const change = await changePlan(tx, (p) => sendThing(p, was.id, shapeId))
+      const change = await changePlan(tx, (p) => sendThing(p, was.id, shapeId, seen))
       return { thing: change.after.things.find((t) => t.id === was.id)!, undo: (d: Db) => undoChange(d, change) }
     }
     const fresh = blank(newId(), { ...input, label: input.label?.trim() || null })
-    const thing = { ...fresh, ...freeSpot(plan, shapeId, fresh) }
+    const thing = { ...fresh, ...freeSpot({ ...plan, things: plan.things.filter(seen) }, shapeId, fresh) }
     await insertThing(tx, thing)
     return { thing, undo: async (d: Db) => void (await removeThing(d, thing.id)) }
   })
 }
 
 /** La lleva a otra estancia, a su sitio libre más cercano al centro. */
-export const sendThing = (plan: Plan, id: string, shapeId: string): Plan => ({
-  ...plan,
-  things: plan.things.map((t) => (t.id === id ? { ...t, ...freeSpot(plan, shapeId, t), positionSource: 'estimated' } : t)),
-})
+export function sendThing(plan: Plan, id: string, shapeId: string, seen: Seen = () => true): Plan {
+  const t = plan.things.find((x) => x.id === id)
+  return t ? placeThing(plan, id, freeSpot({ ...plan, things: plan.things.filter(seen) }, shapeId, t)) : plan
+}
 
 /** Quita algo del plano, sin tocar la cosa guardada. Devuelve las filas quitadas, para `restoreThings`. */
 export async function removeThing(db: Db, id: string): Promise<string[]> {

@@ -40,6 +40,39 @@
   border-top: var(--hairline) solid var(--line);
 }
 
+/* Lo elegido, pegado al dibujo: se arrastra con ello a la vista. */
+.plan-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-top: var(--hairline) solid var(--line);
+}
+.plan-panel:focus {
+  outline: none;
+}
+.plan-panel__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.plan-panel__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--ink-2);
+  font: var(--type-body-s);
+  overflow-wrap: anywhere;
+}
+.plan-panel__text strong {
+  color: var(--ink);
+  font: var(--type-title-s);
+}
+.plan-search {
+  margin-top: var(--space-3);
+}
+
 /* La planta de abajo, en gris: a la izquierda de los botones de acercar. */
 .plan-stage__below {
   margin: auto auto auto var(--space-2);

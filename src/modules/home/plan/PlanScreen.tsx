@@ -13,7 +13,7 @@ import { Page, TopAppBar } from '../../../core/ui/TopAppBar'
 import { CorrectSheet, type Measure } from './CorrectSheet'
 import { canAdjustScale, flipPlan, floorBelow, placedOn, roomsOf, rotatePlan } from './geometry'
 import { FloorSheet } from './FloorSheet'
-import { issuesOf, MAX_ISSUES, unchecked } from './issues'
+import { issuesOf, MAX_ISSUES, unchecked, type Issue } from './issues'
 import { MeasureSheet } from './MeasureSheet'
 import { MoveSheet } from './MoveSheet'
 import { OpeningSheet } from './OpeningSheet'
@@ -24,6 +24,9 @@ import { usePlanChange } from './planChange'
 import { createFloor, levelName, recoverPrevious } from './repo'
 import { RoomSheet } from './RoomSheet'
 import { ScaleSheet } from './ScaleSheet'
+import { useThingActions } from './thingActions'
+import { ThingPanel, ThingSize } from './ThingPanel'
+import { AddThingSheet, MoveThingSheet, RoomThingsSheet, ThingRoomSheet, ThingSizeSheet } from './thingSheets'
 import { isPlaced, roomKey, type Shape } from './types'
 import { marked } from './units'
 import { usePlan, type PlanData } from './usePlan'
@@ -47,7 +50,7 @@ export function PlanScreen() {
   )
 }
 
-type SheetKind = 'measure' | 'piece' | 'place' | 'move' | 'room' | 'floor' | 'newFloor' | 'correct' | 'opening' | 'unchecked' | 'scale'
+type SheetKind = 'measure' | 'piece' | 'place' | 'move' | 'room' | 'floor' | 'newFloor' | 'correct' | 'opening' | 'unchecked' | 'scale' | 'addThing' | 'roomThings' | 'moveThing' | 'sizeThing' | 'thingRoom'
 
 export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data: PlanData; menu?: boolean; onMenuClose?: () => void }) {
   const { plan, locations, counts, nameOf, looks } = data
@@ -83,6 +86,18 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
     if (sheet !== kind) return
     setSheet(back)
     setBack(null)
+  }
+
+  /** El mueble o la cosa elegida, y si se eligió en una lista. */
+  const [thing, setThing] = useState<{ id: string; listed: boolean } | null>(null)
+  const actions = useThingActions(data)
+  /** La enseña en el dibujo, elegida y lista para arrastrar. */
+  const goToThing = (id: string, shapeId: string) => {
+    const floorId = plan.shapes.find((s) => s.id === shapeId)?.floorId
+    setPrefs({ things: true, level: plan.floors.find((f) => f.id === floorId)?.level ?? prefs.level })
+    setThing({ id, listed: true })
+    setBack(null)
+    setSheet(null)
   }
 
   const change = usePlanChange()
@@ -178,6 +193,8 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
   const hasBelow = !!under && placedOn(plan.shapes, under.id).length > 0
   const here = new Set(plan.shapes.filter((s) => s.floorId === floor.id && isPlaced(s)).map((s) => s.id))
   const hasThings = plan.things.some((t) => t.shapeId && here.has(t.shapeId))
+  const held = prefs.things ? plan.things.find((t) => t.id === thing?.id && t.shapeId && here.has(t.shapeId)) : undefined
+  const waiting = plan.shapes.some(isPlaced) ? plan.things.filter((t) => !t.shapeId) : []
   const placed = rooms.filter((r) => r.shapes.some(isPlaced))
   const loose = rooms.flatMap((r) => r.shapes.filter((s) => !isPlaced(s)))
   const levels = plan.floors.map((f) => f.level)
@@ -185,7 +202,7 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
   /** Las de en medio que falten (se quitó una, o el fichero no la traía). */
   const between = Array.from({ length: up - down - 1 }, (_, i) => up - 1 - i).filter((l) => !levels.includes(l))
 
-  const found = [
+  const found: Issue[] = [
     ...issuesOf(plan, nameOf, looks.nameOf),
     ...plan.shapes.filter((s) => isOrphan(s, locations)).map((s) => ({ key: `orphan:${s.id}`, floorId: s.floorId, shapeId: s.id, text: 'Una estancia se ha quedado sin habitación' })),
   ]
@@ -210,7 +227,10 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
     <Page withFab>
       <div className="chip-row" role="group" aria-label="Plantas">
         {plan.floors.map((f) => (
-          <Chip key={f.id} selected={f.id === floor.id} onClick={() => setPrefs({ level: f.level })}>
+          <Chip key={f.id} selected={f.id === floor.id} onClick={() => {
+              setThing(null)
+              setPrefs({ level: f.level })
+            }}>
             {f.name}
           </Chip>
         ))}
@@ -223,7 +243,7 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
         floorId={floor.id}
         nameOf={nameOf}
         label={`Dibujo de ${floor.name}, con ${countLabel(placed.length, 'estancia', 'estancias')}. Sus medidas están en la lista de abajo.`}
-        picked={picked}
+        picked={held ? null : picked}
         below={prefs.below}
         zoomable
         looks={prefs.things ? looks : undefined}
@@ -238,7 +258,12 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
             {hasThings && <IconButton icon="chair" label="Muebles y cosas" variant={prefs.things ? 'tonal' : 'standard'} aria-pressed={prefs.things} onClick={() => setPrefs({ things: !prefs.things })} />}
           </>
         }
-        onPick={(id) => show('room', id)}
+        pickedThing={held?.id ?? null}
+        // Con algo elegido, tocar fuera lo suelta y nada más.
+        onPick={(id) => (held ? setThing(null) : show('room', id))}
+        onPickThing={(id) => setThing({ id, listed: false })}
+        onMoveThing={actions.place}
+        panel={held && <ThingPanel data={data} thing={held} focus={thing!.listed} actions={actions} onClose={() => setThing(null)} onMove={() => show('moveThing')} onSize={() => show('sizeThing')} />}
         onNumbers={setNumbers}
       />
       {plan.shapes.some(isPlaced) && (
@@ -263,6 +288,7 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
                 headline={i.text}
                 supporting={plan.floors.length > 1 ? plan.floors.find((f) => f.id === i.floorId)!.name : undefined}
                 onClick={() => {
+                  if (i.thingId) return goToThing(i.thingId, i.shapeId)
                   setPrefs({ level: plan.floors.find((f) => f.id === i.floorId)!.level })
                   show('room', i.shapeId)
                 }}
@@ -272,7 +298,7 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
           </ListGroup>
         </>
       )}
-      {loose.length > 0 && (
+      {loose.length + waiting.length > 0 && (
         <>
           <SectionHeader>Por colocar</SectionHeader>
           <ListGroup label="Por colocar">
@@ -286,6 +312,21 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
                 trailing="Colocar"
                 onClick={() => place(s)}
                 action={<IconButton icon="more_horiz" label={`Opciones de ${nameWithPiece(s)}`} onClick={() => show('room', s.id)} />}
+              />
+            ))}
+            {waiting.map((t) => (
+              <ListItem
+                key={t.id}
+                leading={looks.iconOf(t)}
+                leadingTone="primary"
+                headline={looks.nameOf(t)}
+                supporting={<ThingSize thing={t} />}
+                trailing="Colocar"
+                onClick={() => {
+                  setThing({ id: t.id, listed: true })
+                  show('thingRoom')
+                }}
+                action={<IconButton icon="close" label={`Quitar ${looks.nameOf(t)} del plano`} onClick={() => void actions.remove(t.id).catch(() => {})} />}
               />
             ))}
           </ListGroup>
@@ -344,6 +385,8 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
         onPlace={(id) => place(plan.shapes.find((s) => s.id === id)!)}
         onMove={(id) => show('move', id)}
         onPiece={(id) => show('piece', id)}
+        onAddThing={() => show('addThing', undefined, 'room')}
+        onThings={() => show('roomThings', undefined, 'room')}
         onCorrect={(m) => {
           setMeasure(m)
           show('correct', undefined, 'room')
@@ -352,6 +395,22 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
           setOpening(o)
           show('opening', undefined, 'room')
         }}
+      />
+      <AddThingSheet open={sheet === 'addThing'} onClose={closeOf('addThing')} data={data} shape={plan.shapes.find((s) => s.id === picked) ?? null} actions={actions} onAdded={(id) => goToThing(id, picked!)} />
+      <RoomThingsSheet open={sheet === 'roomThings'} onClose={closeOf('roomThings')} data={data} shape={plan.shapes.find((s) => s.id === picked) ?? null} onPick={(id) => goToThing(id, picked!)} />
+      <MoveThingSheet open={sheet === 'moveThing'} onClose={closeOf('moveThing')} data={data} thingId={thing?.id ?? null} actions={actions} onRoom={() => show('thingRoom')} />
+      <ThingSizeSheet open={sheet === 'sizeThing'} onClose={closeOf('sizeThing')} data={data} thingId={thing?.id ?? null} actions={actions} />
+      <ThingRoomSheet
+        open={sheet === 'thingRoom'}
+        onClose={closeOf('thingRoom')}
+        data={data}
+        thing={plan.things.find((t) => t.id === thing?.id) ?? null}
+        onPick={(shapeId) =>
+          void actions.send(thing!.id, shapeId).then(
+            () => goToThing(thing!.id, shapeId),
+            () => {},
+          )
+        }
       />
       <CorrectSheet open={sheet === 'correct'} onClose={closeOf('correct')} data={data} shapeId={picked} measure={measure} />
       <OpeningSheet open={sheet === 'opening'} onClose={closeOf('opening')} data={data} shapeId={opening?.shapeId ?? null} openingId={opening?.openingId ?? null} />

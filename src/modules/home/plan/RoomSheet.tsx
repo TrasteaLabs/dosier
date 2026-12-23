@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import { countLabel } from '../../../core/format'
 import { useDbMutation } from '../../../core/services'
 import { Button, Chip, ListItem } from '../../../core/ui/components'
 import { ChoiceSheet, FieldSheet } from '../../../core/ui/editSheets'
@@ -13,6 +14,7 @@ import { openingTitle } from './issues'
 import { deleteShape, renameRoom, restoreShape, undoChange, updateShape, type PlanChange, type RoomChoice } from './repo'
 import { isPlaced, LIMITS, roomKey, type Shape } from './types'
 import { marked } from './units'
+import { thingsIn } from './thingGeometry'
 import type { PlanData } from './usePlan'
 import { isOrphan } from './view'
 import { openingsAround } from './walls'
@@ -27,6 +29,8 @@ export function RoomSheet({
   onPlace,
   onMove,
   onPiece,
+  onAddThing,
+  onThings,
   onCorrect,
   onOpening,
 }: {
@@ -38,6 +42,8 @@ export function RoomSheet({
   onPlace: (shapeId: string) => void
   onMove: (shapeId: string) => void
   onPiece: (shapeId: string) => void
+  onAddThing: () => void
+  onThings: () => void
   onCorrect: (measure: Measure) => void
   onOpening: (o: { shapeId: string; openingId: string | null }) => void
 }) {
@@ -61,6 +67,7 @@ export function RoomSheet({
   const orphan = isOrphan(shape, locations)
   const placed = isPlaced(shape)
   const things = counts.get(shape.locationId) ?? 0
+  const drawn = thingsIn(plan, shape).length
 
   const floor = plan.floors.find((f) => f.id === shape.floorId)
   const below = floor && floorBelow(plan.floors, floor)
@@ -106,6 +113,8 @@ export function RoomSheet({
         )}
         {orphan && <p className="section-note">Su habitación se quitó en Ajustes. Di cuál es ahora o déjala solo en el plano.</p>}
         <ul className="sheet-list">
+          {placed && <ListItem leading="chair" leadingTone="primary" headline="Añadir aquí" supporting="Un mueble o algo que ya tienes" onClick={onAddThing} />}
+          {drawn > 0 && <ListItem leading="weekend" headline="Lo que hay en el plano" supporting={countLabel(drawn, 'mueble o cosa', 'muebles y cosas')} chevron onClick={onThings} />}
           <ListItem headline="Ancho" trailing={`${marked(shape.width, shape.widthSource)} m`} onClick={() => onCorrect('width')} />
           <ListItem headline="Fondo" trailing={`${marked(shape.depth, shape.depthSource)} m`} onClick={() => onCorrect('depth')} />
           <ListItem

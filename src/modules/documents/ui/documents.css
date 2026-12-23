@@ -21,8 +21,8 @@
 }
 /* El icono va sobre la página, que puede ser de cualquier color: lleva su propio fondo. */
 .page-item__options .icon {
-  padding: var(--space-1);
-  box-shadow: 0 0 0 var(--hairline) var(--line);
+  /* El círculo, con sombra y no con relleno: el relleno descentra el dibujo. */
+  box-shadow: 0 0 0 var(--space-1) var(--opaque), 0 0 0 calc(var(--space-1) + var(--hairline)) var(--line);
   border-radius: var(--r-full);
   background-color: var(--opaque);
 }

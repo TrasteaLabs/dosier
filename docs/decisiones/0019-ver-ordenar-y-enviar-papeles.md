@@ -24,4 +24,4 @@ En las listas, todos los papeles eran el mismo icono: había que abrirlos para s
 ## Consecuencias
 
 - En el navegador, los PDF siguen con su icono y «Enviar» descarga el archivo.
-- Una copia hecha con esta versión lleva la columna nueva: para importarla hace falta esta versión o una posterior.
+- Una copia hecha con esta versión lleva la columna nueva y sube la versión del núcleo a 3: para importarla hace falta esta versión o una posterior.

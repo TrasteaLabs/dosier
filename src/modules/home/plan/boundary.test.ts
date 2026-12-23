@@ -12,6 +12,26 @@ const files = (dir: string): string[] =>
 const read = (f: string) => readFileSync(join(SRC, f), 'utf8')
 const name = (f: string) => relative('.', f).split(sep).join('/')
 
+describe('la frontera del 3D', () => {
+  const here = 'modules/home/plan/three/'
+  const all = files('.').map((f) => ({ file: name(f), text: read(f) }))
+  const usesThree = /(from|import)\s*\(?\s*['"]three(\/[^'"]*)?['"]/
+  const usesFolder = /(from|import)\s+['"][^'"]*\/three\/[^'"]*['"]/
+  const asksFolder = /import\(\s*['"][^'"]*\/three\/[^'"]*['"]\s*\)/
+  it('solo la carpeta three/ importa three', () => {
+    expect(all.filter((f) => usesThree.test(f.text) && !f.file.startsWith(here)).map((f) => f.file)).toEqual([])
+    expect(all.some((f) => usesThree.test(f.text))).toBe(true)
+  })
+  it('y a ella solo se llega con import(), al abrir la maqueta', () => {
+    expect(all.filter((f) => usesFolder.test(f.text)).map((f) => f.file)).toEqual([])
+    expect(all.filter((f) => asksFolder.test(f.text)).map((f) => f.file)).toEqual(['modules/home/plan/HouseStage.tsx'])
+  })
+  it('caza lo que promete', () => {
+    for (const line of ["import { Mesh } from 'three'", "import 'three'", "await import('three')", "import { x } from 'three/addons/x.js'"]) expect(usesThree.test(line), line).toBe(true)
+    expect(usesFolder.test("import type { X } from './three/scene'")).toBe(true)
+  })
+})
+
 describe('la frontera del plano', () => {
   it('no nombra las tablas del inventario: solo la referencia de su esquema', () => {
     const hits = files('modules/home/plan').flatMap((f) => read(f).split('\n').filter((l) => /\binv_/.test(l)).map((l) => `${name(f)}: ${l.trim()}`))

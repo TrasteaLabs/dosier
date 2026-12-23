@@ -137,6 +137,12 @@
   --plan-min-h: 180px;
   --plan-max-h: 58svh;
   --plan-small-h: 30svh;
+  /* Su maqueta en 3D (0022): los suelos llevan los colores de arriba; el corte de los muros, el de los muros. */
+  --plan3d-wall: #dfe6e0;
+  --plan3d-cut: #4a5851;
+  --plan3d-base: #b7c2ba;
+  --plan3d-glass: #8fbccb;
+  --plan3d-h: clamp(240px, 50svh, 560px);
 
   /*
    * Letra (cristal.md §4): Google Sans Flex, redondez 0, escala de M3 en px de CSS. Con la letra del sistema grande, el
@@ -319,6 +325,10 @@
     --plan-ghost: #93a29a;
     --plan-ink: #eef2ef;
     --plan-ink-2: #c3ccc7;
+    --plan3d-wall: #5d6d65;
+    --plan3d-cut: #a3b0a9;
+    --plan3d-base: #35443c;
+    --plan3d-glass: #6fa6b8;
     --tag-soft-mix: 20%;
     --tag-soft-base: #0c1511;
     --shadow-float: 0 6px 18px -8px rgb(0 0 0 / 0.6);

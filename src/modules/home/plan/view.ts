@@ -56,15 +56,17 @@ export interface PlanPrefs {
   level: number
   /** La de abajo, en gris. */
   below: boolean
+  /** En 3D, todas las plantas a la vez. */
+  whole: boolean
 }
 const KEY = 'dosier.plano'
 
 export function loadPlanPrefs(storage: Pick<Storage, 'getItem'> = localStorage): PlanPrefs {
   try {
     const raw = JSON.parse(storage.getItem(KEY) ?? '{}') as Partial<PlanPrefs>
-    return { level: Number.isInteger(raw.level) ? raw.level! : 0, below: raw.below === true }
+    return { level: Number.isInteger(raw.level) ? raw.level! : 0, below: raw.below === true, whole: raw.whole === true }
   } catch {
-    return { level: 0, below: false }
+    return { level: 0, below: false, whole: false }
   }
 }
 

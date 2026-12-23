@@ -27,7 +27,7 @@ export interface Piece extends Box {
   floorId: string
   /** El tramo al que pertenece un suelo o un peldaño. */
   shapeId: string | null
-  /** Desde qué lados tapa una estancia: suma de `FROM`. Solo paredes y cristales. */
+  /** Desde qué lados tapa una estancia de dentro: suma de `FROM`. Solo paredes y cristales. */
   hides: number
 }
 
@@ -36,8 +36,8 @@ export interface ModelRoom {
   floorId: string
   kind: ShapeKind
   shapeIds: string[]
-  /** El tramo más grande, donde va el rótulo, y a qué altura. */
-  spot: Rect & { id: string; y: number }
+  /** El suelo del tramo más grande, donde va el rótulo, a su altura. */
+  spot: { id: string; x: number; y: number; z: number; width: number; depth: number }
 }
 
 export interface HouseModel {
@@ -106,7 +106,7 @@ export function modelOf(plan: Plan, only?: string): HouseModel | null {
         floorId: floor.id,
         kind: biggest.kind,
         shapeIds: parts.map((s) => s.id),
-        spot: { id: biggest.id, ...rectOf(biggest), y: elevation + (middle.length ? topOf(middle[middle.length >> 1]) : 0) },
+        spot: { id: biggest.id, x: biggest.x, z: biggest.y, width: biggest.width, depth: biggest.depth, y: elevation + (middle.length ? topOf(middle[middle.length >> 1]) : 0) },
       })
     }
   }
@@ -171,7 +171,9 @@ function storey(plan: Plan, floor: Floor, shapes: PlacedShape[], holes: Set<stri
     return other.open ? Math.max(0, gapOf(other)) : Math.max(0, span(gapOf(other)).to)
   }
 
-  const raised: (Flat & { height: number; thin: boolean })[] = []
+  const inner = shapes.filter(indoor).map((s) => flat(rectOf(s)))
+  /** `own`, lo mismo sin las puntas que hacen esquina: ahí sí hay una estancia delante. */
+  const raised: (Flat & { height: number; thin: boolean; own: Flat; hides: number })[] = []
   const passages: (Flat & { index: number })[] = []
   for (const w of walls) {
     const s = byId.get(w.shapeId)!
@@ -184,7 +186,9 @@ function storey(plan: Plan, floor: Floor, shapes: PlacedShape[], holes: Set<stri
     const across = span(gapOf(w))
     const from = w.from === 0 ? -corner(w, 'start') : w.from
     const to = w.to === wallLength(s, w.side) ? w.to + corner(w, 'end') : w.to
-    raised.push({ ...strip(s, w.side, [from, to], across), thin: across.thin, height: Math.max(heightOf(s, floor), indoor(other) ? heightOf(other!, floor) : 0) })
+    const height = Math.max(heightOf(s, floor), indoor(other) ? heightOf(other!, floor) : 0)
+    const own = strip(s, w.side, [w.from, w.to], across)
+    raised.push({ ...strip(s, w.side, [from, to], across), thin: across.thin, height, own, hides: hiddenBehind(own, height, inner) })
   }
 
   const cuts: (Flat & { from: number; to: number })[] = []
@@ -213,7 +217,7 @@ function storey(plan: Plan, floor: Floor, shapes: PlacedShape[], holes: Set<stri
 
   /* La cuadrícula. */
   const rects = shapes.map((s) => flat(rectOf(s)))
-  const all: Flat[] = [...rects, ...raised, ...passages, ...cuts]
+  const all: Flat[] = [...rects, ...raised, ...raised.map((r) => r.own), ...passages, ...cuts]
   const lines = (pick: (f: Flat) => [number, number]) => [...new Set(all.flatMap(pick))].sort((a, b) => a - b)
   const xs = lines((f) => [f.x0, f.x1])
   const zs = lines((f) => [f.z0, f.z1])
@@ -233,8 +237,25 @@ function storey(plan: Plan, floor: Floor, shapes: PlacedShape[], holes: Set<stri
   for (let i = 0; i < owner.length; i++) if (owner[i]) wall[i] = 0
   for (const f of raised) if (f.thin) paint(f, (i) => (wall[i] = Math.max(wall[i], f.height)))
 
-  const holed = new Map<number, number[]>()
-  cuts.forEach((f, n) => paint(f, (i) => wall[i] && holed.set(i, [...(holed.get(i) ?? []), n])))
+  /** Los huecos de cada casilla, como número de una lista de combinaciones: la 0, ninguno. */
+  const holed = new Int32Array(cols * rows)
+  const combos: number[][] = [[]]
+  const nextCombo = new Map<number, number>()
+  cuts.forEach((f, n) =>
+    paint(f, (i) => {
+      if (!wall[i]) return
+      const key = holed[i] * cuts.length + n
+      let next = nextCombo.get(key)
+      if (!next) {
+        next = combos.push([...combos[holed[i]], n]) - 1
+        nextCombo.set(key, next)
+      }
+      holed[i] = next
+    }),
+  )
+  const hidden = new Uint8Array(cols * rows)
+  for (const f of raised) paint(f.own, (i) => wall[i] && (hidden[i] |= f.hides))
+  settle(cols, rows, wall, hidden)
 
   const out: Loose[] = []
   const slab = { y: -USUAL.slab, height: USUAL.slab, hides: 0 }
@@ -244,25 +265,16 @@ function storey(plan: Plan, floor: Floor, shapes: PlacedShape[], holes: Set<stri
     if (s && holes.has(s.id)) continue
     out.push({ kind: s ? 'floor' : 'base', shapeId: s?.id ?? null, ...place(m), ...slab })
   }
-  const profiles: { height: number; solids: [number, number][] }[] = []
-  const known = new Map<string, number>()
-  const profileOf = (i: number) => {
-    if (!wall[i]) return 0
-    const key = `${wall[i]} ${holed.get(i) ?? ''}`
-    const seen = known.get(key)
-    if (seen) return seen
-    profiles.push({ height: wall[i], solids: solidsOf(wall[i], (holed.get(i) ?? []).map((n) => cuts[n])) })
-    known.set(key, profiles.length)
-    return profiles.length
-  }
-  for (const m of merge(cols, rows, profileOf)) {
-    const { height, solids } = profiles[m.key - 1]
+  const heights = [...new Set(raised.map((f) => f.height))]
+  const heightAt = new Map(heights.map((h, i) => [h, i]))
+  for (const m of merge(cols, rows, (i) => (wall[i] ? ((holed[i] * heights.length + heightAt.get(wall[i])!) << 4) + hidden[i] + 1 : 0))) {
+    const profile = (m.key - 1) >> 4
+    const solids = solidsOf(heights[profile % heights.length], combos[Math.floor(profile / heights.length)].map((n) => cuts[n]))
+    const hides = (m.key - 1) & 15
     const at = place(m)
-    const hides = hiddenBehind({ x0: at.x, x1: at.x + at.width, z0: at.z, z1: at.z + at.depth }, height, rects)
     for (const [from, to] of solids) out.push({ kind: 'wall', shapeId: null, hides, ...at, y: from, height: to - from })
   }
-  settleCorners(out.filter((p) => p.kind === 'wall'))
-  for (const g of glass) out.push({ ...g, hides: hiddenBehind({ x0: g.x, x1: g.x + g.width, z0: g.z, z1: g.z + g.depth }, floor.height, rects) })
+  for (const g of glass) out.push({ ...g, hides: hiddenBehind({ x0: g.x, x1: g.x + g.width, z0: g.z, z1: g.z + g.depth }, floor.height, inner) })
   return out
 
   function place(m: Merged) {
@@ -329,21 +341,26 @@ function hiddenBehind(w: Flat, height: number, rooms: Flat[]): number {
   return bits
 }
 
-/** Una esquina suelta no tiene estancia delante: baja con las paredes que toca, para no quedarse como un poste. */
-function settleCorners(walls: Loose[]) {
-  let loose = walls.filter((w) => !w.hides)
-  while (loose.length) {
-    const found = loose.map((w) => {
-      let bits = 0
-      for (const o of walls)
-        if (o.hides && overlap(w.x, w.x + w.width, o.x, o.x + o.width) >= 0 && overlap(w.z, w.z + w.depth, o.z, o.z + o.depth) >= 0) bits |= o.hides
-      return bits
-    })
-    loose.forEach((w, i) => (w.hides = found[i]))
-    const left = loose.filter((w) => !w.hides)
-    if (left.length === loose.length) return
-    loose = left
+/**
+ * Desde qué lados tapa cada casilla de pared. Las esquinas y los cruces no tienen estancia delante: van con la pared que
+ * sigue recta a los dos lados y, si no la hay, con la que toquen. Así, al bajar un tabique, la fachada en la que acaba no
+ * se queda con una muesca.
+ */
+function settle(cols: number, rows: number, wall: Float64Array, bits: Uint8Array) {
+  const own = bits.slice()
+  /** La primera pared con estancia delante yendo recto, sin salir del muro. */
+  const look = (c: number, r: number, dc: number, dr: number) => {
+    for (c += dc, r += dr; c >= 0 && c < cols && r >= 0 && r < rows && wall[r * cols + c]; c += dc, r += dr) if (own[r * cols + c]) return own[r * cols + c]
+    return 0
   }
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      const i = r * cols + c
+      if (own[i] || !wall[i]) continue
+      const [left, right, up, down] = [look(c, r, -1, 0), look(c, r, 1, 0), look(c, r, 0, -1), look(c, r, 0, 1)]
+      const straight = (a: number, b: number) => (a && b ? a & b || a | b : 0)
+      bits[i] = straight(left, right) | straight(up, down) || left || right || up || down
+    }
 }
 
 /* ─────────── La escalera ─────────── */

@@ -23,13 +23,18 @@ describe('una estancia sola', () => {
     expect(of(m, 'floor').map(box)).toEqual([[0, -USUAL.slab, 0, 4000, USUAL.slab, 3000]])
     expect(of(m, 'wall').map(box)).toEqual([
       [-W, 0, -W, 4000 + 2 * W, 2500, W],
-      [-W, 0, 0, W, 2500, 3000 + W],
-      [4000, 0, 0, W, 2500, 3000 + W],
-      [0, 0, 3000, 4000, 2500, W],
+      [-W, 0, 0, W, 2500, 3000],
+      [4000, 0, 0, W, 2500, 3000],
+      [-W, 0, 3000, 4000 + 2 * W, 2500, W],
     ])
   })
   it('cada pared solo estorba desde su lado', () => {
     expect(of(m, 'wall').map((w) => w.hides)).toEqual([FROM.top, FROM.left, FROM.right, FROM.bottom])
+  })
+  it('un tabique que baja no deja muesca en la fachada', () => {
+    const two = modelOf(plan([shape('A', 'f0', [0, 0, 3000, 3000]), shape('B', 'f0', [3100, 0, 3000, 3000])]))!
+    const hides = (x: number, z: number) => two.pieces.find((p) => p.kind === 'wall' && inside(p, x, 1000, z))!.hides
+    expect([hides(3050, 1500), hides(3050, -100), hides(3050, 3100)]).toEqual([FROM.left | FROM.right, FROM.top, FROM.bottom])
   })
   it('la altura es la suya o, si no la dice, la de su planta', () => {
     const low = modelOf(plan([shape('A', 'f0', [0, 0, 4000, 3000], { height: 2200 })]))!
@@ -273,4 +278,13 @@ describe('casas al azar', () => {
     }
     expect(seen).toBeGreaterThan(400)
   })
+})
+
+it('con el tope de 200 tramos y ninguna línea repetida, se levanta al momento', () => {
+  const shapes = Array.from({ length: 200 }, (_, i) => shape(`S${i}`, 'f0', [(i % 14) * 2600 + i * 3, Math.floor(i / 14) * 3100 + i * 7, 2500, 3000]))
+  const openings = shapes.flatMap((s) => [opening(`${s.id}p`, s.id, 'right', 600), opening(`${s.id}v`, s.id, 'top', 700, 1200, { kind: 'window', sill: 900 })])
+  const start = performance.now()
+  expect(modelOf(plan(shapes, openings))!.rooms).toHaveLength(200)
+  const ms = performance.now() - start
+  expect(ms).toBeLessThan(1500)
 })

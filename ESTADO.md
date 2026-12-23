@@ -3,7 +3,7 @@
 Actualizado: 2026-12-23
 
 ## Encargo en curso
-011-los-muebles-en-3d · fase: construcción · [plan](docs/encargos/011-los-muebles-en-3d/plan.md)
+011-los-muebles-en-3d · fase: aprobado, sin lanzar · [plan](docs/encargos/011-los-muebles-en-3d/plan.md)
 
 ## Hecho
 - **010 · El plano vivo** (0.12.0, en beta): muebles y cosas guardadas en el plano, que se arrastran a su sitio, se giran y se miden; de la ficha de una cosa al plano y al revés; van en la copia y en el fichero del plano. Decisión [0023](docs/decisiones/0023-muebles-y-cosas-en-el-plano.md). [Entrega](docs/encargos/010-el-plano-vivo/entrega.md). Vuelta atrás: etiqueta `antes-010`.

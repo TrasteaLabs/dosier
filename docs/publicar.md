@@ -22,6 +22,7 @@ El cazador no lee imágenes: se miran a ojo. Revisadas el 04/12/2026, sin nada d
 | `android/app/src/main/res/drawable*/splash.png` | Pantalla de arranque de serie de Capacitor (una cruz azul sobre blanco). |
 | `public/icon.svg` | Icono de la web y favicon, del mismo dibujo. |
 | `docs/diseno/A-calma.png`, `B-material.png`, `C-bento.png` | Las tres direcciones de diseño probadas en la 0.1 ([0008](decisiones/0008-diseno-material-3.md)), con datos inventados. Llevan el nombre antiguo de la app, como historia. |
+| `docs/encargos/008-el-plano/*.jpg` | Capturas del plano, con la casa inventada del ejemplo. Miradas el 23/12/2026. |
 
 Una imagen nueva se mira antes de subirla y se añade a esta tabla.
 

@@ -3,9 +3,10 @@
 Actualizado: 2026-12-23
 
 ## Encargo en curso
-008-el-plano · fase: revisión · [plan](docs/encargos/008-el-plano/plan.md)
+008-el-plano · fase: entregado · [plan](docs/encargos/008-el-plano/plan.md) · [entrega](docs/encargos/008-el-plano/entrega.md)
 
 ## Hecho
+- **008 · El plano de la casa** (0.10.0, en beta): plano por plantas en Casa, midiendo y juntando con toques o trayendo un fichero; de dónde sale cada medida y «Por comprobar»; receta para hacerlo en el ordenador en `docs/plano/`. Decisión [0021](docs/decisiones/0021-el-plano-de-la-casa.md). [Entrega](docs/encargos/008-el-plano/entrega.md). Vuelta atrás: etiqueta `antes-008`.
 - **007 · El seguro** (0.9.0, en beta): bloque «Seguro» año a año en cada vehículo, con «Renovar», su papel y los años anteriores; el próximo aviso y uno de prueba en Ajustes › Avisos; de avería a reparación; iconos y textos enteros con la letra grande. El gasto de cada año del historial cuenta el seguro (arreglo 1; vuelta atrás: `antes-007-arreglo-1`). Decisión [0020](docs/decisiones/0020-el-seguro-ano-a-ano.md). [Entrega](docs/encargos/007-el-seguro/entrega.md). Vuelta atrás: etiqueta `antes-007`.
 - **006 · A mano** (0.8.0): Inicio nombra lo primero que vence, «Lo siguiente» en el vehículo, papeles con su primera página que se ordenan y se envían, varias fotos de golpe, buscador que mira en todo y dice dónde, habitaciones y categorías que se abren y «Ya no están». Decisión [0019](docs/decisiones/0019-ver-ordenar-y-enviar-papeles.md). [Entrega](docs/encargos/006-a-mano/entrega.md). Vuelta atrás: etiqueta `antes-006`.
 - **005 · Nada se pierde** (0.7.0): copia de seguridad por trozos (hasta 4 GB), con «Guardar como» y recordatorio al mes; «Recuperar» al cerrar una hoja sin guardar; próxima ITV y kilómetros al año bien al corregir o borrar; «Ya no hace falta» en lo que vence; varios archivos compartidos a la vez; los errores se dicen. Decisión [0018](docs/decisiones/0018-la-copia-por-trozos.md). [Entrega](docs/encargos/005-nada-se-pierde/entrega.md). Vuelta atrás: etiqueta `antes-005`.
@@ -20,14 +21,16 @@ Actualizado: 2026-12-23
 - [sofá] ¿Has hecho ya la primera copia, en Ajustes › Copia de seguridad › «Crear copia y guardarla»? · Hecha / Algo falla · recomiendo hacerla antes de actualizar · 005 · 2026-12-22
 - [sofá] ¿Va bien el seguro en el móvil? Da de alta el de un vehículo, renuévalo con su papel y envía el aviso de prueba en Ajustes › Avisos · Sí / Algo falla · 007 · 2026-12-23
 - [sofá] ¿Funcionan en el móvil el escáner, una foto HEIC de la galería, los avisos de cada día y enviar un papel por mensajería? El emulador no los puede probar del todo · Sí / Algo falla · 006 · 2026-12-23
-- [sofá] ¿Publicamos la 0.9.0 como versión estable? Lleva también lo de la 0.7.0 y la 0.8.0 · Sí, tras la copia y unos días de uso / Esperar · recomiendo Sí, tras la copia y unos días de uso · 007 · 2026-12-23
+- [sofá] ¿Publicamos la 0.10.0 como versión estable? Lleva también lo de la 0.7.0 a la 0.9.0 · Sí, tras la copia y unos días de uso / Esperar · recomiendo Sí, tras la copia y unos días de uso · 008 · 2026-12-23
 - [sofá] ¿Rehacemos las capturas de Dosier en la web de Trastea Labs? Las de ahora son de antes de la 0.8.0 · Sí, al publicar la estable / Dejarlas · recomiendo Sí, al publicar la estable · 006 · 2026-12-23
+- [sofá] ¿Te basta con colocar las estancias a toques? Mide y coloca dos o tres en Casa › Plano de la casa · Me basta / Prefiero arrastrarlas / Algo falla · recomiendo probarlo con tres antes de decidir · 008 · 2026-12-23
+- [pc] ¿Hacemos el plano de tu casa en el ordenador con la receta, a partir de tus medidas? · Sí, dicto las medidas / Lo hago en el móvil / No · recomiendo Sí, dicto las medidas · 008 · 2026-12-23
 
 ## Siguiente
-- Tras el 008, el encargo 009: la casa en 3D, levantada del plano.
+- El encargo 009: la casa en 3D, levantada del plano.
 - Después: Drive (0010) e IA (0011), ya con internet.
 - Retoques menores de las entregas 001 y 002 sin hacer: Deshacer desde la persona y dos Esc con hojas apiladas.
-- Lo menor que dejaron la 005, la 006 y la 007 está en el «Para más adelante» de sus entregas.
+- Lo menor que dejaron la 005, la 006, la 007 y la 008 está en el «Para más adelante» de sus entregas.
 - Idea de la revisión del 22/12/2026, sin aprobar: nombres legibles dentro del `.zip` de la copia.
 
 ## Decisiones y por qué
@@ -36,6 +39,8 @@ Actualizado: 2026-12-23
 - La mudanza a `com.trastealabs.dosier` va por la copia, sin cambiar su formato (0017).
 
 ## Cuidado con
+- El plano se corrige solo con `resizeShape` (`geometry.ts`) y sus paredes salen solo de `walls.ts`. Al tocar el empuje, probar a corregir varias estancias seguidas y en distinto orden.
+- La migración 1 de Casa ya está publicada en beta: no se edita. Lo que falte va en la 2, con su versión de copia.
 - El orden de los papeles es `core_attachments.position` (migración 5 del núcleo). A 0, el de llegada. Al montar bases antiguas en tests, `addOldAttachment`.
 - Cada versión necesita su `docs/novedades/X.Y.Z.md`: el `check` lo exige y las notas de GitHub salen de ahí.
 - Los `.zip` a medias de la copia van a la carpeta `a-medias` de la app, no a la caché, que Android vacía si falta sitio.

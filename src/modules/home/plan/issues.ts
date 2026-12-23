@@ -1,0 +1,72 @@
+import { placedOn, TOLERANCE, wallLength } from './geometry.ts'
+import { roomKey, type Opening, type PlacedShape, type Plan, type Shape } from './types.ts'
+import { centimeters } from './units.ts'
+import { wallAt, wallsOf } from './walls.ts'
+
+/** Lo que no cuadra en el plano. Son avisos: ni cambian datos ni impiden guardar. */
+export interface Issue {
+  key: string
+  floorId: string
+  /** A dónde lleva tocarlo. */
+  shapeId: string
+  text: string
+}
+
+export const OPENING_NAME: Record<Opening['kind'], string> = { door: 'puerta', window: 'ventana', gap: 'paso' }
+const withArticle = (kind: Opening['kind']) => `${kind === 'gap' ? 'El' : 'La'} ${OPENING_NAME[kind]}`
+
+/** Cuánto se pisan dos tramos: lo que habría que separarlos. */
+export function overlapOf(a: PlacedShape, b: PlacedShape): number {
+  const x = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)
+  const y = Math.min(a.y + a.depth, b.y + b.depth) - Math.max(a.y, b.y)
+  return Math.max(0, Math.min(x, y))
+}
+
+export function issuesOf(plan: Plan, nameOf: (s: Shape) => string): Issue[] {
+  const out: Issue[] = []
+  for (const floor of plan.floors) {
+    const placed = placedOn(plan.shapes, floor.id)
+    for (const [i, a] of placed.entries())
+      for (const b of placed.slice(i + 1)) {
+        const mm = overlapOf(a, b)
+        if (mm <= TOLERANCE) continue
+        const who = roomKey(a) === roomKey(b) ? `Dos tramos de ${nameOf(a)}` : `${nameOf(a)} y ${nameOf(b)}`
+        out.push({ key: `overlap:${a.id}:${b.id}`, floorId: floor.id, shapeId: b.id, text: `${who} se pisan ${centimeters(mm)} cm` })
+      }
+
+    const here = new Map(plan.shapes.filter((s) => s.floorId === floor.id).map((s) => [s.id, s]))
+    const openings = plan.openings.filter((o) => here.has(o.shapeId))
+    for (const o of openings) {
+      const s = here.get(o.shapeId)!
+      const beyond = Math.max(-o.offset, o.offset + o.width - wallLength(s, o.side))
+      if (beyond > TOLERANCE)
+        out.push({ key: `opening:${o.id}`, floorId: floor.id, shapeId: s.id, text: `${withArticle(o.kind)} de ${nameOf(s)} se sale ${centimeters(beyond)} cm de su pared` })
+    }
+
+    // El mismo hueco apuntado desde las dos estancias.
+    const walls = wallsOf(placed)
+    const byId = new Map(placed.map((s) => [s.id, s]))
+    const spot = (o: Opening) => {
+      const s = byId.get(o.shapeId)!
+      const from = (o.side === 'top' || o.side === 'bottom' ? s.x : s.y) + o.offset
+      return { from, to: from + o.width }
+    }
+    for (const [i, a] of openings.entries()) {
+      const wall = byId.has(a.shapeId) && wallAt(walls, a)
+      if (!wall || !wall.neighborId) continue
+      for (const b of openings.slice(i + 1)) {
+        if (b.shapeId !== wall.neighborId || wallAt(walls, b)?.neighborId !== a.shapeId) continue
+        const [p, q] = [spot(a), spot(b)]
+        if (Math.min(p.to, q.to) - Math.max(p.from, q.from) < Math.min(a.width, b.width) / 2) continue
+        const what = a.kind === b.kind ? withArticle(a.kind) : 'El hueco'
+        out.push({
+          key: `double:${a.id}:${b.id}`,
+          floorId: floor.id,
+          shapeId: b.shapeId,
+          text: `${what} entre ${nameOf(byId.get(a.shapeId)!)} y ${nameOf(byId.get(b.shapeId)!)} está ${what.startsWith('La') ? 'puesta' : 'puesto'} dos veces`,
+        })
+      }
+    }
+  }
+  return out
+}

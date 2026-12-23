@@ -9,6 +9,7 @@ import {
   DOCUMENTS_BACKUP_VERSION,
   upgradeDocumentsBackup,
 } from '../modules/documents/schema'
+import { HOME_BACKUP_VERSION, homeBackupTables, homeMigrations } from '../modules/home/plan/schema'
 import { inventoryBackupTables, inventoryMigrations } from '../modules/inventory/schema'
 import { afterVehiclesRestore, vehicleBackupTables, VEHICLES_BACKUP_VERSION, vehicleMigrations } from '../modules/vehicles/repo'
 
@@ -26,6 +27,8 @@ export const moduleData: ModuleData[] = [
   { id: 'core', migrations: coreMigrations, backup: { version: 3, tables: coreBackupTables } },
   // 2: de quién es cada cosa y «por completar» (migración 2).
   { id: 'inventory', migrations: inventoryMigrations, backup: { version: 2, tables: inventoryBackupTables } },
+  // 1: el plano de la casa. Sus estancias apuntan a las habitaciones, así que va detrás del inventario.
+  { id: 'home', migrations: homeMigrations, backup: { version: HOME_BACKUP_VERSION, tables: homeBackupTables } },
   {
     id: 'vehicles',
     migrations: vehicleMigrations,
@@ -56,12 +59,13 @@ export const backupModules: BackupModule[] = moduleData.flatMap((m) => (m.backup
  * Últimas migraciones de cada módulo publicadas en cada versión de la app. Sirven a los tests
  * para montar una base «como la dejaba» esa versión y comprobar que la actualización no pierde nada.
  */
-export const PUBLISHED_SCHEMA: Record<'0.1' | '0.2' | '0.3' | '0.4' | '0.8', Record<string, number>> = {
+export const PUBLISHED_SCHEMA: Record<'0.1' | '0.2' | '0.3' | '0.4' | '0.8' | '0.9', Record<string, number>> = {
   '0.1': { core: 2, inventory: 1, vehicles: 2, documents: 0 },
   '0.2': { core: 3, inventory: 1, vehicles: 2, documents: 3 },
   '0.3': { core: 3, inventory: 1, vehicles: 2, documents: 3 },
   '0.4': { core: 4, inventory: 2, vehicles: 2, documents: 4 },
   '0.8': { core: 5, inventory: 2, vehicles: 4, documents: 4 },
+  '0.9': { core: 5, inventory: 2, vehicles: 5, documents: 4 },
 }
 
 export const migrationPlanUpTo = (versions: Record<string, number>): ModuleMigrations[] =>

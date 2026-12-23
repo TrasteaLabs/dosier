@@ -14,6 +14,7 @@ const USER_DATA = [
   'SELECT COUNT(*) AS n FROM inv_items',
   "SELECT COUNT(*) AS n FROM inv_locations WHERE kind = 'room'",
   'SELECT COUNT(*) AS n FROM inv_categories WHERE builtin = 0',
+  'SELECT COUNT(*) AS n FROM home_floors',
   'SELECT COUNT(*) AS n FROM doc_folders',
   'SELECT COUNT(*) AS n FROM doc_documents',
   'SELECT COUNT(*) AS n FROM doc_types WHERE builtin = 0',

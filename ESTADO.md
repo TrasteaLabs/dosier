@@ -3,7 +3,7 @@
 Actualizado: 2026-12-23
 
 ## Encargo en curso
-009-la-casa-en-3d · fase: construcción (bloque 4 de 5) · [plan](docs/encargos/009-la-casa-en-3d/plan.md)
+009-la-casa-en-3d · fase: construcción (bloque 5 de 5) · [plan](docs/encargos/009-la-casa-en-3d/plan.md)
 
 ## Hecho
 - **008 · El plano de la casa** (0.10.0, en beta): plano por plantas en Casa, midiendo y juntando con toques o trayendo un fichero; de dónde sale cada medida y «Por comprobar»; receta para hacerlo en el ordenador en `docs/plano/`. Decisión [0021](docs/decisiones/0021-el-plano-de-la-casa.md). [Entrega](docs/encargos/008-el-plano/entrega.md). Vuelta atrás: etiqueta `antes-008`.

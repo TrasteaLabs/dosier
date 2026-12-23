@@ -147,8 +147,8 @@ export function HouseStage({
       const text = names.get(room.key)
       if (!el || !text) continue
       const at = labelRoom(cam, room, measure.line.name)
-      const show = !!at && at.x > 0 && at.x < size.width && at.y > 0 && at.y < size.height && !isHidden(seen(), cam, room)
-      el.hidden = !show
+      const show = !!at && at.x > 0 && at.x < size.width && at.y > 0 && at.y < size.height
+      el.hidden = true
       if (!show) continue
       const [name, dims] = [measure.name(text.name), measure.dims(text.dims)]
       let style = labelStyle({ width: at.width - LABEL_PAD, height: at.height }, { name, dims }, measure.line)
@@ -159,10 +159,9 @@ export function HouseStage({
       }
       const clashes = () => taken.some((o) => Math.abs(o.x - box().x) * 2 < o.width + box().width && Math.abs(o.y - box().y) * 2 < o.height + box().height)
       if (clashes()) style = 'number'
-      if (clashes()) {
-        el.hidden = true
-        continue
-      }
+      // Mirar si algo la tapa es lo que más cuesta: al final, y solo de las que caben.
+      if (clashes() || isHidden(seen(), cam, room)) continue
+      el.hidden = false
       taken.push(box())
       if (style === 'number' && !numbered.current.has(room.key)) {
         numbered.current.set(room.key, model.rooms.indexOf(room) + 1)

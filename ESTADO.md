@@ -3,7 +3,7 @@
 Actualizado: 2026-12-23
 
 ## Encargo en curso
-006-a-mano · fase: entregado
+007-el-seguro · fase: construcción · [plan](docs/encargos/007-el-seguro/plan.md)
 
 ## Hecho
 - **006 · A mano** (0.8.0, en beta): Inicio nombra lo primero que vence, «Lo siguiente» en el vehículo, papeles con su primera página que se ordenan y se envían, varias fotos de golpe, buscador que mira en todo y dice dónde, habitaciones y categorías que se abren y «Ya no están». Decisión [0019](docs/decisiones/0019-ver-ordenar-y-enviar-papeles.md). [Entrega](docs/encargos/006-a-mano/entrega.md). Vuelta atrás: etiqueta `antes-006`.
@@ -25,7 +25,7 @@ Actualizado: 2026-12-23
 - Después: Drive (0010) e IA (0011), ya con internet.
 - Retoques menores de las entregas 001 y 002 que no entran en la 006: Deshacer desde la persona y dos Esc con hojas apiladas.
 - Lo menor que dejaron la 005 y la 006 está en el «Para más adelante» de sus entregas.
-- Ideas de la revisión del 22/12/2026, sin aprobar: el próximo aviso y uno de prueba en Ajustes › Avisos, pasar de una avería resuelta a apuntar su reparación, y nombres legibles dentro del `.zip` de la copia.
+- Idea de la revisión del 22/12/2026, sin aprobar: nombres legibles dentro del `.zip` de la copia. Las otras dos (avisos a la vista y de avería a reparación) van en la 007.
 
 ## Decisiones y por qué
 - Los papeles del coche y de la casa están en Documentos, enlazados a su ficha: un solo sitio donde buscar. Los manuales y facturas de las cosas se quedan como adjuntos de la cosa.

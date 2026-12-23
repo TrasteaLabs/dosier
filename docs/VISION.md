@@ -36,7 +36,7 @@ Es una app de Trastea Labs, con el código abierto (GPL-3.0) y para quien quiera
 | 8 (0.8) | **A mano** (encargo 006): Inicio nombra lo primero que vence, el vehículo dice qué le toca, los papeles se ven por su primera página, se ordenan y se envían ([0019](decisiones/0019-ver-ordenar-y-enviar-papeles.md)), entran varios de una vez, el buscador encuentra todo lo que promete y lo vendido o desechado queda en «Ya no están» | Hecho |
 | 9 (0.9) | **El seguro** (encargo 007): cada vehículo con su seguro año a año, «Renovar» con su papel y los años anteriores ([0020](decisiones/0020-el-seguro-ano-a-ano.md)), el buscador por compañía y póliza, el próximo aviso y uno de prueba en Ajustes y, de una avería resuelta, su reparación | Hecho |
 | 10 (0.10) | **El plano de la casa** (encargo 008): en Casa, las estancias por plantas con sus medidas, puertas y ventanas, qué falta por comprobar con el metro, y traer y guardar el plano en un fichero ([0021](decisiones/0021-el-plano-de-la-casa.md)) | Hecho |
-| 11 | **La casa en 3D** (encargo 009): la vista en 3D a partir de las medidas del plano | Siguiente |
+| 11 (0.11) | **La casa en 3D** (encargo 009): la vista en 3D a partir de las medidas del plano, para girarla por plantas o entera ([0022](decisiones/0022-la-casa-en-3d.md)) | Hecho |
 | 12 | **IA con Gemini**, opcional: escaneas un papel o haces una foto y la app propone tipo, persona y datos. Ver [0011](decisiones/0011-ia-con-gemini.md) | Pendiente |
 | 13 | **Copia en Google Drive**, automática y legible desde el PC. Ver [0010](decisiones/0010-copia-en-google-drive.md) | Pendiente |
 | 14 | **Web para el PC**: requiere sincronizar los datos del móvil (por Google Drive, aprovechando la fase 13, o con un servidor pequeño) | Pendiente |

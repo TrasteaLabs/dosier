@@ -29,7 +29,8 @@ export const moduleData: ModuleData[] = [
   {
     id: 'vehicles',
     migrations: vehicleMigrations,
-    // 2: historial (migración 3); la lectura de kilómetros de las copias antiguas pasa a ser un apunte.
+    // 2: historial (migración 3). 3: la próxima ITV que puso cada una (migración 4). 4: el seguro año a año
+    // (migración 5). Las copias antiguas se convierten al entrar, en `afterVehiclesRestore`.
     backup: { version: VEHICLES_BACKUP_VERSION, tables: vehicleBackupTables, afterRestore: afterVehiclesRestore },
   },
   {

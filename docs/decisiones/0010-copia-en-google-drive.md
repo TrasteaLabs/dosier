@@ -28,4 +28,4 @@ La app hace una **copia automática en Google Drive** mediante la API de Drive, 
 - Hay que crear un proyecto en Google Cloud con un cliente OAuth para Android, ligado al nombre del paquete y a la huella SHA-1 de la clave de firma. La APK de depuración lleva su propio cliente.
 - El proyecto OAuth debe publicarse «en producción» (`drive.file` no exige verificación): en modo «prueba», el acceso caduca cada 7 días.
 - ColorOS cierra las tareas en segundo plano: la copia se lanza al abrir la app y después de cada cambio, en vez de depender de una tarea programada.
-- Queda preparado el terreno para la web del PC (fase 5 de la visión), que podría leer de ese mismo Drive.
+- Queda preparado el terreno para la web del PC (una de las fases pendientes de la [visión](../VISION.md)), que podría leer de ese mismo Drive.

@@ -223,7 +223,7 @@ export function VehicleDetailScreen() {
     if (type === 'odometer') return snackbar('Kilómetros apuntados')
     const withPaper = eventTypeInfo(type).fields.includes('cost')
     snackbar(
-      `Apuntado: ${eventTypeInfo(type).label.toLowerCase()}`,
+      `Apuntado: ${eventTypeInfo(type).label}`,
       withPaper ? { label: 'Añadir factura', onClick: () => navigate(`/vehiculos/${id}/apunte/${eventId}?papel=1`) } : undefined,
     )
   }

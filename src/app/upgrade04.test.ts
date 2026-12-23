@@ -112,7 +112,7 @@ function oldBackupModules(versions: Record<string, number>, drop: string[] = [])
 
 const BACKUP_03 = { core: 1, inventory: 1, vehicles: 1, documents: 2 }
 // Tablas que no existían en la 0.3 (el historial de los vehículos llegó en la 0.5).
-const NEW_TABLES = ['core_web_links', 'veh_events']
+const NEW_TABLES = ['core_web_links', 'veh_events', 'veh_insurance_terms']
 
 describe('actualizar una base 0.3 a la 0.4', () => {
   it('no se pierde ni cambia nada salvo lo previsto', async () => {

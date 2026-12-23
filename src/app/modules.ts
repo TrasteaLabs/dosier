@@ -55,11 +55,12 @@ export const backupModules: BackupModule[] = moduleData.flatMap((m) => (m.backup
  * Últimas migraciones de cada módulo publicadas en cada versión de la app. Sirven a los tests
  * para montar una base «como la dejaba» esa versión y comprobar que la actualización no pierde nada.
  */
-export const PUBLISHED_SCHEMA: Record<'0.1' | '0.2' | '0.3' | '0.4', Record<string, number>> = {
+export const PUBLISHED_SCHEMA: Record<'0.1' | '0.2' | '0.3' | '0.4' | '0.8', Record<string, number>> = {
   '0.1': { core: 2, inventory: 1, vehicles: 2, documents: 0 },
   '0.2': { core: 3, inventory: 1, vehicles: 2, documents: 3 },
   '0.3': { core: 3, inventory: 1, vehicles: 2, documents: 3 },
   '0.4': { core: 4, inventory: 2, vehicles: 2, documents: 4 },
+  '0.8': { core: 5, inventory: 2, vehicles: 4, documents: 4 },
 }
 
 export const migrationPlanUpTo = (versions: Record<string, number>): ModuleMigrations[] =>

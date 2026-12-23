@@ -10,7 +10,7 @@ import { Sheet } from '../../core/ui/Sheet'
 import { useSnackbar } from '../../core/ui/Snackbar'
 import { Icon } from '../../core/ui/symbols/Icon'
 import { coverageLabel, yearlyCents, yearlyChange, type InsuranceTerm } from './insurance'
-import { changeText, premiumText, termHeadline } from './insurancePapers'
+import { changeText, phoneToCall, premiumText, termHeadline } from './insurancePapers'
 import { KeyDate } from './VehiclesScreen'
 
 const PaperRow = ({ paper }: { paper: LinkTarget }) => (
@@ -46,8 +46,7 @@ export function InsuranceBlock({
   const eachTime = current.paymentFrequency && current.paymentFrequency !== 'yearly' ? premiumText(current) : null
   const coverage = [coverageLabel(current.coverage), current.excessCents ? `franquicia de ${formatMoney(current.excessCents)}` : null].filter(Boolean).join(' · ')
   const change = changeText(yearlyChange(current, old[0]))
-  // Se puede haber escrito algo que no es un número («en la tarjeta»): entonces no hay a quién llamar.
-  const phone = current.assistancePhone?.replace(/[^\d+]/g, '')
+  const phone = phoneToCall(current.assistancePhone)
   const currentPapers = papers[current.id] ?? []
 
   return (

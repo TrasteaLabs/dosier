@@ -83,7 +83,7 @@ export function InsuranceSheet(props: {
   const [showAll, setShowAll] = useState(false)
   const [errors, setErrors] = useState<Partial<Record<keyof Values, string>>>({})
   const [busy, setBusy] = useState(false)
-  /** Preparando una foto ya elegida: hasta que llegue no se guarda sin ella. */
+  /** Eligiendo un papel o preparándolo: hasta que llegue no se guarda sin él. */
   const [preparing, setPreparing] = useState(false)
   const started = useRef('')
 
@@ -104,11 +104,11 @@ export function InsuranceSheet(props: {
   const withPapers = modules.some((m) => m.papers)
 
   async function capture(how: HowToPick) {
+    if (preparing) return
+    // Desde que se elige: la galería también tarda en entregar las fotos, y sin avisar.
+    setPreparing(true)
     try {
-      const picked = await pickPapers(how, () => {
-        setPreparing(true)
-        snackbar('Preparando la foto…')
-      })
+      const picked = await pickPapers(how, () => snackbar('Preparando la foto…'))
       if (picked.length) setFiles((f) => [...f, ...picked.map(fromPicked)])
     } catch (e) {
       snackbar(scannerNotReady(e) ?? 'No se pudo abrir el archivo')
@@ -170,6 +170,7 @@ export function InsuranceSheet(props: {
               <Button
                 variant="text"
                 className="btn--text-danger edit-sheet__remove"
+                disabled={busy || preparing}
                 onClick={() => {
                   finish()
                   onDelete(term)

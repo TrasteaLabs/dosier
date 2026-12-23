@@ -16,6 +16,19 @@ export function termHeadline(t: Pick<InsuranceTerm, 'startsOn' | 'endsOn'>): str
 export const premiumText = (t: Pick<InsuranceTerm, 'premiumCents' | 'paymentFrequency'>) =>
   t.premiumCents == null ? null : `${formatMoney(t.premiumCents)} ${frequencyInfo(t.paymentFrequency).each}`
 
+/**
+ * El número al que llamar de lo escrito en «Teléfono de asistencia», o null si no hay ninguno («en la tarjeta»). Con
+ * varios («900 000 000 / 600 000 000»), el primero; uno completo va antes que uno corto («24 h, 365 días: 900 000 000»).
+ */
+export function phoneToCall(text: string | null): string | null {
+  const numbers = (text ?? '')
+    .split(/\s[-–—]\s/)
+    .flatMap((part) => part.match(/\+?\d[\d\s.()-]*/g) ?? [])
+    .map((n) => n.replace(/[^\d+]/g, ''))
+  const digits = (n: string) => n.replace('+', '').length
+  return numbers.find((n) => digits(n) >= 9 && digits(n) <= 15) ?? numbers.find((n) => digits(n) >= 3 && digits(n) < 9) ?? null
+}
+
 /** «20,00 € más que el anterior», con lo del año. */
 export function changeText(cents: number | null): string | null {
   if (cents == null) return null

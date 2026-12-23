@@ -167,11 +167,11 @@ function AddSheet({ options, onClose, onReopen }: { options: AddOptions | null; 
   const blocked = empty || busy || preparing
 
   async function capture(how: HowToPick) {
+    if (preparing) return
+    // Desde que se elige: la galería también tarda en entregar las fotos, y sin avisar.
+    setPreparing(true)
     try {
-      const picked = await pickPapers(how, () => {
-        setPreparing(true)
-        snackbar('Preparando la foto…')
-      })
+      const picked = await pickPapers(how, () => snackbar('Preparando la foto…'))
       if (picked.length) setCaptured((c) => [...c, ...picked.map(fromPicked)])
     } catch (e) {
       snackbar(scannerNotReady(e) ?? 'No se pudo abrir el archivo')

@@ -14,7 +14,7 @@ import { ConfirmProvider } from '../core/ui/Dialog'
 import { builtinTypeId } from '../modules/documents/builtinTypes'
 import { createDocument, documentRef, documentsLinkedTo, listDocuments, removeDocument } from '../modules/documents/repo'
 import { addInsurance, deleteInsurance, insuranceRef, listInsurance } from '../modules/vehicles/insurance'
-import { papersByTerm, saveTerm } from '../modules/vehicles/insurancePapers'
+import { papersByTerm, phoneToCall, saveTerm } from '../modules/vehicles/insurancePapers'
 import { createVehicle, EMPTY_VEHICLE_DETAILS, getVehicle, vehicleRef } from '../modules/vehicles/repo'
 import { VehicleDetailScreen } from '../modules/vehicles/VehicleDetailScreen'
 import { todayIso } from '../core/util'
@@ -23,6 +23,9 @@ import { searchIn } from '../test/search'
 import { vehiclesModule } from '../modules/vehicles/module'
 import { describeRef } from '../core/ui/links'
 import { appModules } from './registry'
+
+const { pickPapers } = vi.hoisted(() => ({ pickPapers: vi.fn() }))
+vi.mock('../core/ui/pickers', async (original) => ({ ...(await original<object>()), pickPapers }))
 
 let db: Db
 let files: FileStore
@@ -145,6 +148,44 @@ it('borrar un periodo se puede deshacer, y una hoja vacía no se guarda', async 
   await waitFor(() => expect(screen.queryByRole('heading', { name: 'Seguro' })).toBeNull())
   click(screen.getByText('Deshacer'))
   await waitFor(async () => expect((await listInsurance(db, car)).map((t) => t.insurer)).toEqual(['Aseguradora de ejemplo']))
+})
+
+it('mientras llega el papel elegido no se guarda ni se borra; si se cancela, se puede seguir', async () => {
+  await addInsurance(db, car, { insurer: 'Aseguradora de ejemplo', endsOn: '2027-03-15' })
+  open()
+  click(await screen.findByRole('button', { name: 'Corregir el seguro' }))
+  const button = (name: string) => screen.getByText(name).closest('button')!
+  let arrive: (files: unknown[]) => void = () => {}
+  const pick = async () => {
+    pickPapers.mockImplementationOnce(() => new Promise((r) => (arrive = r)))
+    click(await screen.findByText('Galería'))
+    expect(button('Guardar')).toBeDisabled()
+    expect(button('Borrar')).toBeDisabled()
+  }
+  await pick()
+  await act(async () => arrive([]))
+  expect(button('Guardar')).toBeEnabled()
+  expect(button('Borrar')).toBeEnabled()
+  await pick()
+  await act(async () => arrive([pdf]))
+  click(button('Guardar'))
+  await screen.findByText('Seguro corregido')
+  expect(await listDocuments(db)).toHaveLength(1)
+})
+
+it('el número al que se llama es uno solo, y sin número no hay a quién llamar', () => {
+  for (const [text, number] of [
+    ['900 000 000', '900000000'],
+    ['+34 900-000-000', '+34900000000'],
+    ['900 000 000 / 600 000 000', '900000000'],
+    ['900 000 000 - 600 000 000', '900000000'],
+    ['24 h, 365 días: 900 000 000', '900000000'],
+    ['112', '112'],
+    ['en la tarjeta', null],
+    ['24 h', null],
+    [null, null],
+  ] as const)
+    expect(phoneToCall(text)).toBe(number)
 })
 
 it('desde Inicio y «Lo que vence» se renueva; la ITV sigue pidiendo su fecha', async () => {

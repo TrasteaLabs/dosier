@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { adjustScale, canAdjustScale, flipPlan, floorOffsets, innerArea, joinTo, moveShape, placeShape, resizeShape, rotatePlan, rotateShape, underOf, usualWall } from './geometry'
-import { issuesOf, overlapOf } from './issues'
+import { clashesOf, issuesOf, overlapOf } from './issues'
 import { floor, opening, SAMPLE, shape } from './samples'
 import { SIDES, type PlacedShape, type Plan, type Side } from './types'
 
@@ -105,6 +105,17 @@ describe('corregir una medida empuja lo que queda más allá', () => {
     ])
     const p = ['L1', 'L2'].reduce((q, id) => resizeShape(q, id, 'width', 3150, 'end'), l)
     expect(xs(p)).toEqual([0, 0, 3250, 4350, 4350])
+  })
+  it('una L con un tramo al lado del otro, en cualquier orden', () => {
+    const side = plan([shape('S', 'f0', [0, 0, 3900, 3000]), shape('K', 'f0', [0, 3100, 2000, 1400]), shape('P', 'f0', [2100, 3100, 1900, 1400], { groupId: 'L' }), shape('Q', 'f0', [4000, 0, 2000, 4500], { groupId: 'L' })])
+    const under = plan([shape('A', 'f0', [0, 0, 3000, 2000]), shape('M1', 'f0', [3100, 0, 1000, 3500], { groupId: 'M' }), shape('M2', 'f0', [0, 2100, 3100, 1400], { groupId: 'M' })])
+    const run = (p: Plan, steps: [string, number][]) => [steps, [...steps].reverse()].map((list) => xs(list.reduce((q, [id, w]) => resizeShape(q, id, 'width', w, 'end'), p)))
+    expect(run(side, [['S', 4200], ['K', 2300]])).toEqual([[0, 0, 2400, 4300], [0, 0, 2400, 4300]])
+    expect(run(under, [['A', 3200], ['M2', 3300]])).toEqual([[0, 3300, 0], [0, 3300, 0]])
+  })
+  it('un tabique de 7 cm sigue siendo de 7', () => {
+    const thin = plan([shape('A', 'f0', [0, 0, 3000, 2000]), shape('B', 'f0', [0, 2070, 3000, 2000]), shape('C', 'f0', [3070, 0, 1000, 4070])])
+    expect(xs(['A', 'B'].reduce((q, id) => resizeShape(q, id, 'width', 3200, 'end'), thin))).toEqual([0, 0, 3270])
   })
   it('un muro grueso se conserva', () => {
     const p = resizeShape(plan([shape('A', 'f0', [0, 0, 3000, 3000]), shape('R', 'f0', [3400, 0, 1000, 3000])]), 'A', 'width', 3050, 'end')
@@ -237,6 +248,8 @@ describe('superficie y avisos', () => {
     expect(near(1880)).toEqual(['Baño y Pasillo se pisan 12 cm'])
     expect(near(1985)).toEqual([])
     expect(near(2000)).toEqual([])
+    const p = plan([shape('Baño', 'f0', [0, 0, 2000, 2000]), shape('Pasillo', 'f0', [1880, 500, 3000, 1000]), shape('Lejos', 'f0', [9000, 0, 100, 100])])
+    expect(['Pasillo', 'Lejos'].map((id) => clashesOf(p, id, name).map((i) => i.text))).toEqual([['Baño y Pasillo se pisan 12 cm'], []])
   })
   it('un hueco que no cabe', () => {
     const p = plan([shape('Baño', 'f0', [0, 0, 2000, 2000])], [opening('a', 'Baño', 'left', 1500), opening('b', 'Baño', 'top', -50, 800, { kind: 'gap' }), opening('c', 'Baño', 'top', 1200)])

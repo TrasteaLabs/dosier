@@ -22,6 +22,11 @@ export const TOLERANCE = 20
 /** Al empujar, lo que asoma menos que esto por delante del borde también está «más allá». */
 const PUSH_TOLERANCE = 150
 
+/** Por debajo de esto no es un tabique, sino dos estancias mal arrimadas. */
+const THIN_WALL = 50
+/** Y por encima, ya no están pared con pared. */
+const THICK_WALL = 500
+
 export const horizontal = (side: Side) => side === 'top' || side === 'bottom'
 /** Lo que mide la pared de ese lado. */
 export const wallLength = (s: Pick<Shape, 'width' | 'depth'>, side: Side) => (horizontal(side) ? s.width : s.depth)
@@ -120,7 +125,7 @@ export const leftIsStart = (side: Side) => side === 'top' || side === 'right'
 /**
  * Cuánto se corre cada tramo al crecer (o encoger) `shape`. Solo se mueve lo que queda más allá, y lo justo para que cada
  * estancia conserve el muro con lo que tiene justo antes: si dos estancias alineadas dan a la misma, corregir la segunda
- * no la empuja otra vez. Los tramos de una estancia se corren juntos.
+ * no la empuja otra vez. Los tramos de una estancia que van uno encima del otro se corren juntos.
  */
 function pushed(here: PlacedShape[], shape: PlacedShape, axis: Axis, delta: number, grow: Grow): Map<string, number> {
   const [pos, side, cross] = axis === 'width' ? (['x', 'y', 'depth'] as const) : (['y', 'x', 'width'] as const)
@@ -129,26 +134,36 @@ function pushed(here: PlacedShape[], shape: PlacedShape, axis: Axis, delta: numb
   const to = (s: PlacedShape) => from(s) + s[axis]
   const facing = (a: PlacedShape, b: PlacedShape) => Math.min(a[side] + a[cross], b[side] + b[cross]) - Math.max(a[side], b[side]) > TOLERANCE
 
+  const beyond = here.filter((s) => s.id !== shape.id && from(s) >= to(shape) - PUSH_TOLERANCE)
   const bodies = new Map<string, PlacedShape[]>()
-  for (const s of here) if (s.id !== shape.id && from(s) >= to(shape) - PUSH_TOLERANCE) bodies.set(roomKey(s), [...(bodies.get(roomKey(s)) ?? []), s])
+  for (const s of beyond) {
+    const joined = [...bodies].filter(([, list]) => list.some((o) => roomKey(o) === roomKey(s) && Math.min(to(o), to(s)) - Math.max(from(o), from(s)) > TOLERANCE))
+    for (const [key] of joined) bodies.delete(key)
+    bodies.set(s.id, [...joined.flatMap(([, list]) => list), s])
+  }
   const bodyOf = new Map([...bodies].flatMap(([key, list]) => list.map((s) => [s.id, key] as const)))
   const shift = new Map([...bodies.keys()].map((key) => [key, 0]))
   // El otro tramo de la misma estancia va siempre pegado.
-  const own = roomKey(shape)
-  const glued = !!bodies.get(own)?.some((s) => facing(s, shape) && Math.abs(from(s) - to(shape)) <= TOLERANCE)
-  if (glued) shift.set(own, delta)
+  const glued = new Set([...bodies].filter(([, list]) => list.some((s) => roomKey(s) === roomKey(shape) && facing(s, shape) && Math.abs(from(s) - to(shape)) <= TOLERANCE)).map(([key]) => key))
+  for (const key of glued) shift.set(key, delta)
 
   const before = [...bodies].map(([key, list]) => {
     const near = list.flatMap((s) =>
-      here.filter((o) => bodyOf.get(o.id) !== key && from(o) < from(s) && to(o) <= from(s) + PUSH_TOLERANCE && facing(o, s)).map((o) => ({ o, gap: from(s) - to(o) })),
+      here.filter((o) => bodyOf.get(o.id) !== key && from(o) < from(s) && to(o) <= from(s) + PUSH_TOLERANCE && facing(o, s)).map((o) => ({ o, gap: from(s) - to(o), same: roomKey(o) === roomKey(s) })),
     )
-    const wall = Math.max(USUAL.wall, Math.min(...near.map((n) => n.gap)))
-    return { key, near: near.map(({ o, gap }) => ({ id: o.id, body: bodyOf.get(o.id), spare: gap - Math.min(gap, wall) })) }
+    // El muro que hay que conservar es el más fino de los que tiene delante; entre tramos de la misma estancia no hay. Si
+    // ya la sujeta otro tramo suyo, lo que sobre del de costumbre es holgura.
+    const held = near.some((n) => n.same && n.gap <= TOLERANCE)
+    const thinnest = Math.min(...near.filter((n) => !n.same).map((n) => n.gap))
+    const wall = held || thinnest < THIN_WALL || thinnest > THICK_WALL ? USUAL.wall : thinnest
+    const spare = near.map((n) => n.gap - Math.min(n.gap, n.same ? 0 : wall))
+    const least = Math.min(...spare)
+    return { key, near: near.map(({ o }, i) => ({ id: o.id, body: bodyOf.get(o.id), spare: spare[i] - least })) }
   })
   for (let round = 0, moved = true; moved && round <= bodies.size; round++) {
     moved = false
     for (const { key, near } of before) {
-      if (!near.length || (glued && key === own)) continue
+      if (!near.length || glued.has(key)) continue
       const by = Math.max(...near.map((n) => (n.id === shape.id ? delta : n.body ? shift.get(n.body)! : 0) - n.spare))
       if (by === shift.get(key)) continue
       shift.set(key, by)

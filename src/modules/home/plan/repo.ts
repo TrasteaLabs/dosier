@@ -1,7 +1,7 @@
 import type { Db, Row, SqlValue } from '../../../core/db/types'
 import { getSetting, setSetting } from '../../../core/settings'
 import { newId, nowIso } from '../../../core/util'
-import { countItemsBy, createLocation, deleteLocation } from '../../inventory/repo'
+import { countItemsBy, createLocation, deleteLocation, listLocations } from '../../inventory/repo'
 import { floorBelow, onlyStairs } from './geometry'
 import { USUAL, type Floor, type Opening, type Plan, type Shape, type ShapeKind, type Source } from './types'
 
@@ -273,7 +273,13 @@ export async function undoImport(db: Db, createdRooms: string[]): Promise<void> 
   await db.transaction(async (tx) => {
     await recoverPrevious(tx)
     const things = await countItemsBy(tx, 'home', 'location_id')
-    for (const id of createdRooms) if (!things.get(id)) await deleteLocation(tx, id, null)
+    const names = new Map((await listLocations(tx, 'home')).map((l) => [l.id, l.name]))
+    for (const id of createdRooms) {
+      if (things.get(id)) continue
+      // Si después se recupera lo traído, la estancia sigue con su nombre.
+      await tx.run('UPDATE home_room_shapes SET location_id = NULL, label = ?, updated_at = ? WHERE location_id = ?', [names.get(id) ?? null, nowIso(), id])
+      await deleteLocation(tx, id, null)
+    }
   })
 }
 

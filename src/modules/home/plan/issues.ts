@@ -1,5 +1,5 @@
 import { placedOn, TOLERANCE, wallLength } from './geometry.ts'
-import { roomKey, type Opening, type PlacedShape, type Plan, type Shape } from './types.ts'
+import { isPlaced, roomKey, type Opening, type PlacedShape, type Plan, type Shape } from './types.ts'
 import { centimeters, marked } from './units.ts'
 import { wallAt, wallsOf } from './walls.ts'
 
@@ -25,6 +25,23 @@ export function overlapOf(a: PlacedShape, b: PlacedShape): number {
   return Math.max(0, Math.min(x, y))
 }
 
+const overlapIssue = (a: PlacedShape, b: PlacedShape, mm: number, nameOf: (s: Shape) => string): Issue => ({
+  key: `overlap:${a.id}:${b.id}`,
+  floorId: a.floorId,
+  shapeId: b.id,
+  text: `${roomKey(a) === roomKey(b) ? `Dos tramos de ${nameOf(a)}` : `${nameOf(a)} y ${nameOf(b)}`} se pisan ${centimeters(mm)} cm`,
+})
+
+/** Con quién se pisa un tramo, para decirlo mientras se coloca o se mueve. */
+export function clashesOf(plan: Plan, shapeId: string, nameOf: (s: Shape) => string): Issue[] {
+  const s = plan.shapes.find((x) => x.id === shapeId)
+  if (!s || !isPlaced(s)) return []
+  return placedOn(plan.shapes, s.floorId).flatMap((o) => {
+    const mm = o.id === shapeId ? 0 : overlapOf(o, s)
+    return mm > TOLERANCE ? [overlapIssue(o, s, mm, nameOf)] : []
+  })
+}
+
 /** Todos, o hasta uno más de los que se enseñan. */
 export function issuesOf(plan: Plan, nameOf: (s: Shape) => string): Issue[] {
   const out: Issue[] = []
@@ -36,8 +53,7 @@ export function issuesOf(plan: Plan, nameOf: (s: Shape) => string): Issue[] {
         if (out.length > MAX_ISSUES) break pairs
         const mm = overlapOf(a, b)
         if (mm <= TOLERANCE) continue
-        const who = roomKey(a) === roomKey(b) ? `Dos tramos de ${nameOf(a)}` : `${nameOf(a)} y ${nameOf(b)}`
-        out.push({ key: `overlap:${a.id}:${b.id}`, floorId: floor.id, shapeId: b.id, text: `${who} se pisan ${centimeters(mm)} cm` })
+        out.push(overlapIssue(a, b, mm, nameOf))
       }
 
     const here = new Map(plan.shapes.filter((s) => s.floorId === floor.id).map((s) => [s.id, s]))

@@ -3,7 +3,7 @@ import { Button, IconButton, SegmentedButton } from '../../../core/ui/components
 import { useRecoverable } from '../../../core/ui/recover'
 import { Sheet } from '../../../core/ui/Sheet'
 import { moveShape } from './geometry'
-import { issuesOf } from './issues'
+import { clashesOf } from './issues'
 import { usePlanChange } from './planChange'
 import { PlanStage } from './PlanStage'
 import { centimeters } from './units'
@@ -27,7 +27,7 @@ export function MoveSheet(props: { open: boolean; onClose: () => void; data: Pla
   if (!shape) return null
   const name = data.nameOf(shape)
   const go = (x: number, y: number) => setMoved((m) => ({ x: m.x + x * Number(step), y: m.y + y * Number(step) }))
-  const clash = issuesOf(preview, data.nameOf).find((i) => i.key.startsWith('overlap:') && i.key.includes(shape.id))
+  const clash = clashesOf(preview, shape.id, data.nameOf)[0]
   const far = [
     moved.x && `${centimeters(Math.abs(moved.x))} cm a la ${moved.x > 0 ? 'derecha' : 'izquierda'}`,
     moved.y && `${centimeters(Math.abs(moved.y))} cm hacia ${moved.y > 0 ? 'abajo' : 'arriba'}`,

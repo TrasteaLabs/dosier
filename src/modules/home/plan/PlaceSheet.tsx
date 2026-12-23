@@ -4,7 +4,7 @@ import { TextField } from '../../../core/ui/fields'
 import { useRecoverable } from '../../../core/ui/recover'
 import { Sheet } from '../../../core/ui/Sheet'
 import { horizontal, placedOn, placeShape, roomsOf, usualWall, type Align } from './geometry'
-import { issuesOf } from './issues'
+import { clashesOf } from './issues'
 import { usePlanChange } from './planChange'
 import { PlanStage } from './PlanStage'
 import { SIDES, type Side } from './types'
@@ -56,7 +56,7 @@ export function PlaceSheet(props: { open: boolean; onClose: () => void; data: Pl
       ? { neighborId: neighbor.id, side: draft.side, align: draft.align, turned: draft.turned, wall: wallMm!, shift: shiftMm! }
       : null
   const preview = placement ? placeShape(plan, shape.id, placement) : others
-  const clash = placement ? issuesOf(preview, nameOf).filter((i) => i.key.startsWith('overlap:') && i.key.includes(shape.id)) : []
+  const clash = placement ? clashesOf(preview, shape.id, nameOf) : []
   const rooms = roomsOf(placed, shape.floorId)
   const flat = draft.side ? horizontal(draft.side) : true
 

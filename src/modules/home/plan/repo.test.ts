@@ -71,6 +71,10 @@ describe('deshacer lo traído', () => {
     await undoImport(db, made)
     expect((await loadPlan(db)).floors).toEqual([])
     expect((await names()).sort()).toEqual([...before, 'Estudio'].sort())
+    // Y si se arrepiente, lo traído vuelve con sus nombres.
+    await recoverPrevious(db)
+    expect((await loadPlan(db)).shapes.find((s) => s.id === 'Aseo')).toMatchObject({ label: 'Aseo', locationId: null })
+    expect((await loadPlan(db)).shapes.find((s) => s.id === 'Estudio')?.locationId).toBe(study.id)
   })
 })
 

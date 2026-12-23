@@ -30,6 +30,9 @@ export type BuiltinTypeCode = (typeof BUILTIN_TYPES)[number]['code']
 /** Id fijo de un tipo de serie. */
 export const builtinTypeId = (code: BuiltinTypeCode): string => BUILTIN_TYPES.find((t) => t.code === code)!.id
 
+/** El id de un tipo de serie por el código que da otro módulo; null si no hay ninguno así. */
+export const builtinTypeIdOf = (code: string): string | null => BUILTIN_TYPES.find((t) => t.code === code)?.id ?? null
+
 /** Filas de doc_types de los tipos de serie (para copias que aún no traen el módulo). */
 export const builtinTypeRows = (): Row[] =>
   BUILTIN_TYPES.map(({ id, code, name, icon, position }) => ({ id, code, name, icon, position, builtin: 1, created_at: SEED_DATE, updated_at: SEED_DATE, deleted_at: null }))

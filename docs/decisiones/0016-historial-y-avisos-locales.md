@@ -58,3 +58,8 @@ Querido: que cada vehículo tenga su historial, que los kilómetros se vean en e
 - Al encender los avisos sale un primer aviso con lo que ya está cerca.
 - El aviso de hoy que se pierde con el móvil apagado sale al arrancar (`MissedReminderReceiver`).
 - Cada «ITV pasada» recuerda la próxima que puso y la que había (migración 4 de Vehículos, versión 3 de su copia).
+
+## Añadido en el encargo 007
+
+- Ajustes › Avisos enseña el próximo aviso, calculado con las mismas cuentas con que se programan (`nextReminder`), y lanza uno de prueba por el mismo canal (`sendTestReminder`).
+- Una ITV apuntada después, con fecha anterior a otra equivocada, pasa a contar al borrar o corregir la equivocada.

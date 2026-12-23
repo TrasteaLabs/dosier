@@ -17,7 +17,6 @@ import { Page, TopAppBar } from '../../core/ui/TopAppBar'
 import { useWebLinks, WebLinkSheet, WebLinksSection } from '../../core/ui/WebLinksSection'
 import { useOpenFromLink } from '../../core/ui/openFromLink'
 import { useToday } from '../../core/ui/today'
-import { addYears } from '../../core/util'
 import {
   deleteItem,
   deletedAtOf,
@@ -40,6 +39,10 @@ import { EcoBadge, ecoLabelName } from './EcoBadge'
 import { eventTypeInfo, listEvents, listPlaces, odometerReadings, vehicleNext, type EventType } from './events'
 import { EventSheet } from './EventSheet'
 import { HistoryBlock, NextBlock } from './history'
+import { deleteInsurance, listInsurance, listInsurers, restoreInsurance, type InsuranceTerm } from './insurance'
+import { InsuranceBlock } from './InsuranceBlock'
+import { papersByTerm } from './insurancePapers'
+import { InsuranceSheet, type InsuranceMode } from './InsuranceSheet'
 import { OdometerTrend } from './OdometerTrend'
 import { ECO_LABELS, getVehicle, updateVehicle, VEHICLE_TYPES, vehicleRef, type EcoLabel, type VehicleDetails } from './repo'
 import { KeyDate, vehicleIcon } from './VehiclesScreen'
@@ -53,6 +56,8 @@ type SheetKey =
   | 'data'
   | 'itv'
   | 'insurance'
+  | 'insurance-edit'
+  | 'renovar'
   | 'km'
   | 'km-fix'
   | 'apuntar'
@@ -65,9 +70,6 @@ type SheetKey =
   | 'notes'
   | 'menu'
   | 'status'
-
-/** «Un año más» del seguro: desde que acaba; si ya hace más de un año, desde hoy. */
-const oneYearMore = (until: string | null, today: string) => addYears(until && addYears(until, 1) >= today ? until : today, 1)
 
 /** Distintivo ambiental: los de la DGT como en la pegatina, y «Sin etiqueta». */
 function EcoSheet({ open, onClose, current, onPick }: { open: boolean; onClose: () => void; current: EcoLabel | null; onPick: (v: EcoLabel | null) => Promise<void> }) {
@@ -107,7 +109,7 @@ function EcoSheet({ open, onClose, current, onPick }: { open: boolean; onClose: 
 
 /**
  * La ficha de un vehículo (encargo 002): la matrícula y el distintivo ambiental mandan; debajo,
- * ITV, seguro y kilómetros con su fecha, la placa (marca, modelo, bastidor) y los bloques que
+ * la ITV, el seguro y los kilómetros, la placa (marca, modelo, bastidor) y los bloques que
  * tengan algo. Cada dato se edita en su sitio. Los accesorios cuelgan de él.
  */
 export function VehicleDetailScreen() {
@@ -120,6 +122,8 @@ export function VehicleDetailScreen() {
   const [sheet, setSheet] = useState<SheetKey | null>(null)
   /** Lo que se apunta desde «Lo que vence»: ya elegido. */
   const [linkedType, setLinkedType] = useState<EventType>()
+  /** El periodo del seguro que se corrige. */
+  const [termId, setTermId] = useState<string | null>(null)
   useOpenFromLink((key, params) => {
     setLinkedType((params.get('tipo') as EventType | null) ?? undefined)
     setSheet(key as SheetKey)
@@ -128,9 +132,10 @@ export function VehicleDetailScreen() {
   usePhotoScene(owner, null)
   useRememberOpened(owner)
 
-  const { data, isLoading } = useDbQuery(['vehicle', id, today], async ({ db }) => {
+  const { data, isLoading } = useDbQuery(['vehicle', id, today], async ({ db, modules }) => {
     const vehicle = await getVehicle(db, id)
     if (!vehicle) return null
+    const insurance = await listInsurance(db, id)
     return {
       vehicle,
       accessories: await listItems(db, { module: 'vehicles', parentId: id, includeArchived: true }),
@@ -141,6 +146,9 @@ export function VehicleDetailScreen() {
       readings: await odometerReadings(db, id),
       places: await listPlaces(db),
       next: await vehicleNext(db, id, today),
+      insurance,
+      insurancePapers: await papersByTerm(db, modules, insurance),
+      insurers: await listInsurers(db),
     }
   })
   const { data: people = [] } = usePeople()
@@ -158,6 +166,8 @@ export function VehicleDetailScreen() {
     return deletedAtOf(db, id)
   })
   const undo = useDbMutation(({ db }, deletedAt: string) => restoreItem(db, id, deletedAt))
+  const removeTerm = useDbMutation(({ db }, term: string) => deleteInsurance(db, term))
+  const undoTerm = useDbMutation(({ db }, p: { id: string; deletedAt: string }) => restoreInsurance(db, p.id, p.deletedAt))
 
   if (isLoading) return <Skeleton />
   if (!data) {
@@ -181,7 +191,10 @@ export function VehicleDetailScreen() {
   const saveItem = (p: Partial<ItemInput>) => save.mutateAsync({ item: p })
   const saveDetails = (p: Partial<VehicleDetails>) => save.mutateAsync({ details: p })
   const hasPurchase = item.purchaseDate || item.purchasePriceCents != null || item.store
-  const hasDates = details.nextItv || details.insuranceUntil
+  const [currentTerm] = data.insurance
+  // «Renovar» sin nada que renovar es apuntarlo por primera vez.
+  const insuranceMode: InsuranceMode = sheet === 'insurance-edit' ? 'edit' : currentTerm ? 'renew' : 'new'
+  const insuranceTerm = sheet === 'insurance-edit' ? (data.insurance.find((t) => t.id === termId) ?? null) : (currentTerm ?? null)
   /** El apunte del que salen los kilómetros de la ficha: el más reciente que los trae. */
   const lastReading = data.events.find((e) => e.km != null) ?? null
   const ecoShown = details.ecoLabel && details.ecoLabel !== 'none'
@@ -200,12 +213,17 @@ export function VehicleDetailScreen() {
     snackbar(`«${title}» borrado`, deletedAt ? { label: 'Deshacer', onClick: () => undo.mutate(deletedAt) } : undefined)
   }
 
+  async function onDeleteTerm(term: InsuranceTerm) {
+    const deletedAt = await removeTerm.mutateAsync(term.id)
+    snackbar('Seguro borrado', deletedAt ? { label: 'Deshacer', onClick: () => undoTerm.mutate({ id: term.id, deletedAt }) } : undefined)
+  }
+
   /** Tras apuntar: lo dice y, si es algo con factura, ofrece añadirla (en la página del apunte). */
   function onEventSaved(eventId: string, type: EventType) {
     if (type === 'odometer') return snackbar('Kilómetros apuntados')
     const withPaper = eventTypeInfo(type).fields.includes('cost')
     snackbar(
-      `Apuntado: ${eventTypeInfo(type).label.toLowerCase()}`,
+      `Apuntado: ${eventTypeInfo(type).label}`,
       withPaper ? { label: 'Añadir factura', onClick: () => navigate(`/vehiculos/${id}/apunte/${eventId}?papel=1`) } : undefined,
     )
   }
@@ -215,7 +233,7 @@ export function VehicleDetailScreen() {
     ...(!details.plate ? [{ key: 'plate', label: 'Matrícula', icon: 'badge' as const }] : []),
     ...(!details.ecoLabel ? [{ key: 'eco', label: 'Etiqueta ambiental', icon: 'eco' as const }] : []),
     ...(!details.nextItv ? [{ key: 'itv', label: 'Próxima ITV', icon: 'event' as const }] : []),
-    ...(!details.insuranceUntil ? [{ key: 'insurance', label: 'Seguro', supporting: 'Hasta cuándo', icon: 'verified_user' as const }] : []),
+    ...(!currentTerm ? [{ key: 'insurance', label: 'Seguro', supporting: 'Compañía, lo que cuesta, hasta cuándo y su papel', icon: 'verified_user' as const }] : []),
     ...(details.odometerKm == null ? [{ key: 'km', label: 'Kilómetros', supporting: 'Con la fecha de la lectura', icon: 'speed' as const }] : []),
     ...(!item.brand || !item.model || !details.vin
       ? [{ key: 'data', label: 'Marca, modelo y bastidor', supporting: 'También versión, año y matriculación', icon: 'directions_car' as const }]
@@ -279,14 +297,24 @@ export function VehicleDetailScreen() {
 
         <PendingBanner since={item.pendingSince} onDone={() => done.mutateAsync(undefined)} onUndo={(since) => undoDone.mutateAsync(since)} />
 
-        {hasDates && (
+        {details.nextItv && (
           <div className="key-dates key-dates--detail">
             <KeyDate label="Próxima ITV" date={details.nextItv} today={today} onClick={() => setSheet('itv')} />
-            <KeyDate label="Seguro hasta" date={details.insuranceUntil} today={today} onClick={() => setSheet('insurance')} />
           </div>
         )}
 
         <NextBlock next={data.next} vehicleId={id} today={today} />
+
+        <InsuranceBlock
+          terms={data.insurance}
+          papers={data.insurancePapers}
+          today={today}
+          onEdit={(term) => {
+            setTermId(term)
+            setSheet('insurance-edit')
+          }}
+          onRenew={() => setSheet('renovar')}
+        />
 
         {details.odometerKm != null && (
           <Card>
@@ -457,14 +485,15 @@ export function VehicleDetailScreen() {
         onSave={(v) => saveDetails({ nextItv: valueOrNull(v.date) })}
         onRemove={details.nextItv ? () => saveDetails({ nextItv: null }) : undefined}
       />
-      <FieldSheet
-        open={sheet === 'insurance'}
+      <InsuranceSheet
+        open={sheet === 'insurance' || sheet === 'renovar' || (sheet === 'insurance-edit' && !!insuranceTerm)}
         onClose={close}
-        title="Seguro"
-        fields={[{ key: 'date', label: 'Seguro hasta', type: 'date', shortcuts: [{ label: 'Un año más', value: oneYearMore(details.insuranceUntil, today) }] }]}
-        initial={{ date: details.insuranceUntil ?? '' }}
-        onSave={(v) => saveDetails({ insuranceUntil: valueOrNull(v.date) })}
-        onRemove={details.insuranceUntil ? () => saveDetails({ insuranceUntil: null }) : undefined}
+        mode={insuranceMode}
+        vehicle={data.vehicle}
+        term={insuranceTerm}
+        insurers={data.insurers}
+        today={today}
+        onDelete={onDeleteTerm}
       />
       <FieldSheet
         open={sheet === 'purchase'}

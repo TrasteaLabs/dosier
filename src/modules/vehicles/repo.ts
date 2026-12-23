@@ -4,6 +4,7 @@ import { displayName } from '../../core/format'
 import { addDays, nowIso, todayIso } from '../../core/util'
 import { createItem, type Item, type ItemInput, itemFromRow, updateItem } from '../inventory/repo'
 import { addEvent, convertOdometerReadings } from './events'
+import { addInsurance, convertInsuranceDates } from './insurance'
 
 /**
  * Un vehículo es una cosa del inventario (kind = 'vehicle', module = 'vehicles') con sus
@@ -69,18 +70,44 @@ CREATE INDEX veh_events_vehicle ON veh_events (vehicle_id, date);`,
 ALTER TABLE veh_events ADD COLUMN itv_set TEXT;
 ALTER TABLE veh_events ADD COLUMN itv_before TEXT;`,
   },
+  {
+    version: 5,
+    description: 'El seguro, año a año; la fecha que había pasa a ser su primer periodo',
+    sql: `
+CREATE TABLE veh_insurance_terms (
+  id TEXT PRIMARY KEY,
+  item_id TEXT NOT NULL REFERENCES inv_items (id),
+  insurer TEXT,
+  policy_number TEXT,
+  coverage TEXT,
+  excess_cents INTEGER,
+  assistance_phone TEXT,
+  premium_cents INTEGER,
+  payment_frequency TEXT,
+  starts_on TEXT,
+  ends_on TEXT,
+  notes TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted_at TEXT
+);
+CREATE INDEX veh_insurance_terms_item ON veh_insurance_terms (item_id, ends_on);`,
+    run: convertInsuranceDates,
+  },
 ]
 
 /**
  * Versión de Vehículos en la copia. 2: historial (veh_events). Las copias anteriores no lo traen:
  * al importarlas, su lectura de kilómetros se convierte igual que en la migración 3.
  * 3: cada ITV pasada recuerda la próxima que puso y la que había (en las anteriores, vacío).
+ * 4: el seguro año a año (veh_insurance_terms). En las anteriores, su fecha se convierte igual que en la migración 5.
  */
-export const VEHICLES_BACKUP_VERSION = 3
-export const vehicleBackupTables = ['veh_details', 'veh_events']
+export const VEHICLES_BACKUP_VERSION = 4
+export const vehicleBackupTables = ['veh_details', 'veh_events', 'veh_insurance_terms']
 
 export async function afterVehiclesRestore(tx: Db, fromVersion: number): Promise<void> {
   if (fromVersion < 2) await convertOdometerReadings(tx)
+  if (fromVersion < 4) await convertInsuranceDates(tx)
 }
 
 export type VehicleType = 'car' | 'motorcycle'
@@ -109,6 +136,7 @@ export interface VehicleDetails {
   odometerKm: number | null
   odometerDate: string | null
   nextItv: string | null
+  /** Hasta cuándo cubre el seguro vigente. Sale de sus periodos (insurance.ts): aquí no se escribe. */
   insuranceUntil: string | null
   ecoLabel?: EcoLabel | null
   registrationDate?: string | null
@@ -149,7 +177,7 @@ const detailsFromRow = (r: DetailsRow): VehicleDetails => ({
 
 const cleanText = (v: string | null | undefined) => (v?.trim() ? v.trim() : null)
 
-/** Datos propios que se escriben a mano (los kilómetros no: salen del historial). */
+/** Datos propios que se escriben a mano (los kilómetros no: salen del historial; el seguro tampoco: sale de sus periodos). */
 function detailsParams(d: VehicleDetails) {
   const registrationDate = d.registrationDate || null
   return [
@@ -160,7 +188,6 @@ function detailsParams(d: VehicleDetails) {
     // Si no se indica el año, se toma el de la matriculación.
     d.year ?? (registrationDate ? Number(registrationDate.slice(0, 4)) : null),
     d.nextItv || null,
-    d.insuranceUntil || null,
     d.ecoLabel && isEcoLabel(d.ecoLabel) ? d.ecoLabel : null,
     registrationDate,
   ]
@@ -211,19 +238,21 @@ export async function createVehicle(
     const now = nowIso()
     await tx.run(
       `INSERT INTO veh_details (item_id, vehicle_type, plate, vin, trim, year,
-        next_itv, insurance_until, eco_label, registration_date, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        next_itv, eco_label, registration_date, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [id, ...detailsParams(details), now, now],
     )
     // Unos kilómetros de partida son su primera lectura (y la última, que se apunta sola).
     if (details.odometerKm != null) {
       await addEvent(tx, id, { date: details.odometerDate || todayIso(), type: 'odometer', km: details.odometerKm })
     }
+    // Y una fecha del seguro, su primer periodo.
+    if (details.insuranceUntil) await addInsurance(tx, id, { endsOn: details.insuranceUntil })
     return id
   })
 }
 
-/** Cambia los datos propios. Los kilómetros no: se apuntan en el historial (`addEvent`). */
+/** Cambia los datos propios. Los kilómetros no: se apuntan en el historial (`addEvent`). El seguro tampoco: tiene sus periodos. */
 export async function updateVehicle(db: Db, id: string, item: Partial<ItemInput>, details: VehicleDetails): Promise<void> {
   await db.transaction(async (tx) => {
     await updateItem(tx, id, item)
@@ -238,7 +267,7 @@ export async function updateVehicle(db: Db, id: string, item: Partial<ItemInput>
     }
     await tx.run(
       `UPDATE veh_details SET vehicle_type = ?, plate = ?, vin = ?, trim = ?, year = ?,
-        next_itv = ?, insurance_until = ?, eco_label = ?, registration_date = ?, updated_at = ?
+        next_itv = ?, eco_label = ?, registration_date = ?, updated_at = ?
         WHERE item_id = ?`,
       [...detailsParams(details), nowIso(), id],
     )

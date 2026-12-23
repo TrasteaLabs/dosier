@@ -940,6 +940,18 @@ body:has(.sheet:not([inert])) .snackbar-host {
 [data-text='xl'] .nav-bar__item:not([aria-current='page']) .nav-bar__label {
   display: none;
 }
+/* Y su rótulo se lee entero: ella ocupa lo que necesite y las demás se reparten el resto. */
+[data-text='xl'] .nav-bar__item {
+  flex-basis: 0;
+}
+[data-text='xl'] .nav-bar__item[aria-current='page'] {
+  flex: none;
+  max-width: 100%;
+  padding: 0 var(--space-2);
+}
+[data-text='xl'] .nav-bar__pill {
+  max-width: 100%;
+}
 
 /* ═════════ Buscador (barra de M3) ═════════ */
 
@@ -1035,7 +1047,8 @@ body:has(.sheet:not([inert])) .snackbar-host {
   justify-content: center;
   gap: var(--space-1);
   min-height: calc(var(--touch) * 1.5);
-  padding: var(--space-2);
+  /* Sin aire a los lados: «Documento» cabe entero con tres por fila a 320 px. */
+  padding: var(--space-2) 0;
   border: var(--hairline) solid var(--line);
   border-radius: var(--r-lg);
   background-color: transparent;
@@ -1053,6 +1066,14 @@ body:has(.sheet:not([inert])) .snackbar-host {
   background-color: var(--ctl-fill);
   border-color: transparent;
   color: var(--ink);
+}
+/* Con la letra muy grande, una opción por línea: de tres en tres se partían las palabras. */
+[data-text='xl'] :is(.add-sheet__kinds, .add-sheet__how) {
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-text='xl'] :is(.add-kind, .add-how) {
+  flex-direction: row;
+  gap: var(--space-3);
 }
 .add-sheet__captured {
   display: flex;

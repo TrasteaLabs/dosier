@@ -128,6 +128,8 @@
   --font: 'Google Sans Flex', system-ui, sans-serif;
   --font-figures: 'Google Sans Flex', system-ui, sans-serif;
   --text-zoom: 1;
+  /* Lo que el WebView amplía la letra puesta en px (los iconos lo descuentan). */
+  --px-zoom: 1;
   --big-k: calc(max(0.5, 1 - 0.5 * (var(--text-zoom) - 1)) / var(--text-zoom));
   --ls-display: -0.02em;
 

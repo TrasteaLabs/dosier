@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router'
 import { App as CapApp } from '@capacitor/app'
-import { notifyPermission, remindersSupported, requestNotifyPermission, type NotifyPermission } from '../../core/notifications'
-import { getReminderSettings, REMINDER_OFFSETS, setReminderSettings, turnOnReminders, type ReminderSettings } from '../../core/reminders'
+import { nativeNotifier, notifyPermission, remindersSupported, requestNotifyPermission, sendTestReminder, type NotifyPermission } from '../../core/notifications'
+import { getReminderSettings, isReminderSoon, nextReminder, nextReminderText, REMINDER_OFFSETS, setReminderSettings, turnOnReminders, type ReminderSettings } from '../../core/reminders'
 import { useDbMutation, useDbQuery } from '../../core/services'
-import { Chip, SectionHeader, SkeletonRows, SwitchRow } from '../../core/ui/components'
+import { Button, Chip, ListGroup, ListItem, SectionHeader, SkeletonRows, SwitchRow } from '../../core/ui/components'
 import { useScene } from '../../core/ui/scene'
 import { useSnackbar } from '../../core/ui/Snackbar'
 import { Icon } from '../../core/ui/symbols/Icon'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
 import { todayIso } from '../../core/util'
 import './settings.css'
+
+/** Cada cuánto se mira si ya salió el aviso que está al llegar. */
+const LOOK_AGAIN_MS = 20_000
 
 const OFFSET_LABEL: Record<number, string> = { 30: '30 días antes', 7: '7 días antes', 0: 'El mismo día' }
 
@@ -49,11 +53,30 @@ export function usePermission() {
 export function RemindersSettingsScreen() {
   useScene({ work: true })
   const snackbar = useSnackbar()
+  const navigate = useNavigate()
   const supported = remindersSupported()
   const [permission, setPermission] = usePermission()
   const [busy, setBusy] = useState(false)
   const { data: settings } = useDbQuery(['settings', 'reminders'], ({ db }) => getReminderSettings(db))
   const save = useDbMutation(({ db }, s: ReminderSettings) => setReminderSettings(db, s))
+  const { data: next, refetch: lookAgain } = useDbQuery(['next-reminder'], async ({ db, modules }) => {
+    const now = new Date()
+    const r = await nextReminder(db, modules, nativeNotifier, now)
+    return { reminder: r && { ...nextReminderText(r, now), to: r.to, soon: isReminderSoon(r, now) } }
+  })
+  // Al volver a la app puede haber salido ya.
+  useEffect(() => {
+    if (!remindersSupported()) return
+    const sub = CapApp.addListener('resume', () => void lookAgain())
+    return () => void sub.then((s) => s.remove())
+  }, [lookAgain])
+  // «Llega en un momento»: se mira hasta que salga, sin tener que salir de la pantalla.
+  const soon = permission === 'granted' && !!next?.reminder?.soon
+  useEffect(() => {
+    if (!soon) return
+    const timer = setInterval(() => void lookAgain(), LOOK_AGAIN_MS)
+    return () => clearInterval(timer)
+  }, [soon, lookAgain])
   const turnOn = useDbMutation(({ db }, s: ReminderSettings) => turnOnReminders(db, s, todayIso()))
 
   if (!settings)
@@ -82,6 +105,18 @@ export function RemindersSettingsScreen() {
       if (p !== 'granted') return
       await turnOn.mutateAsync(settings)
       snackbar('Avisos encendidos')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function onTest() {
+    setBusy(true)
+    try {
+      if (await sendTestReminder()) snackbar('Aviso enviado')
+      else setPermission(await notifyPermission())
+    } catch {
+      snackbar('No se pudo enviar el aviso')
     } finally {
       setBusy(false)
     }
@@ -131,6 +166,20 @@ export function RemindersSettingsScreen() {
 
         {on && (
           <>
+            <section aria-labelledby="rem-next">
+              <SectionHeader id="rem-next">El próximo aviso</SectionHeader>
+              {next?.reminder ? (
+                <ListGroup label="El próximo aviso">
+                  <ListItem leading="notifications" headline={next.reminder.title} supporting={next.reminder.text} onClick={() => navigate(next.reminder!.to)} />
+                </ListGroup>
+              ) : (
+                next && <p className="section-note">No hay ninguno programado. Saldrá aquí cuando algo tenga su fecha cerca.</p>
+              )}
+              <Button variant="tonal" icon="notifications" className="align-start reminder-test" disabled={busy} onClick={onTest}>
+                Enviar un aviso de prueba
+              </Button>
+            </section>
+
             <section aria-labelledby="rem-when">
               <SectionHeader id="rem-when">Con cuánta antelación</SectionHeader>
               <div className="chip-row chip-row--wrap" role="group" aria-label="Con cuánta antelación">

@@ -26,6 +26,8 @@ import type { Vehicle } from './repo'
 
 type Values = Record<'date' | 'title' | 'km' | 'cost' | 'place' | 'notes' | 'nextDate' | 'nextKm' | 'resolvedOn' | 'nextItv', string>
 
+export type EventPrefill = Partial<Pick<Values, 'date' | 'title' | 'km'>>
+
 const EMPTY: Values = { date: '', title: '', km: '', cost: '', place: '', notes: '', nextDate: '', nextKm: '', resolvedOn: '', nextItv: '' }
 const ALL_FIELDS: EventField[] = ['title', 'km', 'cost', 'place', 'next', 'notes']
 const digits = (v: string) => v.replace(/\D/g, '')
@@ -61,6 +63,8 @@ export function EventSheet(props: {
   event?: VehicleEvent | null
   /** Tipo ya elegido (p. ej. «Lectura de kilómetros» desde la tarjeta de los kilómetros). */
   initialType?: EventType
+  /** Lo que ya viene escrito en uno nuevo (la reparación de una avería). Estable entre pintadas. */
+  prefill?: EventPrefill
   places: string[]
   onSaved?: (id: string, type: EventType) => void
 }) {
@@ -83,7 +87,7 @@ export function EventSheet(props: {
 
   useEffect(() => {
     if (!props.open) return
-    const start = { type: props.event?.type ?? props.initialType ?? null, values: props.event ? valuesOf(props.event) : { ...EMPTY, date: todayIso() } }
+    const start = { type: props.event?.type ?? props.initialType ?? null, values: props.event ? valuesOf(props.event) : { ...EMPTY, date: todayIso(), ...props.prefill } }
     started.current = JSON.stringify(start.values)
     setType(start.type)
     setValues(start.values)
@@ -91,7 +95,7 @@ export function EventSheet(props: {
     setItvTouched(false)
     setErrors({})
     setWarned(null)
-  }, [props.open, props.event, props.initialType])
+  }, [props.open, props.event, props.initialType, props.prefill])
 
   // La próxima ITV se propone con la fecha de la que se acaba de pasar, y se puede cambiar. Si ya hay
   // apuntada una más reciente, esta es historia y la próxima no cambia; y nunca se propone adelantarla.

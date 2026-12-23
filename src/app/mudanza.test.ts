@@ -17,7 +17,10 @@ import type { FileStore } from '../core/files/types'
  */
 const FIXTURE = fileURLToPath(new URL('../core/fixtures/copia-0.5.0.zip', import.meta.url))
 const fixture = () => parseBackup(new Uint8Array(readFileSync(FIXTURE)))
-const TABLES = backupModules.flatMap((m) => m.backup.tables.map((t) => ({ module: m.id, table: t })))
+const ALL_TABLES = backupModules.flatMap((m) => m.backup.tables.map((t) => ({ module: m.id, table: t })))
+/** Tablas que llegaron después de la 0.5.0: su copia no las trae. Lo que sale de ella en cada una se comprueba aparte. */
+const LATER_TABLES = ['veh_insurance_terms']
+const TABLES = ALL_TABLES.filter((t) => !LATER_TABLES.includes(t.table))
 
 async function contents(files: FileStore, path: string) {
   const source = await files.source(path)
@@ -26,7 +29,7 @@ async function contents(files: FileStore, path: string) {
 
 async function snapshot(db: Db, files: FileStore) {
   const tables: Record<string, string[]> = {}
-  for (const { table } of TABLES) tables[table] = (await db.query(`SELECT * FROM ${table}`)).map((r) => JSON.stringify(r)).sort()
+  for (const { table } of ALL_TABLES) tables[table] = (await db.query(`SELECT * FROM ${table}`)).map((r) => JSON.stringify(r)).sort()
   const stored: Record<string, number[]> = {}
   for (const path of (await files.list()).sort()) stored[path] = await contents(files, path)
   return { tables, stored }
@@ -65,6 +68,11 @@ describe('La mudanza desde la 0.5.0', () => {
       await b.file(path).stream(sink.write)
       expect(await contents(files, path), path).toEqual(Array.from(sink.bytes()))
     }
+    // El seguro, que era solo una fecha en la ficha, pasa a ser el primer periodo de cada vehículo que la tenía.
+    const insured = b.data.vehicles.veh_details.filter((d) => d.insurance_until)
+    expect(insured.length).toBeGreaterThan(0)
+    const terms = await db.query<Row>('SELECT item_id, ends_on, deleted_at FROM veh_insurance_terms')
+    expect(terms.map((t) => [t.item_id, t.ends_on, t.deleted_at]).sort()).toEqual(insured.map((d) => [d.item_id, d.insurance_until, null]).sort())
     // Lo borrado (con su fecha de borrado) también viaja: se puede recuperar.
     expect((await db.query(`SELECT * FROM inv_items WHERE deleted_at IS NOT NULL`)).length).toBeGreaterThan(0)
     expect((await db.query(`SELECT * FROM core_attachments WHERE deleted_at IS NOT NULL`)).length).toBeGreaterThan(0)

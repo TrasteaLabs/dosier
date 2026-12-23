@@ -75,6 +75,33 @@ export const nativeNotifier: Notifier = {
   },
 }
 
+/** El aviso de prueba, con un número que no es el de ningún día. */
+const TEST_ID = 1
+
+/**
+ * Lanza un aviso ahora mismo por el mismo canal que los de verdad, para ver si el móvil los deja pasar.
+ * Devuelve false si falta el permiso de Android.
+ */
+export async function sendTestReminder(): Promise<boolean> {
+  if ((await notifyPermission()) !== 'granted') return false
+  await ensureChannel()
+  await LocalNotifications.schedule({
+    notifications: [
+      {
+        id: TEST_ID,
+        title: 'Aviso de prueba',
+        body: 'Los avisos de Dosier llegan bien a este móvil',
+        channelId: CHANNEL,
+        autoCancel: true,
+        // Sin esto Android abre «Alarmas y recordatorios» en vez de enseñarlo.
+        isExactNotification: false,
+        extra: { to: '/ajustes/avisos' },
+      },
+    ],
+  })
+  return true
+}
+
 /** Al tocar un aviso: la pantalla que abre. Devuelve cómo dejar de escuchar. */
 export function onReminderTapped(open: (to: string) => void): () => void {
   if (!remindersSupported()) return () => undefined

@@ -337,7 +337,7 @@ export function PapersSection({
 }
 
 /** Hoja para elegir el documento que se vincula: los últimos, o los que encajan con la búsqueda. */
-function PaperPicker({
+export function PaperPicker({
   open,
   onClose,
   onPick,

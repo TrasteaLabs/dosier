@@ -1,10 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { IconButton } from '../../../core/ui/components'
+import { Icon } from '../../../core/ui/symbols/Icon'
 import { clampView, FIT, fitted, MAX_ZOOM, zoomAt, type Size, type View } from '../../../core/ui/zoom'
-import { labelStyle, sceneOf, shapeAt, type PlanScene } from './drawing'
+import { labelSpot, labelStyle, sceneOf, shapeAt, thingAt, thingsOf, type PlanScene, type SceneThing } from './drawing'
 import { useTextMeasure } from './textMeasure'
+import { drawThing, type Mark } from './thingDrawing'
+import { dropThing } from './thingGeometry'
 import type { Plan } from './types'
-import { dims, type NameOf } from './view'
+import { dims, type NameOf, type ThingLook } from './view'
 import './plan.css'
 
 /** Lo que tiembla un dedo al tocar. */
@@ -12,12 +15,19 @@ const SLOP = 10
 const ZOOM_STEP = 1.6
 /** Aire a cada lado del nombre, en px. */
 const LABEL_PAD = 4
+/** Lo que se perdona al tocar una marca o un mueble que se ve pequeño, en px. */
+const REACH = { mark: 22, thing: 9 }
+/** Lo que atrae el imán, en px; y en mm, entre qué valores. */
+const MAGNET = { px: 10, min: 40, max: 150 }
+/** El asidero de lo elegido nunca es más pequeño que un dedo. */
+const GRIP = 44
 
 /**
  * El dibujo de una planta. Los nombres van en HTML, encima del SVG, para que sigan la letra del sistema; el que no cabe
  * se cambia por un número, que explica la lista. Para el lector de pantalla es una imagen: lo que vale es la lista.
  *
  * Gestos: entero, un dedo desplaza la página y dos lo acercan; ya cerca, un dedo lo mueve. Los botones hacen lo mismo.
+ * Un mueble o una cosa solo se arrastra si está elegido: lleva encima un asidero que se queda con el dedo.
  */
 export function PlanStage({
   plan,
@@ -29,7 +39,11 @@ export function PlanStage({
   zoomable,
   small,
   tools,
+  looks,
+  pickedThing,
   onPick,
+  onPickThing,
+  onMoveThing,
   onNumbers,
 }: {
   plan: Plan
@@ -43,11 +57,24 @@ export function PlanStage({
   small?: boolean
   /** Botones propios de la pantalla, junto a los de acercar. */
   tools?: ReactNode
+  /** Con esto se pintan los muebles y las cosas; sin ello, solo las paredes. */
+  looks?: ThingLook
+  pickedThing?: string | null
   onPick?: (shapeId: string) => void
+  onPickThing?: (thingId: string) => void
+  /** Dónde se ha soltado lo elegido, en mm de la planta, y hasta dónde llega el imán. */
+  onMoveThing?: (thingId: string, to: Point, snap: number) => Promise<unknown>
   /** Qué número lleva cada tramo cuyo nombre no cabe con el dibujo entero. */
   onNumbers?: (numbers: Map<string, number>) => void
 }) {
   const scene = useMemo(() => sceneOf(plan, floorId, { below }), [plan, floorId, below])
+  /** Lo que se está arrastrando, sobre qué plano: en cuanto llega otro (ya guardado), deja de valer. */
+  const [drag, setDrag] = useState<{ id: string; to: Point; snap: number; plan: Plan } | null>(null)
+  const dragging = drag?.plan === plan ? drag : null
+  const shownPlan = useMemo(() => (dragging ? dropThing(plan, dragging.id, floorId, dragging.to, dragging.snap) : plan), [plan, floorId, dragging])
+  const things = useMemo(() => (looks ? thingsOf(shownPlan, floorId) : []), [looks, shownPlan, floorId])
+  /** Los nombres de las estancias esquivan los muebles donde estaban: mientras se arrastra uno, no bailan. */
+  const settled = useMemo(() => (looks ? thingsOf(plan, floorId) : []), [looks, plan, floorId])
   const stage = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState<Size>({ width: 0, height: 0 })
   const [view, setView] = useState<View>(FIT)
@@ -93,13 +120,28 @@ export function PlanStage({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando cambian
   }, [numbersKey])
 
-  const gestures = useGestures(stage, view, setView, natural, !!zoomable, (p) => {
-    if (!scene || !onPick) return
-    const px = (fit.width * view.scale) / natural.width
-    const left = (size.width - fit.width * view.scale) / 2 + view.x
-    const top = (size.height - fit.height * view.scale) / 2 + view.y
-    const id = shapeAt(scene, scene.frame.x + (p.x + size.width / 2 - left) / px, scene.frame.y + (p.y + size.height / 2 - top) / px)
-    if (id) onPick(id)
+  /** Px por milímetro, tal como se ve ahora. */
+  const px = (fit.width * view.scale) / natural.width
+  const held = things.find((t) => t.id === pickedThing)
+  const gestures = useGestures(stage, view, setView, natural, !!zoomable, {
+    onTap: (p) => {
+      if (!scene) return
+      const x = scene.frame.x + (p.x - view.x + (fit.width * view.scale) / 2) / px
+      const y = scene.frame.y + (p.y - view.y + (fit.height * view.scale) / 2) / px
+      const thing = onPickThing && thingAt(things, x, y, { mark: REACH.mark / px, thing: REACH.thing / px })
+      if (thing) return onPickThing(thing)
+      const id = shapeAt(scene, x, y)
+      if (id) onPick?.(id)
+    },
+    grab: () => (held && onMoveThing ? { x: held.x, y: held.y } : null),
+    onDrag: (from, by) => setDrag({ id: held?.id ?? pickedThing!, to: { x: from.x + by.x / px, y: from.y + by.y / px }, snap: Math.min(MAGNET.max, Math.max(MAGNET.min, MAGNET.px / px)), plan }),
+    onDrop: () => {
+      if (!dragging) return
+      // Sin moverse de su sitio no hay nada que guardar. Si falla, vuelve a donde estaba.
+      if (shownPlan === plan) return setDrag(null)
+      void onMoveThing!(dragging.id, dragging.to, dragging.snap).catch(() => setDrag(null))
+    },
+    onDragCancel: () => setDrag(null),
   })
 
   if (!scene) return null
@@ -108,6 +150,19 @@ export function PlanStage({
   const height = fit.height * view.scale
   const shown = styles(view.scale)
   const pct = (n: number, of: number) => `${(n / of) * 100}%`
+  const place = (r: { x: number; y: number; width: number; depth: number }) => ({ left: pct(r.x - frame.x, frame.width), top: pct(r.y - frame.y, frame.depth), width: pct(r.width, frame.width), height: pct(r.depth, frame.depth) })
+  const boxes = settled.map((t) => t.box)
+  /** El nombre de una estancia, apartado de los muebles si puede. */
+  const spotOf = (l: PlanScene['labels'][number], style: string, t: { name: string; dims: string }) => {
+    const text =
+      style === 'number'
+        ? { width: 2 * measure.line.name, height: 2 * measure.line.name }
+        : { width: Math.max(measure.name(t.name), style === 'full' ? measure.dims(t.dims) : 0), height: measure.line.name + (style === 'full' ? measure.line.dims : 0) }
+    return labelSpot(l, { width: (text.width + 2 * LABEL_PAD) / px, depth: text.height / px }, boxes)
+  }
+  /** En qué estancia caería si no es la suya: se enciende mientras se arrastra. */
+  const target = dragging && shownPlan.things.find((t) => t.id === dragging.id)?.shapeId
+  const lit = target && target !== plan.things.find((t) => t.id === dragging.id)?.shapeId ? target : (picked ?? null)
 
   return (
     <div className={`plan-stage${small ? ' plan-stage--small' : ''}`}>
@@ -127,15 +182,17 @@ export function PlanStage({
             aria-hidden
             style={{ width, height, transform: `translate(${(size.width - width) / 2 + view.x}px, ${(size.height - height) / 2 + view.y}px)` }}
           >
-            <Drawing scene={scene} picked={picked ?? null} />
+            <Drawing scene={scene} picked={lit} />
+            {things.length > 0 && <Things frame={frame} things={things} picked={pickedThing ?? null} />}
             {scene.labels.map((l) => {
               const style = shown.get(l.id)!
               const t = texts.get(l.id)!
+              const spot = spotOf(l, style, t)
               return (
                 <span
                   key={l.id}
-                  className={`plan-label plan-label--${l.kind}${picked === l.id ? ' plan-label--picked' : ''}`}
-                  style={{ left: pct(l.x - frame.x, frame.width), top: pct(l.y - frame.y, frame.depth), width: pct(l.width, frame.width), height: pct(l.depth, frame.depth) }}
+                  className={`plan-label plan-label--${l.kind}${lit === l.id ? ' plan-label--picked' : ''}${spot.over ? ' plan-label--over' : ''}`}
+                  style={place({ x: spot.x - l.width / 2, y: spot.y - l.depth / 2, width: l.width, depth: l.depth })}
                 >
                   {style === 'number' ? (
                     <span className="plan-number">{numbers.get(l.id) ?? '·'}</span>
@@ -148,6 +205,29 @@ export function PlanStage({
                 </span>
               )
             })}
+            {looks && things.map((t) => {
+              const thing = shownPlan.things.find((x) => x.id === t.id)!
+              const state = t.id === pickedThing ? ' is-picked' : ''
+              if (t.width === null)
+                return (
+                  <span key={t.id} className={`plan-mark${state}`} style={{ left: pct(t.x - frame.x, frame.width), top: pct(t.y - frame.y, frame.depth) }}>
+                    <Icon name={looks.iconOf(thing)} size="s" />
+                  </span>
+                )
+              const name = looks.nameOf(thing)
+              if (measure.dims(name) > t.box.width * px - 2 * LABEL_PAD || measure.line.dims > t.box.depth * px - LABEL_PAD) return null
+              return (
+                <span key={t.id} className={`plan-thing-name${state}`} style={place(t.box)}>
+                  <span>{name}</span>
+                </span>
+              )
+            })}
+            {held && onMoveThing && (
+              <span
+                className="plan-grip"
+                style={{ left: pct(held.x - frame.x, frame.width), top: pct(held.y - frame.y, frame.depth), width: Math.max(GRIP, held.box.width * px), height: Math.max(GRIP, held.box.depth * px) }}
+              />
+            )}
           </div>
         )}
       </div>
@@ -163,7 +243,7 @@ export function PlanStage({
   )
 }
 
-function Drawing({ scene, picked }: { scene: PlanScene; picked: string | null }) {
+const Drawing = memo(function Drawing({ scene, picked }: { scene: PlanScene; picked: string | null }) {
   const { frame } = scene
   const box = (r: { x: number; y: number; width: number; depth: number }) => ({ x: r.x, y: r.y, width: r.width, height: r.depth })
   return (
@@ -193,20 +273,51 @@ function Drawing({ scene, picked }: { scene: PlanScene; picked: string | null })
       ))}
     </svg>
   )
+})
+
+/** Los muebles. Las marcas van aparte, en HTML: miden lo mismo de cerca que de lejos. */
+const Things = memo(function Things({ frame, things, picked }: { frame: PlanScene['frame']; things: SceneThing[]; picked: string | null }) {
+  return (
+    <svg className="plan-drawing" viewBox={`${frame.x} ${frame.y} ${frame.width} ${frame.depth}`} aria-hidden>
+      {things.map((t) => t.width !== null && <Thing key={t.id} thing={t} picked={t.id === picked} />)}
+    </svg>
+  )
+})
+
+function Thing({ thing: { type, x, y, width, depth, rotation }, picked }: { thing: SceneThing; picked: boolean }) {
+  const marks = useMemo(() => drawThing(type, width!, depth!), [type, width, depth])
+  return (
+    <g className={`plan-thing${type === 'rug' ? ' plan-thing--rug' : ''}${picked ? ' plan-thing--picked' : ''}`} transform={`translate(${x} ${y}) rotate(${rotation}) translate(${-width! / 2} ${-depth! / 2})`}>
+      {marks.map((m, i) => (
+        <Stroke key={i} mark={m} />
+      ))}
+      {picked && <rect className="plan-thing__ring" x={0} y={0} width={width!} height={depth!} />}
+    </g>
+  )
+}
+
+function Stroke({ mark }: { mark: Mark }) {
+  if (mark.as === 'line') return <line x1={mark.x1} y1={mark.y1} x2={mark.x2} y2={mark.y2} />
+  const cls = mark.solid ? 'plan-thing__body' : undefined
+  if (mark.as === 'ellipse') return <ellipse className={cls} cx={mark.cx} cy={mark.cy} rx={mark.rx} ry={mark.ry} />
+  return <rect className={cls} x={mark.x} y={mark.y} width={mark.width} height={mark.height} rx={mark.rx} />
 }
 
 type Point = { x: number; y: number }
 
-function useGestures(
-  stage: React.RefObject<HTMLDivElement | null>,
-  view: View,
-  setView: (v: View) => void,
-  natural: Size,
-  zoomable: boolean,
-  onTap: (p: Point) => void,
-) {
+interface Gestures {
+  onTap: (p: Point) => void
+  /** Desde dónde se arrastra lo elegido (su centro, en mm), o null si no hay nada que arrastrar. */
+  grab: () => Point | null
+  /** `by`, lo que se ha movido el dedo, en px. */
+  onDrag: (from: Point, by: Point) => void
+  onDrop: () => void
+  onDragCancel: () => void
+}
+
+function useGestures(stage: React.RefObject<HTMLDivElement | null>, view: View, setView: (v: View) => void, natural: Size, zoomable: boolean, on: Gestures) {
   const fingers = useRef(new Map<number, Point>())
-  const start = useRef<{ at: Point; moved: boolean }>({ at: { x: 0, y: 0 }, moved: true })
+  const start = useRef<{ at: Point; moved: boolean; grabbed: Point | null }>({ at: { x: 0, y: 0 }, moved: true, grabbed: null })
   /** Entre dos movimientos seguidos la pantalla puede no haberse pintado: se parte de lo último pedido. */
   const latest = useRef(view)
   useLayoutEffect(() => {
@@ -243,8 +354,12 @@ function useGestures(
     onPointerDown(e: React.PointerEvent) {
       const p = at(e)
       fingers.current.set(e.pointerId, p)
-      start.current = { at: p, moved: fingers.current.size > 1 }
-      if (zoomable && (fingers.current.size > 1 || latest.current.scale > 1)) e.currentTarget.setPointerCapture(e.pointerId)
+      const second = fingers.current.size > 1
+      // Con el segundo dedo se deja de arrastrar: dos dedos siempre acercan.
+      if (start.current.grabbed && second) on.onDragCancel()
+      const grabbed = !second && (e.target as Element).classList.contains('plan-grip') ? on.grab() : null
+      start.current = { at: p, moved: second, grabbed }
+      if (grabbed || (zoomable && (fingers.current.size > 1 || latest.current.scale > 1))) e.currentTarget.setPointerCapture(e.pointerId)
     },
     onPointerMove(e: React.PointerEvent) {
       const was = fingers.current.get(e.pointerId)
@@ -253,6 +368,10 @@ function useGestures(
       const before = [...fingers.current.values()]
       fingers.current.set(e.pointerId, now)
       if (Math.hypot(now.x - start.current.at.x, now.y - start.current.at.y) > SLOP) start.current.moved = true
+      if (start.current.grabbed) {
+        if (start.current.moved) on.onDrag(start.current.grabbed, { x: now.x - start.current.at.x, y: now.y - start.current.at.y })
+        return
+      }
       if (!zoomable) return
       const v = latest.current
       if (before.length === 1) {
@@ -266,14 +385,17 @@ function useGestures(
     },
     onPointerUp(e: React.PointerEvent) {
       fingers.current.delete(e.pointerId)
+      if (start.current.grabbed && start.current.moved) on.onDrop()
+      start.current.grabbed = null
     },
     // Con el clic y no al levantar el dedo: en Android el clic llega después, y cerraría la hoja recién abierta.
     onClick(e: React.MouseEvent) {
-      if (!start.current.moved) onTap(at(e))
+      if (!start.current.moved) on.onTap(at(e))
     },
     onPointerCancel(e: React.PointerEvent) {
       fingers.current.delete(e.pointerId)
-      start.current.moved = true
+      if (start.current.grabbed) on.onDragCancel()
+      start.current = { ...start.current, moved: true, grabbed: null }
     },
   }
 }

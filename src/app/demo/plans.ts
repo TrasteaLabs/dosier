@@ -1,5 +1,6 @@
 import { adjustScale, flipPlan, rotatePlan } from '../../modules/home/plan/geometry'
-import { floor, opening, SAMPLE, shape } from '../../modules/home/plan/samples'
+import { floor, FURNISHED, opening, SAMPLE, shape, thing } from '../../modules/home/plan/samples'
+import { THING_KINDS } from '../../modules/home/plan/things'
 import type { Plan } from '../../modules/home/plan/types'
 
 const LONG: Plan = {
@@ -27,9 +28,30 @@ const BROKEN: Plan = {
   openings: [{ id: 'd', shapeId: 'Baño', side: 'bottom', kind: 'door', offset: 1500, width: 800, height: 2030, sill: 0, source: 'measured' }],
   things: [],
 }
+/** El catálogo entero: cada tipo en una estancia, en sus cuatro giros. */
+const CATALOG: Plan = {
+  floors: [floor('k', 0, { name: 'Catálogo' })],
+  shapes: THING_KINDS.map((k, i) => shape(k.name, 'k', [(i % 4) * 5100, Math.floor(i / 4) * 5100, 5000, 5000])),
+  openings: [],
+  things: THING_KINDS.flatMap((k) =>
+    ([0, 90, 180, 270] as const).map((rotation, i) => thing(`${k.id}${i}`, k.name, [i % 2 ? 3700 : 1200, i < 2 ? 1200 : 3700, k.width, k.depth], { type: k.id, rotation })),
+  ),
+}
+/** Más muebles de los que caben, con nombres largos y marcas pegadas. */
+const CROWDED: Plan = {
+  ...FURNISHED,
+  things: [
+    ...FURNISHED.things,
+    ...Array.from({ length: 12 }, (_, i) => thing(`c${i}`, 'Aseo', [200 + (i % 4) * 420, 300 + Math.floor(i / 4) * 450, i % 3 ? null : 400, i % 3 ? null : 350], { label: `Mueble con un nombre que no cabe ${i}` })),
+    thing('enorme', 'Escalera', [1000, 1200, 3000, 1200], { type: 'wardrobe' }),
+  ],
+}
 /** Una por estado: las usan la demo del plano y la de la maqueta. */
 export const PLANS: Record<string, Plan> = {
   normal: SAMPLE,
+  amueblado: FURNISHED,
+  catálogo: CATALOG,
+  apretado: CROWDED,
   volteado: flipPlan(SAMPLE),
   girado: rotatePlan(SAMPLE),
   escala: adjustScale({ ...LONG, shapes: LONG.shapes.map((s) => ({ ...s, widthSource: 'estimated' })) }, { shapeId: LONG.shapes[0].id, axis: 'width', real: 2000 }),

@@ -50,7 +50,7 @@ export function PlanScreen() {
 type SheetKind = 'measure' | 'piece' | 'place' | 'move' | 'room' | 'floor' | 'newFloor' | 'correct' | 'opening' | 'unchecked' | 'scale'
 
 export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data: PlanData; menu?: boolean; onMenuClose?: () => void }) {
-  const { plan, locations, counts, nameOf } = data
+  const { plan, locations, counts, nameOf, looks } = data
   const [params] = useSearchParams()
   // Se llega a una estancia por su habitación o, al volver de la maqueta, por su tramo.
   const [handed] = useState(handedToPlan)
@@ -176,6 +176,8 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
 
   const under = floorBelow(plan.floors, floor)
   const hasBelow = !!under && placedOn(plan.shapes, under.id).length > 0
+  const here = new Set(plan.shapes.filter((s) => s.floorId === floor.id && isPlaced(s)).map((s) => s.id))
+  const hasThings = plan.things.some((t) => t.shapeId && here.has(t.shapeId))
   const placed = rooms.filter((r) => r.shapes.some(isPlaced))
   const loose = rooms.flatMap((r) => r.shapes.filter((s) => !isPlaced(s)))
   const levels = plan.floors.map((f) => f.level)
@@ -184,7 +186,7 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
   const between = Array.from({ length: up - down - 1 }, (_, i) => up - 1 - i).filter((l) => !levels.includes(l))
 
   const found = [
-    ...issuesOf(plan, nameOf),
+    ...issuesOf(plan, nameOf, looks.nameOf),
     ...plan.shapes.filter((s) => isOrphan(s, locations)).map((s) => ({ key: `orphan:${s.id}`, floorId: s.floorId, shapeId: s.id, text: 'Una estancia se ha quedado sin habitación' })),
   ]
   const todo = unchecked(plan, floor.id, nameOf)
@@ -224,13 +226,17 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
         picked={picked}
         below={prefs.below}
         zoomable
+        looks={prefs.things ? looks : undefined}
         tools={
-          hasBelow && (
-            <button type="button" className={`chip plan-stage__below${prefs.below ? ' chip--selected' : ''}`} aria-pressed={prefs.below} onClick={() => setPrefs({ below: !prefs.below })}>
-              <Icon name="layers" size="s" filled={prefs.below} />
-              La de abajo
-            </button>
-          )
+          <>
+            {hasBelow && (
+              <button type="button" className={`chip plan-stage__below${prefs.below ? ' chip--selected' : ''}`} aria-pressed={prefs.below} onClick={() => setPrefs({ below: !prefs.below })}>
+                <Icon name="layers" size="s" filled={prefs.below} />
+                La de abajo
+              </button>
+            )}
+            {hasThings && <IconButton icon="chair" label="Muebles y cosas" variant={prefs.things ? 'tonal' : 'standard'} aria-pressed={prefs.things} onClick={() => setPrefs({ things: !prefs.things })} />}
+          </>
         }
         onPick={(id) => show('room', id)}
         onNumbers={setNumbers}

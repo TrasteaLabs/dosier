@@ -1,8 +1,11 @@
 import type { IconName } from '../../../core/ui/symbols/Icon'
 import { iconFor } from '../../../core/ui/icons'
-import type { Location } from '../../inventory/repo'
+import { displayName } from '../../../core/format'
+import type { Category, Item, Location } from '../../inventory/repo'
 import { innerArea } from './geometry'
-import type { Plan, Shape, Side } from './types'
+import { thingLabel } from './issues'
+import { kindOf } from './things'
+import type { Plan, PlanThing, Shape, Side } from './types'
 import { area, marked, spoken } from './units'
 
 /** Cómo se llama y se cuenta cada estancia en las pantallas del plano. */
@@ -17,6 +20,29 @@ export function namer(locations: Location[]): NameOf {
   const names = new Map(locations.map((l) => [l.id, l.name]))
   return (s) => (s.locationId ? (names.get(s.locationId) ?? ORPHAN) : (s.label ?? (s.kind === 'stairs' ? 'Escalera' : s.kind === 'outdoor' ? 'Exterior' : 'Sin nombre')))
 }
+
+/** Cómo se llama y qué icono lleva cada mueble o cosa. Una cosa guardada lleva los suyos; con tamaño, el de su tipo. */
+export interface ThingLook {
+  nameOf: (t: PlanThing) => string
+  iconOf: (t: PlanThing) => IconName
+}
+export function thingLooks(items: Item[], categories: Category[]): ThingLook {
+  const byId = new Map(items.map((i) => [i.id, i]))
+  const icons = new Map(categories.map((c) => [c.id, iconFor(c.icon)]))
+  const itemOf = (t: PlanThing) => (t.itemId ? byId.get(t.itemId) : undefined)
+  return {
+    nameOf: (t) => {
+      const item = itemOf(t)
+      return item ? displayName(item.name, item.createdAt) : thingLabel(t)
+    },
+    iconOf: (t) => {
+      const item = itemOf(t)
+      return item && t.width === null ? itemIcon(item, icons) : kindOf(t.type).icon
+    },
+  }
+}
+/** El de su categoría, como en su ficha. */
+export const itemIcon = (item: Item, icons: Map<string, IconName>): IconName => (item.categoryId && icons.get(item.categoryId)) || 'package_2'
 
 /** Estaba en una habitación que se quitó en Ajustes. */
 export const isOrphan = (s: Shape, locations: Location[]) => !!s.locationId && !locations.some((l) => l.id === s.locationId)
@@ -58,6 +84,8 @@ export interface PlanPrefs {
   below: boolean
   /** En 3D, todas las plantas a la vez. */
   whole: boolean
+  /** Los muebles y las cosas, a la vista. */
+  things: boolean
 }
 const KEY = 'dosier.plano'
 
@@ -69,9 +97,9 @@ export const handedToPlan = () => handed
 export function loadPlanPrefs(storage: Pick<Storage, 'getItem'> = localStorage): PlanPrefs {
   try {
     const raw = JSON.parse(storage.getItem(KEY) ?? '{}') as Partial<PlanPrefs>
-    return { level: Number.isInteger(raw.level) ? raw.level! : 0, below: raw.below === true, whole: raw.whole === true }
+    return { level: Number.isInteger(raw.level) ? raw.level! : 0, below: raw.below === true, whole: raw.whole === true, things: raw.things !== false }
   } catch {
-    return { level: 0, below: false, whole: false }
+    return { level: 0, below: false, whole: false, things: true }
   }
 }
 

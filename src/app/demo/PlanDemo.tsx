@@ -1,12 +1,17 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { Chip } from '../../core/ui/components'
 import { PlanBody } from '../../modules/home/plan/PlanScreen'
-import { namer } from '../../modules/home/plan/view'
+import { planData } from '../../modules/home/plan/usePlan'
 import { PLANS } from './plans'
 
-/** El plano de la casa en cada estado, con casas inventadas. */
+// Una vez cada uno: como en la app, los datos no cambian mientras nadie los toque.
+const DATA = Object.fromEntries(Object.entries(PLANS).map(([k, plan]) => [k, planData({ plan })]))
+
+/** El plano de la casa en cada estado, con casas inventadas. `?estado=` abre uno. */
 export function PlanDemo() {
-  const [state, setState] = useState('normal')
+  const asked = useSearchParams()[0].get('estado')
+  const [state, setState] = useState(asked && asked in PLANS ? asked : 'normal')
   return (
     <section aria-label="Plano">
       <div className="chip-row">
@@ -16,7 +21,7 @@ export function PlanDemo() {
           </Chip>
         ))}
       </div>
-      <PlanBody key={state} data={{ plan: PLANS[state], locations: [], counts: new Map(), previous: null, nameOf: namer([]) }} />
+      <PlanBody key={state} data={DATA[state]} />
     </section>
   )
 }

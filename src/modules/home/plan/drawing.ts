@@ -1,5 +1,6 @@
-import { boundsOf, floorBelow, floorOffsets, horizontal, placedOn, roomsOf, type Rect } from './geometry.ts'
-import { USUAL, type Opening, type PlacedShape, type Plan, type ShapeKind, type Side } from './types.ts'
+import { boundsOf, floorBelow, floorOffsets, footprint, horizontal, placedOn, roomsOf, type Rect } from './geometry.ts'
+import { isFlat } from './things.ts'
+import { isPut, isSized, USUAL, type Opening, type PlacedShape, type Plan, type Rotation, type ShapeKind, type Side } from './types.ts'
 import { wallAt, wallsOf } from './walls.ts'
 
 /** Lo que hay que dibujar de una planta, en milímetros y ya en orden. Sin pantalla: lo pinta PlanStage.tsx. */
@@ -14,6 +15,20 @@ export interface PlanScene {
   openings: (Rect & { id: string; kind: Opening['kind']; leaf: Line })[]
   /** Una etiqueta por estancia, en su tramo más grande. */
   labels: (Rect & { id: string; kind: ShapeKind })[]
+}
+
+export interface SceneThing {
+  id: string
+  type: string
+  /** Su centro. */
+  x: number
+  y: number
+  /** Sin girar. Vacías las dos, una marca. */
+  width: number | null
+  depth: number | null
+  rotation: Rotation
+  /** Lo que ocupa, ya girada. */
+  box: Rect
 }
 
 export interface Line {
@@ -94,6 +109,22 @@ export function sceneOf(plan: Plan, floorId: string, { below = false } = {}): Pl
   }
 }
 
+/** Los muebles y las cosas de una planta, en el orden en que se pintan: las alfombras debajo y las marcas encima. */
+export function thingsOf(plan: Plan, floorId: string): SceneThing[] {
+  const shapes = new Map(placedOn(plan.shapes, floorId).map((s) => [s.id, s]))
+  const out = plan.things.flatMap((t): SceneThing[] => {
+    const s = isPut(t) && shapes.get(t.shapeId)
+    if (!s) return []
+    const [x, y] = [s.x + t.x!, s.y + t.y!]
+    const { width, depth } = footprint(t)
+    const sized = isSized(t)
+    return [{ id: t.id, type: t.type, x, y, width: sized ? t.width : null, depth: sized ? t.depth : null, rotation: t.rotation, box: { x: x - width / 2, y: y - depth / 2, width, depth } }]
+  })
+  const rank = (t: SceneThing) => (t.width === null ? 2 : isFlat(t.type) ? 0 : 1)
+  const size = (t: SceneThing) => t.box.width * t.box.depth
+  return out.sort((a, b) => rank(a) - rank(b) || size(b) - size(a))
+}
+
 /** Las estancias de la planta de abajo, corridas para que la escalera coincida. */
 function ghostOf(plan: Plan, floorId: string): Rect[] {
   const floor = plan.floors.find((f) => f.id === floorId)
@@ -108,7 +139,47 @@ function ghostOf(plan: Plan, floorId: string): Rect[] {
 export const shapeAt = (scene: PlanScene, x: number, y: number): string | null =>
   scene.rooms.findLast((r) => x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.depth)?.id ?? null
 
+/**
+ * Qué cosa hay bajo el dedo. Primero las marcas, que son un punto; luego lo más pequeño de lo que se toca de lleno, y si no
+ * lo que quede a menos de `reach` (una silla, vista de lejos, es más pequeña que un dedo). Una alfombra solo de lleno.
+ */
+export function thingAt(things: SceneThing[], x: number, y: number, reach: { mark: number; thing: number }): string | null {
+  const far = (t: SceneThing) => Math.hypot(Math.max(t.box.x - x, 0, x - t.box.x - t.box.width), Math.max(t.box.y - y, 0, y - t.box.y - t.box.depth))
+  const nearest = (list: { id: string; d: number }[]) => list.sort((a, b) => a.d - b.d)[0]?.id ?? null
+  const mark = nearest(things.filter((t) => t.width === null).map((t) => ({ id: t.id, d: Math.hypot(t.x - x, t.y - y) })).filter((t) => t.d <= reach.mark))
+  if (mark) return mark
+  const sized = things.filter((t) => t.width !== null)
+  // Van de mayor a menor y las alfombras primero: la última es la de más arriba.
+  const hit = sized.findLast((t) => far(t) === 0)
+  if (hit && !isFlat(hit.type)) return hit.id
+  return nearest(sized.filter((t) => !isFlat(t.type)).map((t) => ({ id: t.id, d: far(t) })).filter((t) => t.d <= reach.thing)) ?? hit?.id ?? null
+}
+
 /* ─────────── Etiquetas ─────────── */
+
+/** Dónde poner el nombre de una estancia para que no caiga sobre un mueble: lo más al centro que se pueda. */
+export function labelSpot(room: Rect, text: { width: number; depth: number }, things: Rect[]): { x: number; y: number; over: boolean } {
+  const center = { x: room.x + room.width / 2, y: room.y + room.depth / 2 }
+  const here = things.filter((t) => t.x < room.x + room.width && t.x + t.width > room.x && t.y < room.y + room.depth && t.y + t.depth > room.y)
+  const covered = (x: number, y: number) =>
+    here.reduce((n, t) => {
+      const w = Math.min(x + text.width / 2, t.x + t.width) - Math.max(x - text.width / 2, t.x)
+      const d = Math.min(y + text.depth / 2, t.y + t.depth) - Math.max(y - text.depth / 2, t.y)
+      return w > 0 && d > 0 ? n + w * d : n
+    }, 0)
+  let best = { ...center, area: covered(center.x, center.y), far: 0 }
+  const [dx, dy] = [Math.max(0, room.width - text.width) / 2, Math.max(0, room.depth - text.depth) / 2]
+  const STEPS = 6
+  if (best.area)
+    for (let i = -STEPS; i <= STEPS; i++)
+      for (let j = -STEPS; j <= STEPS; j++) {
+        const [x, y] = [center.x + (dx * i) / STEPS, center.y + (dy * j) / STEPS]
+        const area = covered(x, y)
+        const far = Math.hypot(x - center.x, y - center.y)
+        if (area < best.area || (area === best.area && far < best.far)) best = { x, y, area, far }
+      }
+  return { x: best.x, y: best.y, over: best.area > 0 }
+}
 
 export type LabelStyle = 'full' | 'name' | 'number'
 

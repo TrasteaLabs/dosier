@@ -3,9 +3,10 @@
 Actualizado: 2026-12-23
 
 ## Encargo en curso
-010-el-plano-vivo · fase: revisión · [plan](docs/encargos/010-el-plano-vivo/plan.md)
+010-el-plano-vivo · fase: entregado
 
 ## Hecho
+- **010 · El plano vivo** (0.12.0, en beta): muebles y cosas guardadas en el plano, que se arrastran a su sitio, se giran y se miden; de la ficha de una cosa al plano y al revés; van en la copia y en el fichero del plano. Decisión [0023](docs/decisiones/0023-muebles-y-cosas-en-el-plano.md). [Entrega](docs/encargos/010-el-plano-vivo/entrega.md). Vuelta atrás: etiqueta `antes-010`.
 - **009 · La casa en 3D** (0.11.0, en beta): «Ver en 3D» en el plano levanta una maqueta sin techo, por plantas o entera, que se gira con el dedo; al tocar una estancia salen sus medidas. No guarda nada nuevo. Arregla que tocar una estancia en el dibujo del plano no abriera su hoja. Decisión [0022](docs/decisiones/0022-la-casa-en-3d.md). [Entrega](docs/encargos/009-la-casa-en-3d/entrega.md). Vuelta atrás: etiqueta `antes-009`.
 - **008 · El plano de la casa** (0.10.0, en beta): plano por plantas en Casa, midiendo y juntando con toques o trayendo un fichero; de dónde sale cada medida y «Por comprobar»; receta para hacerlo en el ordenador en `docs/plano/`. Decisión [0021](docs/decisiones/0021-el-plano-de-la-casa.md). [Entrega](docs/encargos/008-el-plano/entrega.md). Vuelta atrás: etiqueta `antes-008`.
 - **007 · El seguro** (0.9.0, en beta): bloque «Seguro» año a año en cada vehículo, con «Renovar», su papel y los años anteriores; el próximo aviso y uno de prueba en Ajustes › Avisos; de avería a reparación; iconos y textos enteros con la letra grande. El gasto de cada año del historial cuenta el seguro (arreglo 1; vuelta atrás: `antes-007-arreglo-1`). Decisión [0020](docs/decisiones/0020-el-seguro-ano-a-ano.md). [Entrega](docs/encargos/007-el-seguro/entrega.md). Vuelta atrás: etiqueta `antes-007`.
@@ -22,17 +23,18 @@ Actualizado: 2026-12-23
 - [sofá] ¿Has hecho ya la primera copia, en Ajustes › Copia de seguridad › «Crear copia y guardarla»? · Hecha / Algo falla · recomiendo hacerla antes de actualizar · 005 · 2026-12-22
 - [sofá] ¿Va bien el seguro en el móvil? Da de alta el de un vehículo, renuévalo con su papel y envía el aviso de prueba en Ajustes › Avisos · Sí / Algo falla · 007 · 2026-12-23
 - [sofá] ¿Funcionan en el móvil el escáner, una foto HEIC de la galería, los avisos de cada día y enviar un papel por mensajería? El emulador no los puede probar del todo · Sí / Algo falla · 006 · 2026-12-23
-- [sofá] ¿Publicamos la 0.11.0 como versión estable? Lleva también lo de la 0.7.0 a la 0.10.0 · Sí, tras la copia y unos días de uso / Esperar · recomiendo Sí, tras la copia y unos días de uso · 009 · 2026-12-23
+- [sofá] ¿Publicamos la 0.12.0 como versión estable? Lleva también lo de la 0.7.0 a la 0.11.0 · Sí, tras la copia y unos días de uso / Esperar · recomiendo Sí, tras la copia y unos días de uso · 010 · 2026-12-23
 - [sofá] ¿Rehacemos las capturas de Dosier en la web de Trastea Labs? Las de ahora son de antes de la 0.8.0 · Sí, al publicar la estable / Dejarlas · recomiendo Sí, al publicar la estable · 006 · 2026-12-23
 - [sofá] ¿Te basta con colocar las estancias a toques? Mide y coloca dos o tres en Casa › Plano de la casa · Me basta / Prefiero arrastrarlas / Algo falla · recomiendo probarlo con tres antes de decidir · 008 · 2026-12-23
 - [pc] ¿Hacemos el plano de tu casa en el ordenador con la receta, a partir de tus medidas? · Sí, dicto las medidas / Lo hago en el móvil / No · recomiendo Sí, dicto las medidas · 008 · 2026-12-23
 - [sofá] ¿Se mueve con soltura y se entiende la casa en 3D? Con alguna estancia colocada, Casa › Plano de la casa › Ver en 3D, y gírala con el dedo · Sí / Va a tirones / No se entiende · 009 · 2026-12-23
+- [sofá] ¿Va bien arrastrar con el dedo en el plano? Coloca los muebles de una habitación y marca dos o tres cosas, en Casa › Plano de la casa › una estancia › «Añadir aquí» · Sí / Se resiste / Algo falla · recomiendo probarlo con una habitación · 010 · 2026-12-23
 
 ## Siguiente
-- Al entregarse el 010, el 011: los muebles en el 3D, ya aprobado ([plan](docs/encargos/011-los-muebles-en-3d/plan.md)).
+- El 011, los muebles en el 3D, ya aprobado ([plan](docs/encargos/011-los-muebles-en-3d/plan.md)).
 - Después: Drive (0010) e IA (0011), ya con internet.
 - Retoques menores de las entregas 001 y 002 sin hacer: Deshacer desde la persona y dos Esc con hojas apiladas.
-- Lo menor que dejaron la 005, la 006, la 007, la 008 y la 009 está en el «Para más adelante» de sus entregas.
+- Lo menor que dejaron la 005, la 006, la 007, la 008, la 009 y la 010 está en el «Para más adelante» de sus entregas.
 - Idea de la revisión del 22/12/2026, sin aprobar: nombres legibles dentro del `.zip` de la copia.
 
 ## Decisiones y por qué
@@ -44,7 +46,8 @@ Actualizado: 2026-12-23
 - El plano se corrige solo con `resizeShape` (`geometry.ts`) y sus paredes salen solo de `walls.ts`. Al tocar el empuje, probar a corregir varias estancias seguidas y en distinto orden.
 - La casa en 3D sale de `model3d.ts`, sin three, y solo `home/plan/three/` lo importa. Al tocar las paredes, pasar sus casas al azar.
 - Lo que se abre al tocar un dibujo va con `click`, no al levantar el dedo: en Android el clic llega después y cierra la hoja recién abierta.
-- La migración 1 de Casa ya está publicada en beta: no se edita. Lo que falte va en la 2, con su versión de copia.
+- Las migraciones 1 y 2 de Casa ya están publicadas en beta: no se editan. Lo que falte va en la 3, con su versión de copia.
+- Una cosa guardada puede tener varias filas en `home_plan_things`, una por cada plano en que estuvo. Se ve la última tocada (`loadThings`). Al tocar traer, quitar o recuperar plantas, pasar los tests de `repo.test.ts` y probar secuencias al azar.
 - El orden de los papeles es `core_attachments.position` (migración 5 del núcleo). A 0, el de llegada. Al montar bases antiguas en tests, `addOldAttachment`.
 - Cada versión necesita su `docs/novedades/X.Y.Z.md`: el `check` lo exige y las notas de GitHub salen de ahí.
 - Los `.zip` a medias de la copia van a la carpeta `a-medias` de la app, no a la caché, que Android vacía si falta sitio.

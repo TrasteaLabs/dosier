@@ -4,7 +4,7 @@ import { FROM, modelOf, splitAt, unplacedRooms, type Box, type HouseModel, type 
 import { floor, opening, SAMPLE, shape } from './samples'
 import { SIDES, USUAL, type Plan, type Side } from './types'
 
-const plan = (shapes: Plan['shapes'], openings: Plan['openings'] = [], floors = [floor('f0')]): Plan => ({ floors, shapes, openings })
+const plan = (shapes: Plan['shapes'], openings: Plan['openings'] = [], floors = [floor('f0')]): Plan => ({ floors, shapes, openings, things: [] })
 const of = (m: HouseModel, kind: PieceKind) => m.pieces.filter((p) => p.kind === kind)
 const volume = (list: Box[]) => list.reduce((n, p) => n + p.width * p.height * p.depth, 0)
 const box = ({ x, y, z, width, height, depth }: Box) => [x, y, z, width, height, depth]
@@ -251,7 +251,7 @@ function house(seed: number): Plan {
       const kind = (['door', 'window', 'gap'] as const)[int(0, 2)]
       openings.push(opening(`${s.id}-o${i}`, s.id, SIDES[int(0, 3)], int(-2, 25) * 100, int(4, 20) * 100, { kind, sill: kind === 'window' ? 900 : 0, height: int(9, 24) * 100 }))
     }
-  return { floors, shapes, openings }
+  return { floors, shapes, openings, things: [] }
 }
 
 describe('casas al azar', () => {

@@ -111,7 +111,7 @@ export function readPlanFile(text: string, newId: () => string = () => crypto.ra
 
   const c = new Checker()
   c.object(data, 'Fichero', ['format', 'version', 'floors', 'notes'])
-  const plan: Plan = { floors: [], shapes: [], openings: [] }
+  const plan: Plan = { floors: [], shapes: [], openings: [], things: [] }
   const rooms: FileRoom[] = []
   /** Planta → `key` → sus tramos. */
   const byKey = new Map<string, Map<string, { kind: ShapeKind; pieces: string[] }>>()
@@ -321,5 +321,6 @@ export function withoutMeasured(plan: Plan): Plan {
     floors: plan.floors.map((f) => ({ ...f, heightSource: down(f.heightSource) })),
     shapes: plan.shapes.map((s) => ({ ...s, widthSource: down(s.widthSource), depthSource: down(s.depthSource), heightSource: down(s.heightSource), positionSource: down(s.positionSource) })),
     openings: plan.openings.map((o) => ({ ...o, source: down(o.source) })),
+    things: plan.things.map((t) => ({ ...t, sizeSource: down(t.sizeSource), positionSource: down(t.positionSource) })),
   }
 }

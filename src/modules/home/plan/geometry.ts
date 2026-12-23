@@ -1,4 +1,4 @@
-import { isPlaced, LIMITS, roomKey, USUAL, type Floor, type Opening, type PlacedShape, type Plan, type Shape, type Side } from './types.ts'
+import { isPlaced, isPut, isSized, LIMITS, roomKey, USUAL, type Floor, type Opening, type PlacedShape, type Plan, type PlanThing, type Rotation, type Shape, type Side } from './types.ts'
 
 /**
  * Las cuentas del plano, sin base de datos ni pantalla. Lo que cambia el plano recibe uno y devuelve otro; quien lo
@@ -22,6 +22,9 @@ export const TOLERANCE = 20
 /** Al empujar, lo que asoma menos que esto por delante del borde también está «más allá». */
 const PUSH_TOLERANCE = 150
 
+/** A menos de esto de una pared, un mueble está pegado a ella. */
+const STUCK = 30
+
 /** Por debajo de esto no es un tabique, sino dos estancias mal arrimadas. */
 const THIN_WALL = 50
 /** Y por encima, ya no están pared con pared. */
@@ -39,6 +42,13 @@ export function boundsOf(rects: Rect[]): Rect | null {
 }
 
 export const placedOn = (shapes: Shape[], floorId: string): PlacedShape[] => shapes.filter((s): s is PlacedShape => s.floorId === floorId && isPlaced(s))
+
+/** Lo que ocupa una marca: lo justo para que su icono no se meta en la pared. */
+export const MARK = 200
+
+/** Lo que ocupa una cosa en el suelo, tal como está girada. */
+export const footprint = (t: PlanThing): { width: number; depth: number } =>
+  !isSized(t) ? { width: MARK, depth: MARK } : t.rotation % 180 ? { width: t.depth, depth: t.width } : { width: t.width, depth: t.depth }
 
 /* ─────────── Colocar ─────────── */
 
@@ -91,7 +101,8 @@ export const usualWall = (a: Shape, b: Shape) => (roomKey(a) === roomKey(b) ? 0 
 /**
  * Cambia lo que mide un tramo hacia el lado que se diga y empuja lo que toca más allá (`pushed`). Un tramo sin colocar
  * solo cambia de medida. Un hueco se queda donde estaba en la casa, salvo que su distancia a la esquina se tomara con el
- * metro: entonces la que se conserva es esa. Las plantas de encima tampoco se mueven.
+ * metro: entonces la que se conserva es esa. Las plantas de encima tampoco se mueven. Los muebles se quedan donde estaban, y el
+ * que iba pegado a la pared que se mueve se va con ella.
  */
 export function resizeShape(plan: Plan, shapeId: string, axis: Axis, size: number, grow: Grow): Plan {
   const shape = plan.shapes.find((s) => s.id === shapeId)
@@ -104,7 +115,16 @@ export function resizeShape(plan: Plan, shapeId: string, axis: Axis, size: numbe
     const moves = o.source === 'measured' ? !leftIsStart(o.side) : grow === 'start'
     return moves ? { ...o, offset: o.offset + delta } : o
   })
-  if (!isPlaced(shape)) return { ...plan, openings, shapes: plan.shapes.map((s) => (s.id === shapeId ? { ...s, [axis]: size } : s)) }
+  const spot = axis === 'width' ? 'x' : 'y'
+  const things = plan.things.map((t) => {
+    if (t.shapeId !== shapeId || !isPut(t)) return t
+    const half = footprint(t)[axis] / 2
+    const before = t[spot] - half <= STUCK
+    const after = shape[axis] - t[spot] - half <= STUCK
+    const moves = grow === 'start' ? !before || after : after && !before
+    return moves ? { ...t, [spot]: t[spot] + delta } : t
+  })
+  if (!isPlaced(shape)) return { ...plan, openings, things, shapes: plan.shapes.map((s) => (s.id === shapeId ? { ...s, [axis]: size } : s)) }
 
   const shifts = pushed(placedOn(plan.shapes, shape.floorId), shape, axis, delta, grow)
   const shapes = plan.shapes.map((s) => {
@@ -116,7 +136,7 @@ export function resizeShape(plan: Plan, shapeId: string, axis: Axis, size: numbe
     const apart = s.id === shapeId ? -delta : under?.shape.id === shapeId ? delta : 0
     return under && apart ? { ...next, overShapeId: under.shape.id, overX: under.x, overY: under.y, [over]: under[pos] + apart } : next
   })
-  return { ...plan, openings, shapes }
+  return { ...plan, openings, things, shapes }
 }
 
 /** En qué paredes la esquina izquierda, vista desde dentro, es la de menor coordenada. */
@@ -199,7 +219,11 @@ const turnShape = (s: Shape): Shape => ({
 const TURN: Record<Side, Side> = { top: 'right', right: 'bottom', bottom: 'left', left: 'top' }
 const turnOpening = (o: Opening, s: Shape): Opening => ({ ...o, side: TURN[o.side], offset: horizontal(o.side) ? o.offset : s.depth - o.offset - o.width })
 
-function mapPlan(plan: Plan, shape: (s: Shape) => Shape, opening: (o: Opening, s: Shape) => Opening, only?: string): Plan {
+const turned = (r: number) => ((r % 360) + 360) % 360 as Rotation
+const flipThing = (t: PlanThing, s: Shape): PlanThing => (isPut(t) ? { ...t, x: s.width - t.x, rotation: turned(-t.rotation) } : t)
+const turnThing = (t: PlanThing, s: Shape): PlanThing => (isPut(t) ? { ...t, x: s.depth - t.y, y: t.x, rotation: turned(t.rotation + 90) } : t)
+
+function mapPlan(plan: Plan, shape: (s: Shape) => Shape, opening: (o: Opening, s: Shape) => Opening, thing: (t: PlanThing, s: Shape) => PlanThing, only?: string): Plan {
   const before = new Map(plan.shapes.map((s) => [s.id, s]))
   return {
     ...plan,
@@ -207,6 +231,10 @@ function mapPlan(plan: Plan, shape: (s: Shape) => Shape, opening: (o: Opening, s
     openings: plan.openings.map((o) => {
       const s = before.get(o.shapeId)
       return !s || (only && s.id !== only) ? o : opening(o, s)
+    }),
+    things: plan.things.map((t) => {
+      const s = t.shapeId === null ? undefined : before.get(t.shapeId)
+      return !s || (only && s.id !== only) ? t : thing(t, s)
     }),
   }
 }
@@ -220,6 +248,7 @@ export const flipPlan = (plan: Plan): Plan =>
       return under ? { ...flipShape(s), overShapeId: under.shape.id, overX: under.shape.width - s.width - under.x || 0, overY: under.y } : flipShape(s)
     },
     flipOpening,
+    flipThing,
   )
 /** Un cuarto de vuelta a la derecha, todas las plantas. */
 export const rotatePlan = (plan: Plan): Plan =>
@@ -230,10 +259,11 @@ export const rotatePlan = (plan: Plan): Plan =>
       return under ? { ...turnShape(s), overShapeId: under.shape.id, overX: under.shape.depth - s.depth - under.y || 0, overY: under.x } : turnShape(s)
     },
     turnOpening,
+    turnThing,
   )
 /** Gira una sola estancia sobre sí misma, con sus huecos. Si está colocada, no cambia de esquina. */
 export function rotateShape(plan: Plan, shapeId: string): Plan {
-  return mapPlan(plan, (s) => ({ ...turnShape(s), x: s.x, y: s.y }), turnOpening, shapeId)
+  return mapPlan(plan, (s) => ({ ...turnShape(s), x: s.x, y: s.y }), turnOpening, turnThing, shapeId)
 }
 
 /* ─────────── Escala ─────────── */
@@ -267,6 +297,12 @@ export function adjustScale(plan: Plan, ref: { shapeId: string; axis: Axis; real
       return s.id === ref.shapeId ? { ...next, [ref.axis]: ref.real, [`${ref.axis}Source`]: 'measured' } : next
     }),
     openings: plan.openings.map((o) => (o.source === 'estimated' ? { ...o, offset: within(o.offset, LIMITS.offset), width: within(o.width, LIMITS.opening) } : o)),
+    // Dónde está cada cosa va con su estancia; lo que mide, solo si también era estimado.
+    things: plan.things.map((t) => ({
+      ...t,
+      ...(isPut(t) ? { x: scaled(t.x), y: scaled(t.y) } : {}),
+      ...(isSized(t) && t.sizeSource === 'estimated' ? { width: within(t.width, LIMITS.thing), depth: within(t.depth, LIMITS.thing) } : {}),
+    })),
   }
 }
 

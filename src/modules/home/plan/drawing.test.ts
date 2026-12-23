@@ -6,7 +6,7 @@ import { loadPlanPrefs, namer, ORPHAN, planSummary, roomSpoken, savePlanPrefs } 
 
 const A = shape('A', 'f', [0, 0, 3000, 2000])
 const B = shape('B', 'f', [3100, 0, 2000, 2000])
-const plan = (p: Partial<Plan>): Plan => ({ floors: [floor('f', 0)], shapes: [A, B], openings: [], ...p })
+const plan = (p: Partial<Plan>): Plan => ({ floors: [floor('f', 0)], shapes: [A, B], openings: [], things: [], ...p })
 
 describe('El dibujo de una planta', () => {
   it('sin nada colocado no hay dibujo', () => {
@@ -32,7 +32,7 @@ describe('El dibujo de una planta', () => {
   it('la planta de abajo se corre para que la escalera coincida', () => {
     const low = shape('S0', 'f', [5000, 1000, 1000, 2000], { kind: 'stairs' })
     const high = shape('S1', 'g', [0, 0, 1000, 2000], { kind: 'stairs', overShapeId: 'S0' })
-    const scene = sceneOf({ floors: [floor('f', 0), floor('g', 1)], shapes: [A, low, high], openings: [] }, 'g', { below: true })!
+    const scene = sceneOf({ floors: [floor('f', 0), floor('g', 1)], shapes: [A, low, high], openings: [], things: [] }, 'g', { below: true })!
     expect(scene.ghost).toEqual([
       { x: -5000, y: -1000, width: 3000, depth: 2000 },
       { x: 0, y: 0, width: 1000, depth: 2000 },

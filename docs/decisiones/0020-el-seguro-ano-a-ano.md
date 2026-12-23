@@ -29,5 +29,5 @@ Del seguro de un vehículo solo se guardaba una fecha, `insurance_until`, que se
 
 - Inicio, los avisos y el listado no cambian de fuente, porque siguen leyendo `insurance_until`.
 - Una copia hecha con esta versión no entra en una app anterior.
-- El seguro todavía no suma en los gastos por año del historial.
+- El seguro suma en los gastos por año del historial desde el arreglo 1 del encargo 007. Lo que sale al año cuenta entero en el año en que empieza el periodo o, sin esa fecha, un año antes de que acabe. No es un apunte: la suma está en `yearCosts.ts` y lee los periodos.
 - Los seguros que no son de un vehículo siguen como papeles en Documentos.

@@ -1,5 +1,5 @@
-import { useId, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useEffect, useId, useRef, useState } from 'react'
+import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import { formatMoney } from '../../core/format'
 import type { LinkTarget } from '../../core/modules/types'
 import { refKey } from '../../core/links'
@@ -12,6 +12,12 @@ import { Icon } from '../../core/ui/symbols/Icon'
 import { coverageLabel, yearlyCents, yearlyChange, type InsuranceTerm } from './insurance'
 import { changeText, phoneToCall, premiumText, termHeadline } from './insurancePapers'
 import { KeyDate } from './VehiclesScreen'
+
+/** `/vehiculos/<id>#seguro` abre la ficha en este bloque. */
+export const INSURANCE_ANCHOR = 'seguro'
+/** Lo que se espera a que la ficha termine de colocarse, y lo que lo corta antes. */
+const SETTLE_MS = 3_000
+const TOUCHED = ['pointerdown', 'wheel', 'keydown'] as const
 
 const PaperRow = ({ paper }: { paper: LinkTarget }) => (
   <ListItem to={paper.to} leading={<PaperThumb file={paper.thumb} icon={paper.icon} tone="primary" />} headline={paper.title} supporting={paper.subtitle} chevron />
@@ -39,6 +45,27 @@ export function InsuranceBlock({
   const snackbar = useSnackbar()
   const id = useId()
   const [showOld, setShowOld] = useState(false)
+  const section = useRef<HTMLElement>(null)
+  const linked = useLocation().hash === `#${INSURANCE_ANCHOR}`
+  // Al volver atrás no se mueve: la ficha recuerda dónde estaba.
+  const goTo = useNavigationType() !== 'POP' && linked
+  useEffect(() => {
+    if (!goTo) return
+    const align = () => section.current?.scrollIntoView?.({ block: 'start' })
+    align()
+    if (typeof ResizeObserver === 'undefined') return
+    // La foto de arriba llega después y empuja el bloque: se vuelve a colocar, salvo que ya se haya tocado la pantalla.
+    const observer = new ResizeObserver(align)
+    const stop = () => {
+      observer.disconnect()
+      clearTimeout(timer)
+      for (const e of TOUCHED) window.removeEventListener(e, stop, true)
+    }
+    const timer = setTimeout(stop, SETTLE_MS)
+    for (const e of TOUCHED) window.addEventListener(e, stop, true)
+    observer.observe(document.body)
+    return stop
+  }, [goTo])
   const [current, ...old] = terms
   if (!current) return null
 
@@ -50,7 +77,7 @@ export function InsuranceBlock({
   const currentPapers = papers[current.id] ?? []
 
   return (
-    <section className="block" aria-labelledby={`${id}-title`}>
+    <section ref={section} className="block insurance-block" aria-labelledby={`${id}-title`}>
       <SectionHeader id={`${id}-title`} action={<IconButton icon="edit" label="Corregir el seguro" onClick={() => onEdit(current.id)} />}>
         Seguro
       </SectionHeader>

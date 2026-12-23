@@ -5,6 +5,7 @@ import { formatInt } from '../../core/format'
 import { dismissedDue } from '../../core/reminders'
 import { addDays, addYears, daysBetween, newId, nowIso } from '../../core/util'
 import { vehicleTitle, type VehicleDetails } from './repo'
+import { historyYears, type InsuranceCost } from './yearCosts'
 
 /**
  * Historial de un vehículo (encargo 003): lo que se le va haciendo y le va pasando, con sus
@@ -522,16 +523,19 @@ export interface YearSummary {
   kmSince: string | null
   /** Hay lecturas, pero la última es menor que la primera. */
   mismatch: boolean
+  /** Gasto del año, con el seguro. */
   spentCents: number
-  /** Gasto del año anterior (null si ese año no tiene apuntes). */
+  /** La parte del gasto que es seguro. */
+  insuranceCents: number
+  /** Gasto del año anterior, con el seguro (null si ese año no tiene nada). */
   previousSpentCents: number | null
 }
 
 /** Una lectura del año anterior vale como la del 1 de enero si es de estos días antes o menos. */
 const YEAR_START_DAYS = 30
 
-/** Resumen de un año a partir del historial (en cualquier orden). */
-export function yearSummary(events: VehicleEvent[], year: number): YearSummary {
+/** Resumen de un año a partir del historial y del seguro (en cualquier orden). */
+export function yearSummary(events: VehicleEvent[], insurance: InsuranceCost[], year: number): YearSummary {
   const from = `${year}-01-01`
   const to = `${year}-12-31`
   const readings = events.filter((e) => e.km != null).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt))
@@ -541,15 +545,16 @@ export function yearSummary(events: VehicleEvent[], year: number): YearSummary {
   const start = near ?? (inYear.length > 1 ? inYear[0] : undefined)
   const end = inYear[inYear.length - 1]
   const made = start && end && end !== start ? end.km! - start.km! : null
-  const spent = (y: number) => events.filter((e) => e.date.startsWith(`${y}-`)).reduce((n, e) => n + (e.costCents ?? 0), 0)
-  const previousHas = events.some((e) => e.date.startsWith(`${year - 1}-`))
+  const years = historyYears(events, insurance)
+  const spent = years.find((y) => y.year === year)
   return {
     year,
     km: made != null && made >= 0 ? made : null,
     kmSince: made != null && made >= 0 && !near && start!.date !== from ? start!.date : null,
     mismatch: made != null && made < 0,
-    spentCents: spent(year),
-    previousSpentCents: previousHas ? spent(year - 1) : null,
+    spentCents: spent?.spentCents ?? 0,
+    insuranceCents: spent?.insuranceCents ?? 0,
+    previousSpentCents: years.find((y) => y.year === year - 1)?.spentCents ?? null,
   }
 }
 

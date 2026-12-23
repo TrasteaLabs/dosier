@@ -46,6 +46,7 @@ import { InsuranceSheet, type InsuranceMode } from './InsuranceSheet'
 import { OdometerTrend } from './OdometerTrend'
 import { ECO_LABELS, getVehicle, updateVehicle, VEHICLE_TYPES, vehicleRef, type EcoLabel, type VehicleDetails } from './repo'
 import { KeyDate, vehicleIcon } from './VehiclesScreen'
+import { insuranceCosts } from './yearCosts'
 
 type SheetKey =
   | 'add'
@@ -349,7 +350,7 @@ export function VehicleDetailScreen() {
           onEdit={() => setSheet('data')}
         />
 
-        <HistoryBlock events={data.events} vehicleId={id} today={today} />
+        <HistoryBlock events={data.events} insured={insuranceCosts(data.insurance).length > 0} vehicleId={id} today={today} />
 
         <WarrantyCard item={item} today={today} onEdit={() => setSheet('warranty')} />
 

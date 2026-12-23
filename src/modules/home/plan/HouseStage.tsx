@@ -82,14 +82,24 @@ export function HouseStage({
   useEffect(() => {
     let gone = false
     let waiting = 0
+    /** Con la app detrás, el sistema puede no devolverlo hasta que se vuelve: ese rato no cuenta. */
+    const giveUp = () => {
+      if (document.hidden) document.addEventListener('visibilitychange', wait, { once: true })
+      else failed.current()
+    }
+    const wait = () => void (waiting = window.setTimeout(giveUp, LOST_WAIT))
+    const stopWaiting = () => {
+      window.clearTimeout(waiting)
+      document.removeEventListener('visibilitychange', wait)
+    }
     load().then(
       (create) => {
         if (gone) return
         try {
           view.current = create(host.current!, {
             onContext(lost) {
-              window.clearTimeout(waiting)
-              if (lost) waiting = window.setTimeout(() => failed.current(), LOST_WAIT)
+              stopWaiting()
+              if (lost) wait()
               setState(lost ? 'lost' : 'ready')
             },
           })
@@ -108,7 +118,7 @@ export function HouseStage({
     const unwatch = watchTheme(() => view.current?.setColors(palette()))
     return () => {
       gone = true
-      window.clearTimeout(waiting)
+      stopWaiting()
       unwatch()
       view.current?.dispose()
       view.current = null
@@ -195,9 +205,14 @@ export function HouseStage({
   }, [state, model, picked])
   useEffect(() => () => cancelAnimationFrame(spin.current), [])
 
+  /** Si la pantalla cambia de tamaño a mitad de un giro, el giro sigue en el tamaño nuevo. */
+  const latest = useRef(refresh)
+  useLayoutEffect(() => {
+    latest.current = refresh
+  })
   const move = (next: Orbit) => {
     orbit.current = clampOrbit(next, model.bounds)
-    refresh()
+    latest.current()
   }
   /** Lleva la cámara hasta allí; sin animaciones, de golpe. */
   const goTo = (next: Orbit) => {

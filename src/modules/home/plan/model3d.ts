@@ -100,6 +100,8 @@ export function modelOf(plan: Plan, only?: string): HouseModel | null {
       const rise = levels[i + 1] ? floor.height + USUAL.slab : heightOf(biggest, floor)
       const steps = climbs ? flight(parts, rise) : []
       pieces.push(...steps.map((p) => ({ ...p, y: p.y + elevation, floorId: floor.id })))
+      // Sobre un hueco no hay nada que rotular ni que tocar: la escalera ya lleva su nombre abajo.
+      if (parts.every((s) => holes.has(s.id))) continue
       const middle = steps.filter((p) => p.shapeId === biggest.id)
       rooms.push({
         key,
@@ -141,9 +143,9 @@ export function splitAt(piece: Piece, elevation: number, cut: number): { low: Bo
 
 type Loose = Omit<Piece, 'floorId'>
 
-/** Lo que ocupa una pared a lo ancho, desde el borde de su tramo hacia fuera. */
+/** Lo que ocupa una pared a lo ancho, desde el borde de su tramo hacia fuera. Sin redondear: desde los dos lados es la misma. */
 function span(gap: number): { from: number; to: number; thin: boolean } {
-  return gap >= MIN_WALL ? { from: 0, to: gap, thin: false } : { from: Math.round(gap / 2) - MIN_WALL / 2, to: Math.round(gap / 2) + MIN_WALL / 2, thin: true }
+  return gap >= MIN_WALL ? { from: 0, to: gap, thin: false } : { from: gap / 2 - MIN_WALL / 2, to: gap / 2 + MIN_WALL / 2, thin: true }
 }
 
 function strip(s: PlacedShape, side: Side, along: [number, number], across: { from: number; to: number }): Flat {
@@ -206,12 +208,13 @@ function storey(plan: Plan, floor: Floor, shapes: PlacedShape[], holes: Set<stri
       const across = span(gapOf(w))
       cuts.push({ ...strip(s, o.side, [from, to], across), from: sill, to: head })
       if (o.kind !== 'window') continue
-      const middle = Math.round((across.from + across.to) / 2)
+      const middle = (across.from + across.to) / 2
       const pane = strip(s, o.side, [from, to], { from: middle - GLASS / 2, to: middle + GLASS / 2 })
       const box = { x: pane.x0, y: sill, z: pane.z0, width: pane.x1 - pane.x0, height: head - sill, depth: pane.z1 - pane.z0 }
       // Una ventana apuntada desde los dos lados es la misma.
       if (glass.some((g) => overlap(g.x, g.x + g.width, box.x, box.x + box.width) > 0 && overlap(g.z, g.z + g.depth, box.z, box.z + box.depth) > 0)) continue
-      glass.push({ kind: 'glass', shapeId: null, hides: 0, ...box })
+      // Tapa desde donde tapa su pared: si ella baja, el cristal se va con ella.
+      glass.push({ kind: 'glass', shapeId: null, hides: hiddenBehind(strip(s, w.side, [w.from, w.to], across), top, inner), ...box })
     }
   }
 
@@ -274,8 +277,7 @@ function storey(plan: Plan, floor: Floor, shapes: PlacedShape[], holes: Set<stri
     const at = place(m)
     for (const [from, to] of solids) out.push({ kind: 'wall', shapeId: null, hides, ...at, y: from, height: to - from })
   }
-  for (const g of glass) out.push({ ...g, hides: hiddenBehind({ x0: g.x, x1: g.x + g.width, z0: g.z, z1: g.z + g.depth }, floor.height, inner) })
-  return out
+  return [...out, ...glass]
 
   function place(m: Merged) {
     return { x: xs[m.c0], z: zs[m.r0], width: xs[m.c1] - xs[m.c0], depth: zs[m.r1] - zs[m.r0] }

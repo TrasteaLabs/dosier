@@ -54,7 +54,7 @@ describe('dos estancias vecinas', () => {
     expect(at(m, -100, 2700, 1500)).toEqual([])
     expect(at(m, -100, 2400, 1500)).toEqual(['wall'])
   })
-  for (const gap of [0, 40, -60])
+  for (const gap of [0, 40, -60, 1, 3, 41, 59, -1, -41, -101])
     it(`separadas ${gap}, sigue habiendo una pared, y una sola`, () => {
       const m = modelOf(pair(gap))!
       const middle = 3000 + gap / 2
@@ -65,6 +65,21 @@ describe('dos estancias vecinas', () => {
 })
 
 describe('los huecos', () => {
+  for (const gap of [100, 60, 59, 41, 1, 0, -1, -41, -101])
+    it(`la puerta entre dos estancias separadas ${gap} se abre de lado a lado, la apunte la que la apunte`, () => {
+      const shapes = [shape('A', 'f0', [0, 0, 3000, 3000]), shape('B', 'f0', [3000 + gap, 0, 2000, 3000])]
+      for (const [id, side] of [['A', 'right'], ['B', 'left']] as const) {
+        const m = modelOf(plan(shapes, [opening('d', id, side, 1000, 800)]))!
+        expect(of(m, 'wall').filter((w) => w.y < 1000 && w.z < 1400 && w.z + w.depth > 1400 && w.x > 0 && w.x + w.width < 5000 + gap)).toEqual([])
+      }
+    })
+  it('el cristal baja cuando baja su pared, aunque enfrente de él no haya nada', () => {
+    const m = modelOf(plan([shape('A', 'f0', [0, 3000, 7000, 3000]), shape('B', 'f0', [0, 0, 3000, 1500])], [opening('v', 'A', 'top', 5000, 1200, { kind: 'window', sill: 900 })]))!
+    const [glass] = of(m, 'glass')
+    const wall = of(m, 'wall').find((w) => inside(w, 5500, 500, 2900))!
+    expect(wall.hides).toBe(FROM.top | FROM.bottom)
+    expect(glass.hides).toBe(wall.hides)
+  })
   const doorAt = (side: Side) => ({ top: [900, -150], bottom: [900, 3150], left: [-150, 900], right: [4150, 900] })[side]
   for (const side of SIDES)
     it(`una puerta descentrada por ${side} cae donde dice el plano, sin espejo`, () => {

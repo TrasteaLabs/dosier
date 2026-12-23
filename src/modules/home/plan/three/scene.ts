@@ -58,6 +58,8 @@ export const createHouseView: CreateHouseView = (host, { onContext }) => {
   let frame = 0
   let last = 0
   let size = ''
+  /** De punta a punta de la casa, en metros. */
+  let reach = 0
   let lost = false
   let gone = false
 
@@ -108,6 +110,7 @@ export const createHouseView: CreateHouseView = (host, { onContext }) => {
   return {
     setModel(model: HouseModel) {
       clear()
+      reach = Math.hypot(model.bounds.width, model.bounds.height, model.bounds.depth) * M
       const add = (to: Group, boxes: Box[], faces: Parameters<typeof boxesGeometry>[1], material: Material, floor = 0) => {
         if (!boxes.length) return null
         const mesh = new Mesh(boxesGeometry(boxes, faces, floor), material)
@@ -181,7 +184,7 @@ export const createHouseView: CreateHouseView = (host, { onContext }) => {
       eye.fov = (2 * Math.atan(cam.tan) * 180) / Math.PI
       eye.aspect = width / height
       eye.near = Math.max(0.05, cam.distance * M * 0.05)
-      eye.far = cam.distance * M * 4
+      eye.far = cam.distance * M * 4 + reach
       eye.position.set(cam.eye[0] * M, cam.eye[1] * M, cam.eye[2] * M)
       eye.up.set(...cam.up)
       eye.lookAt(cam.target[0] * M, cam.target[1] * M, cam.target[2] * M)

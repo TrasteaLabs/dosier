@@ -61,6 +61,11 @@ export interface PlanPrefs {
 }
 const KEY = 'dosier.plano'
 
+/** El tramo con el que se vuelve de la maqueta al plano. Va de una pantalla a otra, sin guardarse. */
+let handed: string | null = null
+export const handToPlan = (shapeId: string | null) => void (handed = shapeId)
+export const handedToPlan = () => handed
+
 export function loadPlanPrefs(storage: Pick<Storage, 'getItem'> = localStorage): PlanPrefs {
   try {
     const raw = JSON.parse(storage.getItem(KEY) ?? '{}') as Partial<PlanPrefs>

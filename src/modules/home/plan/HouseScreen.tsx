@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { countLabel } from '../../../core/format'
 import { Button, Chip, DataList, DataRow, EmptyState, ListGroup, ListItem, SectionHeader, SkeletonRows } from '../../../core/ui/components'
 import { Sheet } from '../../../core/ui/Sheet'
@@ -11,7 +11,7 @@ import type { CreateHouseView } from './stage3d'
 import { isPlaced, roomKey, type Shape, type Source } from './types'
 import { marked } from './units'
 import { usePlan, type PlanData } from './usePlan'
-import { dims, loadPlanPrefs, roomIconOf, roomLine, roomSpoken, savePlanPrefs, type PlanPrefs } from './view'
+import { dims, handToPlan, loadPlanPrefs, roomIconOf, roomLine, roomSpoken, savePlanPrefs, type PlanPrefs } from './view'
 
 const PLAN = '/hogar/plano'
 
@@ -35,6 +35,9 @@ export function HouseScreen() {
 export function HouseBody({ data, load }: { data: PlanData; load?: () => Promise<CreateHouseView> }) {
   const { plan, locations, nameOf } = data
   const navigate = useNavigate()
+  const { state } = useLocation()
+  /** Se vuelve al plano del que se vino: abrir otro encima obligaría a dar «atrás» dos veces. */
+  const toPlan = () => void (state?.fromPlan ? navigate(-1) : navigate(PLAN, { replace: true }))
   const [prefs, setPrefsState] = useState<PlanPrefs>(() => loadPlanPrefs())
   const setPrefs = (p: Partial<PlanPrefs>) => {
     const next = { ...prefs, ...p }
@@ -60,7 +63,7 @@ export function HouseBody({ data, load }: { data: PlanData; load?: () => Promise
   if (!floor || !plan.shapes.some(isPlaced))
     return (
       <Page>
-        <EmptyState icon="deployed_code" title="Aquí se levantará tu casa" action={<Button onClick={() => navigate(PLAN, { replace: true })}>Ir al plano</Button>}>
+        <EmptyState icon="deployed_code" title="Aquí se levantará tu casa" action={<Button onClick={toPlan}>Ir al plano</Button>}>
           La maqueta sale del plano. Mide y coloca allí la primera estancia.
         </EmptyState>
       </Page>
@@ -84,19 +87,22 @@ export function HouseBody({ data, load }: { data: PlanData; load?: () => Promise
     <Page>
       <div className="chip-row" role="group" aria-label="Plantas">
         {several && (
-          <Chip icon="layers" selected={whole} onClick={() => view({ whole: true })}>
+          <Chip icon="layers" selected={whole} onClick={() => !whole && view({ whole: true })}>
             Toda la casa
           </Chip>
         )}
-        {plan.floors.map((f) => (
-          <Chip key={f.id} selected={!whole && f.id === floor.id} onClick={() => view({ level: f.level, whole: false })}>
-            {f.name}
-          </Chip>
-        ))}
+        {plan.floors.map((f) => {
+          const selected = !whole && f.id === floor.id
+          return (
+            <Chip key={f.id} selected={selected} onClick={() => !selected && view({ level: f.level, whole: false })}>
+              {f.name}
+            </Chip>
+          )
+        })}
       </div>
 
       {failed ? (
-        <EmptyState icon="deployed_code" title="Este móvil no puede enseñar el 3D" action={<Button onClick={() => navigate(PLAN, { replace: true })}>Volver al plano</Button>}>
+        <EmptyState icon="deployed_code" title="Este móvil no puede enseñar el 3D" action={<Button onClick={toPlan}>Volver al plano</Button>}>
           El plano y sus medidas siguen como estaban.
         </EmptyState>
       ) : model ? (
@@ -125,7 +131,7 @@ export function HouseBody({ data, load }: { data: PlanData; load?: () => Promise
             headline={missing === 1 ? 'Falta una estancia por colocar' : `Faltan ${missing} estancias por colocar`}
             supporting="Colócalas en el plano para verlas aquí"
             chevron
-            onClick={() => navigate(PLAN, { replace: true })}
+            onClick={toPlan}
           />
         </ListGroup>
       )}
@@ -171,7 +177,8 @@ export function HouseBody({ data, load }: { data: PlanData; load?: () => Promise
         shapeId={picked}
         onPlan={(s) => {
           setPrefs({ level: plan.floors.find((f) => f.id === s.floorId)!.level })
-          navigate(`${PLAN}?tramo=${s.id}`, { replace: true })
+          handToPlan(s.id)
+          toPlan()
         }}
       />
     </Page>

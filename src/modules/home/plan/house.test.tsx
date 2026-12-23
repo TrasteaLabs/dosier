@@ -7,7 +7,7 @@ import { PlanStage } from './PlanStage'
 import { SAMPLE, shape } from './samples'
 import type { CreateHouseView, HouseView, HouseViewOptions } from './stage3d'
 import type { Plan } from './types'
-import { loadPlanPrefs, namer } from './view'
+import { handedToPlan, loadPlanPrefs, namer } from './view'
 
 /** Quien pinta, de mentira: apunta lo que le piden. */
 function fake() {
@@ -34,7 +34,7 @@ function open(plan: Plan, load: () => Promise<CreateHouseView>) {
       { path: '/hogar/plano', element: <p>El plano</p> },
       { path: '/hogar/plano/3d', element: <HouseBody data={data} load={load} /> },
     ],
-    { initialEntries: ['/hogar/plano', '/hogar/plano/3d'] },
+    { initialEntries: ['/', '/hogar/plano', { pathname: '/hogar/plano/3d', state: { fromPlan: true } }] },
   )
   return { router, ...render(<RouterProvider router={router} />) }
 }
@@ -66,6 +66,19 @@ describe('la maqueta en su pantalla', () => {
     expect(screen.getByRole('button', { name: /Falta una estancia por colocar/ })).toBeInTheDocument()
   })
 
+  it('volver a tocar la planta que ya se ve no borra la leyenda de los números', async () => {
+    const { load } = fake()
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(120)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(120)
+    const { container } = open(SAMPLE, load)
+    await ready()
+    const legend = () => container.querySelectorAll('.plan-row__name .plan-number').length
+    await waitFor(() => expect(legend()).toBeGreaterThan(0))
+    const before = legend()
+    fireEvent.click(screen.getByRole('button', { name: 'Planta baja' }))
+    expect(legend()).toBe(before)
+  })
+
   it('al abrir, las paredes ya están en su sitio; no se ven bajar', async () => {
     const { calls, load } = fake()
     open(SAMPLE, load)
@@ -84,7 +97,9 @@ describe('la maqueta en su pantalla', () => {
     expect(calls.picked.at(-1)).toEqual(['Comedor', 'Comedor2'])
     fireEvent.click(screen.getByRole('button', { name: 'Ver en el plano' }))
     await screen.findByText('El plano')
-    expect(router.state.location.search).toBe('?tramo=Comedor')
+    expect(handedToPlan()).toBe('Comedor')
+    // Es el plano del que se vino, no otro encima.
+    expect(router.state.historyAction).toBe('POP')
     expect(calls.disposed).toBe(1)
   })
 
@@ -128,7 +143,13 @@ describe('la maqueta en su pantalla', () => {
     act(() => void vi.advanceTimersByTime(20_000))
     expect(screen.queryByText('Este móvil no puede enseñar el 3D')).toBeNull()
     expect(calls.models).toBe(2)
+    // Con la app detrás no se da por perdido: se espera a volver.
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
     act(() => calls.options!.onContext(true))
+    act(() => void vi.advanceTimersByTime(20_000))
+    expect(screen.queryByText('Este móvil no puede enseñar el 3D')).toBeNull()
+    hidden.mockReturnValue(false)
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
     act(() => void vi.advanceTimersByTime(20_000))
     expect(screen.getByText('Este móvil no puede enseñar el 3D')).toBeInTheDocument()
     expect(calls.disposed).toBe(1)

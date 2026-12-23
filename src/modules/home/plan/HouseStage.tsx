@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { IconButton } from '../../../core/ui/components'
 import { tokenColor, watchTheme } from '../../../core/ui/cssColor'
 import { reducedMotion, tokenMs } from '../../../core/ui/motion'
@@ -306,7 +306,11 @@ function useOrbitGestures(on: {
       on.onPinch(to.x - from.x, to.y - from.y, to.size / from.size)
     },
     onPointerUp(e: ReactPointerEvent) {
-      if (!fingers.current.delete(e.pointerId) || start.current.moved || fingers.current.size) return
+      fingers.current.delete(e.pointerId)
+    },
+    // Con el clic y no al levantar el dedo: en Android el clic llega después, y cerraría la hoja recién abierta.
+    onClick(e: ReactMouseEvent) {
+      if (start.current.moved) return
       const r = e.currentTarget.getBoundingClientRect()
       on.onTap(e.clientX - r.left, e.clientY - r.top)
     },

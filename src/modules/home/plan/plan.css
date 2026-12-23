@@ -121,9 +121,10 @@
 .plan-number {
   display: inline-grid;
   place-items: center;
-  min-width: 1.75em;
-  height: 1.75em;
-  padding: 0 0.25em;
+  /* En renglones y no en `em`: con la letra grande de Android, la cifra crece y el `em` no. */
+  min-width: 1.75lh;
+  height: 1.75lh;
+  padding: 0 0.25lh;
   border-radius: var(--r-full);
   background: var(--action);
   color: var(--on-action);

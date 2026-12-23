@@ -265,7 +265,11 @@ function useGestures(
       apply({ ...zoomed, x: zoomed.x + to.x - from.x, y: zoomed.y + to.y - from.y })
     },
     onPointerUp(e: React.PointerEvent) {
-      if (fingers.current.delete(e.pointerId) && !start.current.moved && !fingers.current.size) onTap(at(e))
+      fingers.current.delete(e.pointerId)
+    },
+    // Con el clic y no al levantar el dedo: en Android el clic llega después, y cerraría la hoja recién abierta.
+    onClick(e: React.MouseEvent) {
+      if (!start.current.moved) onTap(at(e))
     },
     onPointerCancel(e: React.PointerEvent) {
       fingers.current.delete(e.pointerId)

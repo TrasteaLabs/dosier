@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HouseBody } from './HouseScreen'
+import { PlanStage } from './PlanStage'
 import { SAMPLE, shape } from './samples'
 import type { CreateHouseView, HouseView, HouseViewOptions } from './stage3d'
 import type { Plan } from './types'
@@ -87,6 +88,13 @@ describe('la maqueta en su pantalla', () => {
     expect(calls.disposed).toBe(1)
   })
 
+  it('tocar la maqueta abre la hoja con el clic, no al levantar el dedo; arrastrar no la abre', async () => {
+    const { load } = fake()
+    open(SAMPLE, load)
+    await ready()
+    tapInTwo(screen.getByRole('img', { name: /Maqueta/ }), { clientX: 180, clientY: 210 }, () => screen.queryByRole('dialog') !== null)
+  })
+
   it('salir a mitad de carga no deja nada encendido', async () => {
     const { calls, load } = fake()
     let arrive = () => {}
@@ -133,3 +141,24 @@ describe('la maqueta en su pantalla', () => {
     expect(load).not.toHaveBeenCalled()
   })
 })
+
+it('en el plano, tocar una estancia elige con el clic, no al levantar el dedo; arrastrar no elige', () => {
+  const onPick = vi.fn()
+  render(<PlanStage plan={SAMPLE} floorId="f0" nameOf={namer([])} label="Dibujo" picked={null} zoomable onPick={onPick} />)
+  tapInTwo(screen.getByRole('img', { name: 'Dibujo' }), { clientX: 0, clientY: 0 }, () => onPick.mock.calls.length > 0)
+})
+
+/** Un toque como llega en Android: primero se levanta el dedo y luego viene el clic, que caería en lo que se haya abierto. */
+function tapInTwo(el: HTMLElement, at: { clientX: number; clientY: number }, picked: () => boolean) {
+  const far = { clientX: at.clientX + 60, clientY: at.clientY }
+  fireEvent.pointerDown(el, { pointerId: 1, ...at })
+  fireEvent.pointerMove(el, { pointerId: 1, ...far })
+  fireEvent.pointerUp(el, { pointerId: 1, ...far })
+  fireEvent.click(el, far)
+  expect(picked()).toBe(false)
+  fireEvent.pointerDown(el, { pointerId: 2, ...at })
+  fireEvent.pointerUp(el, { pointerId: 2, ...at })
+  expect(picked()).toBe(false)
+  fireEvent.click(el, at)
+  expect(picked()).toBe(true)
+}

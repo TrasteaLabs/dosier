@@ -194,38 +194,48 @@ function Drawing({ scene, picked }: { scene: PlanScene; picked: string | null })
   )
 }
 
-/** Lo que ocupan los textos con la letra que tienen de verdad. Sin lienzo donde medir (los tests), a ojo. */
+/** Lo que ocupan los textos, medidos en la propia pantalla: el lienzo no da el mismo ancho con esta letra. En los tests, a ojo. */
 function useTextMeasure(stage: React.RefObject<HTMLDivElement | null>, ready: boolean) {
-  const [fonts, setFonts] = useState({ name: '', dims: '', line: { name: 16, dims: 16 } })
+  const [at, setAt] = useState<{ el: HTMLElement | null; line: { name: number; dims: number } }>({ el: null, line: { name: 16, dims: 16 } })
   useLayoutEffect(() => {
     const el = stage.current
     if (!el) return
     const read = () => {
       const probe = document.createElement('span')
-      const fontOf = (className: string) => {
-        probe.className = className
-        const c = getComputedStyle(probe)
-        return { font: `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`, line: parseFloat(c.lineHeight) || 16 }
-      }
       el.appendChild(probe)
-      const name = fontOf('plan-label__name')
-      const small = fontOf('plan-label__dims')
+      const lineOf = (className: string) => {
+        probe.className = className
+        return parseFloat(getComputedStyle(probe).lineHeight) || 16
+      }
+      const line = { name: lineOf('plan-label__name'), dims: lineOf('plan-label__dims') }
       probe.remove()
-      setFonts((f) => (f.name === name.font && f.dims === small.font ? f : { name: name.font, dims: small.font, line: { name: name.line, dims: small.line } }))
+      setAt({ el, line })
     }
     read()
     // La letra de la app puede llegar después del primer dibujo.
-    void document.fonts?.ready.then(() => setFonts((f) => ({ ...f })))
+    void document.fonts?.ready.then(read)
   }, [stage, ready])
   return useMemo(() => {
-    const ctx = typeof CanvasRenderingContext2D === 'undefined' ? null : document.createElement('canvas').getContext('2d')
-    const width = (text: string, font: string) => {
-      if (!ctx || !font) return text.length * 8
-      ctx.font = font
-      return ctx.measureText(text).width
+    const known = new Map<string, number>()
+    const width = (text: string, className: string) => {
+      const key = `${className} ${text}`
+      const before = known.get(key)
+      if (before !== undefined) return before
+      let px = 0
+      if (at.el) {
+        const probe = document.createElement('span')
+        probe.className = className
+        probe.textContent = text
+        Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'nowrap' })
+        at.el.appendChild(probe)
+        px = probe.offsetWidth && probe.offsetWidth + 1
+        probe.remove()
+      }
+      known.set(key, px || text.length * 8)
+      return known.get(key)!
     }
-    return { name: (t: string) => width(t, fonts.name), dims: (t: string) => width(t, fonts.dims), line: fonts.line }
-  }, [fonts])
+    return { name: (t: string) => width(t, 'plan-label__name'), dims: (t: string) => width(t, 'plan-label__dims'), line: at.line }
+  }, [at])
 }
 
 type Point = { x: number; y: number }

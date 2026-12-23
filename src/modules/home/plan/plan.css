@@ -116,7 +116,6 @@
 }
 .plan-label__dims {
   font: var(--type-label-s);
-  font-variant-numeric: tabular-nums;
   color: var(--plan-ink-2);
 }
 .plan-number {

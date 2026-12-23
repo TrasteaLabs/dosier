@@ -18,11 +18,12 @@
   --icon-opsz: 24;
   display: inline-block;
   flex: none;
-  width: 1em;
-  height: 1em;
+  /* Con la letra del sistema grande, el WebView amplía el dibujo (es letra) pero no el em de su caja. */
+  width: calc(1em * var(--px-zoom));
+  height: calc(1em * var(--px-zoom));
   overflow: hidden;
   font-family: 'Material Symbols Rounded';
-  font-size: var(--icon-size, inherit);
+  font-size: inherit;
   font-style: normal;
   font-weight: normal;
   line-height: 1;
@@ -42,6 +43,9 @@
   content: attr(data-glyph);
 }
 
+.icon:is(.icon--s, .icon--m, .icon--l, .icon--xl) {
+  font-size: calc(var(--icon-size) / var(--px-zoom));
+}
 .icon--filled {
   --icon-fill: 1;
 }

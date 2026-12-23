@@ -439,6 +439,13 @@
   padding: 0;
   border: 0;
 }
+/* Con la letra muy grande, «Uno que ya está en Documentos» baja de línea en vez de cortarse. */
+[data-text='xl'] .insurance-paper .btn {
+  height: auto;
+  max-width: 100%;
+  text-align: start;
+  white-space: normal;
+}
 .insurance-paper__legend {
   padding: 0;
   margin-bottom: var(--space-2);

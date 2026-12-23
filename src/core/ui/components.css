@@ -947,6 +947,7 @@ body:has(.sheet:not([inert])) .snackbar-host {
 [data-text='xl'] .nav-bar__item[aria-current='page'] {
   flex: none;
   max-width: 100%;
+  padding: 0 var(--space-2);
 }
 [data-text='xl'] .nav-bar__pill {
   max-width: 100%;

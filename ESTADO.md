@@ -3,7 +3,7 @@
 Actualizado: 2026-12-23
 
 ## Encargo en curso
-008-el-plano · fase: entregado · [plan](docs/encargos/008-el-plano/plan.md) · [entrega](docs/encargos/008-el-plano/entrega.md)
+009-la-casa-en-3d · fase: construcción · [plan](docs/encargos/009-la-casa-en-3d/plan.md)
 
 ## Hecho
 - **008 · El plano de la casa** (0.10.0, en beta): plano por plantas en Casa, midiendo y juntando con toques o trayendo un fichero; de dónde sale cada medida y «Por comprobar»; receta para hacerlo en el ordenador en `docs/plano/`. Decisión [0021](docs/decisiones/0021-el-plano-de-la-casa.md). [Entrega](docs/encargos/008-el-plano/entrega.md). Vuelta atrás: etiqueta `antes-008`.
@@ -27,7 +27,6 @@ Actualizado: 2026-12-23
 - [pc] ¿Hacemos el plano de tu casa en el ordenador con la receta, a partir de tus medidas? · Sí, dicto las medidas / Lo hago en el móvil / No · recomiendo Sí, dicto las medidas · 008 · 2026-12-23
 
 ## Siguiente
-- El encargo 009: la casa en 3D, levantada del plano.
 - Después: Drive (0010) e IA (0011), ya con internet.
 - Retoques menores de las entregas 001 y 002 sin hacer: Deshacer desde la persona y dos Esc con hojas apiladas.
 - Lo menor que dejaron la 005, la 006, la 007 y la 008 está en el «Para más adelante» de sus entregas.

@@ -35,12 +35,14 @@ Es una app de Trastea Labs, con el código abierto (GPL-3.0) y para quien quiera
 | 7 (0.7) | **Nada se pierde** (encargo 005): los errores se ven, la copia de seguridad por trozos con «Guardar como» y recordatorio, «Recuperar» al cerrar una hoja sin guardar y «Deshacer» al quitar, las cuentas de los vehículos (ITV, kilómetros del año), lo vencido se resuelve desde la lista y lo compartido entra sin duplicarse | Hecho |
 | 8 (0.8) | **A mano** (encargo 006): Inicio nombra lo primero que vence, el vehículo dice qué le toca, los papeles se ven por su primera página, se ordenan y se envían ([0019](decisiones/0019-ver-ordenar-y-enviar-papeles.md)), entran varios de una vez, el buscador encuentra todo lo que promete y lo vendido o desechado queda en «Ya no están» | Hecho |
 | 9 (0.9) | **El seguro** (encargo 007): cada vehículo con su seguro año a año, «Renovar» con su papel y los años anteriores ([0020](decisiones/0020-el-seguro-ano-a-ano.md)), el buscador por compañía y póliza, el próximo aviso y uno de prueba en Ajustes y, de una avería resuelta, su reparación | Hecho |
-| 10 | **IA con Gemini**, opcional: escaneas un papel o haces una foto y la app propone tipo, persona y datos. Ver [0011](decisiones/0011-ia-con-gemini.md) | Pendiente |
-| 11 | **Copia en Google Drive**, automática y legible desde el PC. Ver [0010](decisiones/0010-copia-en-google-drive.md) | Pendiente |
-| 12 | **Web para el PC**: requiere sincronizar los datos del móvil (por Google Drive, aprovechando la fase 11, o con un servidor pequeño) | Pendiente |
-| 13 | **Preguntas en lenguaje natural** sobre todo el archivador («¿qué sigue en garantía?», «¿cuándo caduca el pasaporte?») | Pendiente |
+| 10 (0.10) | **El plano de la casa** (encargo 008): en Casa, las estancias por plantas con sus medidas, puertas y ventanas, qué falta por comprobar con el metro, y traer y guardar el plano en un fichero ([0021](decisiones/0021-el-plano-de-la-casa.md)) | Hecho |
+| 11 | **La casa en 3D** (encargo 009): la vista en 3D a partir de las medidas del plano | Siguiente |
+| 12 | **IA con Gemini**, opcional: escaneas un papel o haces una foto y la app propone tipo, persona y datos. Ver [0011](decisiones/0011-ia-con-gemini.md) | Pendiente |
+| 13 | **Copia en Google Drive**, automática y legible desde el PC. Ver [0010](decisiones/0010-copia-en-google-drive.md) | Pendiente |
+| 14 | **Web para el PC**: requiere sincronizar los datos del móvil (por Google Drive, aprovechando la fase 13, o con un servidor pequeño) | Pendiente |
+| 15 | **Preguntas en lenguaje natural** sobre todo el archivador («¿qué sigue en garantía?», «¿cuándo caduca el pasaporte?») | Pendiente |
 
-Las fases 5 y 6 van en ese orden. La IA y Drive llegan después de publicar, y el orden de las fases 10 a 13 no está fijado: se decidirá según el uso real. Las ideas aparcadas de abajo siguen aparcadas.
+Las fases 5 y 6 van en ese orden. La IA y Drive llegan después de publicar, y el orden de las fases 12 a 15 no está fijado: se decidirá según el uso real. Las ideas aparcadas de abajo siguen aparcadas.
 
 ## Ideas de módulos futuros
 

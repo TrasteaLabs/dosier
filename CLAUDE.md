@@ -61,11 +61,12 @@ Detalles técnicos:
 ## Compilar y firmar
 
 - Web: `npm run dev` (navegador; usa sql.js + IndexedDB). Tests: `npm test`. Tipos: `npm run typecheck`.
+- Plano de la casa: `npm run plano -- <fichero>` comprueba un fichero de plano con el mismo validador que la app.
 - Iconos de la interfaz: se añaden en `src/core/ui/symbols/names.ts` y se regenera la fuente con `npm run build:fonts`. Icono de la app (capas de Android, PNG de respaldo y favicon): `npm run build:icon`, desde `scripts/icon/glyph.mjs`.
 - APK: `npx vite build && npx cap sync android`, luego en `android/`: `gradlew assembleRelease` (entrega) o `assembleDebug` (pruebas, «Dosier (pruebas)», paquete `com.trastealabs.dosier.debug`; WebView depurable).
 - La versión sale de `package.json` (versionName y versionCode); las betas, con `-PdosierBeta=N`.
 - **Firma**: la de las versiones publicadas, en `~/.dosier/` y sus datos en `~/.gradle/gradle.properties` (`DOSIER_*`); en GitHub, en los secretos del repositorio. Nunca en el repo. Sin ellos, la release sale sin firmar. Su huella pública, en `firma.sha256`.
 - Versiones publicadas: flujos `check`, `beta` (en cada cambio a `main`), `estable` (a mano) y `descarga` (la copia `dosier.apk` del botón de la web), en `.github/workflows/`; y `tools/publicar.sh`. Ver [docs/publicar.md](docs/publicar.md).
 - La APK de entrega no tiene copia automática de Android (`allowBackup=false`); internet, solo para el actualizador, y sin las estadísticas de ML Kit (`android/app/src/release/AndroidManifest.xml`).
-- Plugins propios en `android/app/src/main/java/com/trastealabs/dosier/`: `ShareTarget` (recibir archivos desde «Compartir»), `DocumentScanner` (escáner de ML Kit) y `Updater` (el actualizador).
+- Plugins propios en `android/app/src/main/java/com/trastealabs/dosier/`: `ShareTarget` (recibir archivos desde «Compartir»), `DocumentScanner` (escáner de ML Kit), `Updater` (el actualizador), `PdfThumb` (la primera página de un PDF, en pequeño) y `BackupFile` («Guardar como» de la copia y del plano, y leer el archivo elegido por trozos).
 - Pruebas en emulador sin capturas: con la APK de depuración, ejecutar JS en el WebView por DevTools (`adb forward tcp:9222 localabstract:webview_devtools_remote_<pid>`) y usar `uiautomator dump` para apps nativas (Archivos, cámara).

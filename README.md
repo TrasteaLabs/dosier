@@ -7,6 +7,7 @@ Empezó porque los papeles que importan (la garantía de la lavadora, el seguro 
 ## Qué hace
 
 - **Hogar:** las cosas de casa por estancias, con su foto, marca, modelo, número de serie, compra, garantía, manual y factura.
+- **Plano de la casa:** las estancias por plantas, con sus medidas, puertas y ventanas, y cuáles faltan por comprobar con el metro.
 - **Vehículos:** cada coche o moto con su matrícula, ITV, seguro e impuesto, el historial de mantenimiento y averías, y los kilómetros en el tiempo.
 - **Documentos:** los papeles de cada persona (salud, identidad, banco, seguros, impuestos…), ordenados por tipo. Se escanean con la cámara, se eligen de los archivos o llegan desde «Compartir» en otra app.
 - **Todo enlazado:** un papel se vincula a una cosa o a un vehículo y se ve desde los dos lados.

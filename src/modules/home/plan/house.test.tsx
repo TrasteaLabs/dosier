@@ -49,7 +49,11 @@ afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
-const ready = () => waitFor(() => expect(screen.getByRole('button', { name: 'Centrar' })).toBeEnabled())
+const ready = async () => {
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Centrar' })).toBeEnabled())
+  // El botón se enciende al pintar; la casa y la cámara se ponen justo después, en los efectos.
+  await act(async () => {})
+}
 
 describe('la maqueta en su pantalla', () => {
   it('dice qué se ve, lo lista y recuerda «Toda la casa»', async () => {

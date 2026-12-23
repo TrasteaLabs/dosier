@@ -1,5 +1,5 @@
-import { useId, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useEffect, useId, useRef, useState } from 'react'
+import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import { formatMoney } from '../../core/format'
 import type { LinkTarget } from '../../core/modules/types'
 import { refKey } from '../../core/links'
@@ -12,6 +12,9 @@ import { Icon } from '../../core/ui/symbols/Icon'
 import { coverageLabel, yearlyCents, yearlyChange, type InsuranceTerm } from './insurance'
 import { changeText, phoneToCall, premiumText, termHeadline } from './insurancePapers'
 import { KeyDate } from './VehiclesScreen'
+
+/** `/vehiculos/<id>#seguro` abre la ficha en este bloque. */
+export const INSURANCE_ANCHOR = 'seguro'
 
 const PaperRow = ({ paper }: { paper: LinkTarget }) => (
   <ListItem to={paper.to} leading={<PaperThumb file={paper.thumb} icon={paper.icon} tone="primary" />} headline={paper.title} supporting={paper.subtitle} chevron />
@@ -39,6 +42,13 @@ export function InsuranceBlock({
   const snackbar = useSnackbar()
   const id = useId()
   const [showOld, setShowOld] = useState(false)
+  const section = useRef<HTMLElement>(null)
+  const linked = useLocation().hash === `#${INSURANCE_ANCHOR}`
+  // Al volver atrás no se mueve: la ficha recuerda dónde estaba.
+  const goTo = useNavigationType() !== 'POP' && linked
+  useEffect(() => {
+    if (goTo) section.current?.scrollIntoView?.({ block: 'start' })
+  }, [goTo])
   const [current, ...old] = terms
   if (!current) return null
 
@@ -50,7 +60,7 @@ export function InsuranceBlock({
   const currentPapers = papers[current.id] ?? []
 
   return (
-    <section className="block" aria-labelledby={`${id}-title`}>
+    <section ref={section} className="block insurance-block" aria-labelledby={`${id}-title`}>
       <SectionHeader id={`${id}-title`} action={<IconButton icon="edit" label="Corregir el seguro" onClick={() => onEdit(current.id)} />}>
         Seguro
       </SectionHeader>

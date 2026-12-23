@@ -295,21 +295,22 @@ describe('resumen del año', () => {
     await addEvent(db, id, { date: '2025-12-20', type: 'odometer', km: 70_000 })
     await addEvent(db, id, { date: '2026-02-01', type: 'fuel', km: 71_000, costCents: 6_000 })
     await addEvent(db, id, { date: '2026-11-03', type: 'service', km: 84_500, costCents: 24_000 })
-    const s = yearSummary(await listEvents(db, id), 2026)
-    expect(s).toEqual({ year: 2026, km: 14_500, kmSince: null, mismatch: false, spentCents: 30_000, previousSpentCents: 30_000 })
+    const s = yearSummary(await listEvents(db, id), [], 2026)
+    expect(s).toEqual({ year: 2026, km: 14_500, kmSince: null, mismatch: false, spentCents: 30_000, insuranceCents: 0, previousSpentCents: 30_000 })
   })
 
   it('sin lectura anterior, cuenta desde la primera del año; con una sola, no hay cifra', async () => {
     const id = await createVehicle(db, { name: 'Coche' })
     await addEvent(db, id, { date: '2026-02-01', type: 'odometer', km: 71_000 })
-    expect(yearSummary(await listEvents(db, id), 2026).km).toBeNull()
+    expect(yearSummary(await listEvents(db, id), [], 2026).km).toBeNull()
     await addEvent(db, id, { date: '2026-06-01', type: 'odometer', km: 76_000 })
-    expect(yearSummary(await listEvents(db, id), 2026)).toEqual({
+    expect(yearSummary(await listEvents(db, id), [], 2026)).toEqual({
       year: 2026,
       km: 5_000,
       kmSince: '2026-02-01',
       mismatch: false,
       spentCents: 0,
+      insuranceCents: 0,
       previousSpentCents: null,
     })
   })
@@ -318,21 +319,21 @@ describe('resumen del año', () => {
     const id = await createVehicle(db, { name: 'Coche' })
     await addEvent(db, id, { date: '2023-05-01', type: 'odometer', km: 20_000 })
     await addEvent(db, id, { date: '2026-03-12', type: 'odometer', km: 80_000 })
-    expect(yearSummary(await listEvents(db, id), 2026)).toMatchObject({ km: null, kmSince: null, mismatch: false })
+    expect(yearSummary(await listEvents(db, id), [], 2026)).toMatchObject({ km: null, kmSince: null, mismatch: false })
     await addEvent(db, id, { date: '2026-09-01', type: 'odometer', km: 86_000 })
-    expect(yearSummary(await listEvents(db, id), 2026)).toMatchObject({ km: 6_000, kmSince: '2026-03-12' })
+    expect(yearSummary(await listEvents(db, id), [], 2026)).toMatchObject({ km: 6_000, kmSince: '2026-03-12' })
     // A 30 días justos del 1 de enero sí vale; a 31, no.
     const near = await addEvent(db, id, { date: '2025-12-02', type: 'odometer', km: 78_000 })
-    expect(yearSummary(await listEvents(db, id), 2026)).toMatchObject({ km: 8_000, kmSince: null })
+    expect(yearSummary(await listEvents(db, id), [], 2026)).toMatchObject({ km: 8_000, kmSince: null })
     await updateEvent(db, near, { date: '2025-12-01', type: 'odometer', km: 78_000 })
-    expect(yearSummary(await listEvents(db, id), 2026)).toMatchObject({ km: 6_000, kmSince: '2026-03-12' })
+    expect(yearSummary(await listEvents(db, id), [], 2026)).toMatchObject({ km: 6_000, kmSince: '2026-03-12' })
   })
 
   it('con lecturas que bajan no sale una cifra negativa', async () => {
     const id = await createVehicle(db, { name: 'Coche' })
     await addEvent(db, id, { date: '2026-02-01', type: 'odometer', km: 71_000 })
     await addEvent(db, id, { date: '2026-06-01', type: 'odometer', km: 1_200 })
-    expect(yearSummary(await listEvents(db, id), 2026)).toMatchObject({ km: null, kmSince: null, mismatch: true })
+    expect(yearSummary(await listEvents(db, id), [], 2026)).toMatchObject({ km: null, kmSince: null, mismatch: true })
   })
 })
 

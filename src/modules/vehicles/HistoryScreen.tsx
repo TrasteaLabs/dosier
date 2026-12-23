@@ -6,30 +6,39 @@ import { Button, Chip, EmptyState, ListGroup, SectionHeader, Skeleton } from '..
 import { useScene } from '../../core/ui/scene'
 import { useSnackbar } from '../../core/ui/Snackbar'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
+import type { IconName } from '../../core/ui/symbols/names'
 import { useToday } from '../../core/ui/today'
 import { EVENT_TYPES, listEvents, listPlaces, odometerReadings, yearSummary, type EventType } from './events'
 import { EventSheet } from './EventSheet'
-import { EventRow } from './history'
+import { EventRow, INSURANCE_ICON, InsuranceRow } from './history'
+import { listInsurance } from './insurance'
 import { OdometerTrend } from './OdometerTrend'
 import { getVehicle } from './repo'
+import { historyYears, insuranceCosts } from './yearCosts'
 
 /**
  * El historial completo de un vehículo: un resumen del año arriba (kilómetros y gasto, con el
  * del año anterior de referencia), la evolución de los kilómetros, un filtro por tipo y los
- * apuntes por años, del más reciente al más antiguo.
+ * apuntes por años, con el seguro de cada uno, del más reciente al más antiguo.
  */
 export function HistoryScreen() {
   const { id = '' } = useParams()
   useScene({ work: true })
   const today = useToday()
   const year = Number(today.slice(0, 4))
-  const [type, setType] = useState<EventType | null>(null)
+  const [type, setType] = useState<EventType | 'insurance' | null>(null)
   const [adding, setAdding] = useState(false)
   const snackbar = useSnackbar()
   const { data, isLoading } = useDbQuery(['vehicle-history', id], async ({ db }) => {
     const vehicle = await getVehicle(db, id)
     if (!vehicle) return null
-    return { vehicle, events: await listEvents(db, id), readings: await odometerReadings(db, id), places: await listPlaces(db) }
+    return {
+      vehicle,
+      events: await listEvents(db, id),
+      insurance: insuranceCosts(await listInsurance(db, id)),
+      readings: await odometerReadings(db, id),
+      places: await listPlaces(db),
+    }
   })
 
   if (isLoading) return <Skeleton />
@@ -44,12 +53,12 @@ export function HistoryScreen() {
     )
   }
 
-  const { vehicle, events } = data
+  const { vehicle, events, insurance } = data
   const name = displayName(vehicle.item.name, vehicle.item.createdAt, 'm')
-  const s = yearSummary(events, year)
-  const typesPresent = EVENT_TYPES.filter((t) => events.some((e) => e.type === t.value))
-  const shown = type ? events.filter((e) => e.type === type) : events
-  const years = [...new Set(shown.map((e) => e.date.slice(0, 4)))]
+  const s = yearSummary(events, insurance, year)
+  const filters: { value: EventType | 'insurance'; label: string; icon: IconName }[] = EVENT_TYPES.filter((t) => events.some((e) => e.type === t.value))
+  if (insurance.length) filters.push({ value: 'insurance', label: 'Seguro', icon: INSURANCE_ICON })
+  const years = historyYears(type ? events.filter((e) => e.type === type) : events, !type || type === 'insurance' ? insurance : [])
 
   // Aquí no flota: las filas llevan el coste a la derecha y lo taparía.
   const addButton = (
@@ -62,7 +71,7 @@ export function HistoryScreen() {
     <>
       <TopAppBar title="Historial" subtitle={name} back large />
       <Page>
-        {events.length === 0 ? (
+        {events.length === 0 && insurance.length === 0 ? (
           <EmptyState icon="history" title="Aún no hay nada apuntado" action={addButton}>
             Apunta revisiones, averías, la ITV, repostajes o una lectura de kilómetros. Con el tiempo, aquí verás lo que lleva hecho y lo que ha costado.
           </EmptyState>
@@ -80,6 +89,7 @@ export function HistoryScreen() {
               <div className="history-summary__item">
                 <span className="history-summary__label">Gasto en {year}</span>
                 <span className="history-summary__value tnum">{formatMoney(s.spentCents)}</span>
+                {s.insuranceCents > 0 && <span className="history-summary__note tnum">Incluye {formatMoney(s.insuranceCents)} de seguro</span>}
                 {s.previousSpentCents != null && (
                   <span className="history-summary__note tnum">
                     {year - 1}: {formatMoney(s.previousSpentCents)}
@@ -90,12 +100,12 @@ export function HistoryScreen() {
             </section>
             <div className="screen-actions">{addButton}</div>
 
-            {typesPresent.length > 1 && (
+            {filters.length > 1 && (
               <div className="chip-row" role="group" aria-label="Filtrar por tipo">
                 <Chip selected={!type} onClick={() => setType(null)}>
                   Todo
                 </Chip>
-                {typesPresent.map((t) => (
+                {filters.map((t) => (
                   <Chip key={t.value} icon={t.icon} selected={type === t.value} onClick={() => setType(type === t.value ? null : t.value)}>
                     {t.label}
                   </Chip>
@@ -103,26 +113,26 @@ export function HistoryScreen() {
               </div>
             )}
 
-            {years.map((y) => {
-              const list = shown.filter((e) => e.date.startsWith(y))
-              const spent = list.reduce((n, e) => n + (e.costCents ?? 0), 0)
-              return (
-                <section key={y} aria-labelledby={`year-${y}`} className="block">
-                  <SectionHeader id={`year-${y}`} action={spent ? <span className="history-year__total tnum">{formatMoney(spent)}</span> : undefined}>
-                    {y}
-                  </SectionHeader>
-                  <ListGroup label={`Apuntes de ${y}`}>
-                    {list.map((e) => (
-                      <EventRow key={e.id} e={e} vehicleId={id} today={today} />
-                    ))}
-                  </ListGroup>
-                </section>
-              )
-            })}
+            {years.map((y) => (
+              <section key={y.year} aria-labelledby={`year-${y.year}`} className="block">
+                <SectionHeader id={`year-${y.year}`} action={y.spentCents ? <span className="history-year__total tnum">{formatMoney(y.spentCents)}</span> : undefined}>
+                  {y.year}
+                </SectionHeader>
+                <ListGroup label={`Historial de ${y.year}`}>
+                  {y.entries.map((e) =>
+                    'insurance' in e ? (
+                      <InsuranceRow key={e.insurance.term.id} cost={e.insurance} vehicleId={id} today={today} />
+                    ) : (
+                      <EventRow key={e.event.id} e={e.event} vehicleId={id} today={today} />
+                    ),
+                  )}
+                </ListGroup>
+              </section>
+            ))}
           </>
         )}
       </Page>
-      <EventSheet open={adding} onClose={() => setAdding(false)} vehicle={vehicle} initialType={type ?? undefined} places={data.places} onSaved={() => snackbar('Apuntado')} />
+      <EventSheet open={adding} onClose={() => setAdding(false)} vehicle={vehicle} initialType={type && type !== 'insurance' ? type : undefined} places={data.places} onSaved={() => snackbar('Apuntado')} />
     </>
   )
 }

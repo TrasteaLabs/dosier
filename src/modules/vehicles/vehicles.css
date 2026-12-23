@@ -333,6 +333,10 @@
 .key-dates > .key-date:only-child {
   grid-column: 1 / -1;
 }
+/* Al llegar desde el historial, bajo la barra de arriba. */
+.insurance-block {
+  scroll-margin-top: calc(var(--bar-h) + var(--safe-top));
+}
 .insurance {
   display: flex;
   flex-direction: column;

@@ -1,9 +1,14 @@
 import { Link } from 'react-router'
-import { formatMoney } from '../../core/format'
+import { formatMoney, shortDate } from '../../core/format'
 import { ListGroup, ListItem, SectionHeader } from '../../core/ui/components'
 import { ATTENTION_DAYS, daysBetween } from '../../core/util'
 import { eventTypeInfo, type NextDue, type VehicleEvent } from './events'
 import { eventHeadline, eventLine, isOpenFault, nextDueText } from './eventText'
+import { INSURANCE_ANCHOR } from './InsuranceBlock'
+import { termHeadline } from './insurancePapers'
+import type { InsuranceCost } from './yearCosts'
+
+export const INSURANCE_ICON = 'verified_user'
 
 /** Una fila del historial: qué, cuándo, kilómetros y, a la derecha, lo que costó. Una avería abierta, con el punto cálido. */
 export function EventRow({ e, vehicleId, today }: { e: VehicleEvent; vehicleId: string; today: string }) {
@@ -31,6 +36,28 @@ export function EventRow({ e, vehicleId, today }: { e: VehicleEvent; vehicleId: 
         </>
       }
       trailing={e.costCents != null ? <span className="event-row__cost tnum">{formatMoney(e.costCents)}</span> : undefined}
+    />
+  )
+}
+
+/** El seguro de un año en el historial, con lo que salió ese año. Lleva a su bloque de la ficha. */
+export function InsuranceRow({ cost, vehicleId, today }: { cost: InsuranceCost; vehicleId: string; today: string }) {
+  const { term, cents } = cost
+  // Sin fecha de inicio no se enseña la calculada, sino la que se escribió.
+  const when = term.startsOn ? shortDate(term.startsOn, today) : termHeadline(term)
+  return (
+    <ListItem
+      to={`/vehiculos/${vehicleId}#${INSURANCE_ANCHOR}`}
+      leading={INSURANCE_ICON}
+      leadingTone="secondary"
+      headline="Seguro"
+      supporting={
+        <>
+          {[when, term.insurer].filter(Boolean).join(' · ')}
+          <span className="event-row__cost-inline tnum"> · {formatMoney(cents)}</span>
+        </>
+      }
+      trailing={<span className="event-row__cost tnum">{formatMoney(cents)}</span>}
     />
   )
 }
@@ -65,7 +92,18 @@ const RECENT = 4
  * El bloque «Historial» de la ficha: las averías abiertas arriba y lo último que se le ha hecho,
  * con «Ver todo». Vacío, explica qué se apunta.
  */
-export function HistoryBlock({ events, vehicleId, today }: { events: VehicleEvent[]; vehicleId: string; today: string }) {
+export function HistoryBlock({
+  events,
+  insured,
+  vehicleId,
+  today,
+}: {
+  events: VehicleEvent[]
+  /** Tiene un seguro que cuenta en los gastos: el historial completo enseña algo aunque no haya apuntes. */
+  insured: boolean
+  vehicleId: string
+  today: string
+}) {
   const open = events.filter(isOpenFault)
   const rest = events.filter((e) => !isOpenFault(e))
   // «Lo que se le ha hecho»: los repostajes y las lecturas ya se ven en los kilómetros (y en «Ver todo»);
@@ -77,7 +115,7 @@ export function HistoryBlock({ events, vehicleId, today }: { events: VehicleEven
       <SectionHeader
         id="history-title"
         action={
-          events.length > 0 ? (
+          events.length > 0 || insured ? (
             <Link to={`/vehiculos/${vehicleId}/historial`} className="section-link">
               Ver todo
             </Link>

@@ -227,14 +227,16 @@ export async function nextReminder(db: Db, modules: AppModule[], notifier: Pick<
   return (await currentPlan(db, modules, settings, shownToday(scheduled, pending, now), now))[0] ?? null
 }
 
+/** Llega en un momento: su hora ya pasó o es ya. */
+export const isReminderSoon = (r: PlannedReminder, now: Date) => r.at.getTime() - now.getTime() <= CATCH_UP_MS
+
 /** Cómo se cuenta el próximo aviso: de qué es, cuándo llega y cuándo vence. */
 export function nextReminderText(r: PlannedReminder, now: Date): { title: string; text: string } {
   const today = todayIso(now)
   const day = todayIso(r.at)
-  const soon = r.at.getTime() - now.getTime() <= CATCH_UP_MS
   // La alarma no es exacta: «hacia las 10:00».
   const hour = `hacia las ${r.at.getHours()}:${String(r.at.getMinutes()).padStart(2, '0')}`
-  const when = soon ? 'Llega en un momento' : day === today ? `Llega hoy, ${hour}` : `Llega el ${shortDate(day, today)}, ${hour}`
+  const when = isReminderSoon(r, now) ? 'Llega en un momento' : day === today ? `Llega hoy, ${hour}` : `Llega el ${shortDate(day, today)}, ${hour}`
   const dates = [...new Set(r.items.map((i) => i.date))]
   const due = dates.length > 1 ? null : dates[0] === today ? 'vence hoy' : `${r.items.length > 1 ? 'vencen' : 'vence'} el ${shortDate(dates[0], today)}`
   return { title: listText(r.items.map((i) => i.label)), text: [when, due].filter(Boolean).join(' · ') }

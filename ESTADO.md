@@ -3,7 +3,7 @@
 Actualizado: 2026-12-23
 
 ## Encargo en curso
-007-el-seguro · fase: construcción (bloque 3 de 7) · [plan](docs/encargos/007-el-seguro/plan.md)
+007-el-seguro · fase: construcción (bloque 4 de 7) · [plan](docs/encargos/007-el-seguro/plan.md)
 
 ## Hecho
 - **006 · A mano** (0.8.0, en beta): Inicio nombra lo primero que vence, «Lo siguiente» en el vehículo, papeles con su primera página que se ordenan y se envían, varias fotos de golpe, buscador que mira en todo y dice dónde, habitaciones y categorías que se abren y «Ya no están». Decisión [0019](docs/decisiones/0019-ver-ordenar-y-enviar-papeles.md). [Entrega](docs/encargos/006-a-mano/entrega.md). Vuelta atrás: etiqueta `antes-006`.

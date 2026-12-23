@@ -6,6 +6,8 @@ import {
   collectUpcoming,
   dismissDue,
   getReminderSettings,
+  nextReminder,
+  nextReminderText,
   isOverdue,
   planReminders,
   setReminderSettings,
@@ -125,7 +127,7 @@ describe('reprogramar', () => {
     const db = await createTestDb()
     expect(await getReminderSettings(db)).toEqual({ enabled: false, offsets: ALL })
     const n = fakeNotifier()
-    await n.schedule([{ id: 1, at: NOW, title: '', body: '', lines: [], to: '/' }])
+    await n.schedule([{ id: 1, at: NOW, title: '', body: '', lines: [], items: [], to: '/' }])
     expect(await syncReminders(db, [module([e('a', '2027-01-20')])], n, NOW)).toEqual([])
     expect(n.scheduled()).toEqual([])
   })
@@ -247,6 +249,58 @@ describe('reprogramar', () => {
   it('lo que urge por kilómetros pero tiene fecha avisa por su fecha', () => {
     const plan = planReminders([e('aceite', '2026-12-03', 'Aceite', 'Coche', { dueText: 'a los 90.000 km · ya toca', remindDate: '2026-12-20' })], NOW, [7])
     expect(plan.map((p) => [p.id, p.body])).toEqual([[20261213, 'Vence el 20 dic · en 7 días']])
+  })
+
+  describe('el próximo aviso, en Ajustes', () => {
+    const next = async (entries: UpcomingEntry[], offsets = ALL, now = NOW, enabled = true) => {
+      const db = await createTestDb()
+      await setReminderSettings(db, { enabled, offsets })
+      const n = fakeNotifier()
+      const mods = [module(entries)]
+      const text = async (at: Date) => {
+        const r = await nextReminder(db, mods, n, at)
+        return r && nextReminderText(r, at)
+      }
+      const before = await text(now)
+      // Lo que se dice es lo que se programa, antes y después de programarlo.
+      const plan = await syncReminders(db, mods, n, now)
+      expect(await nextReminder(db, mods, n, now)).toEqual(plan[0] ?? null)
+      expect(await text(now)).toEqual(before)
+      return { before, text, n }
+    }
+
+    it('ninguno, o los avisos apagados', async () => {
+      expect((await next([])).before).toBeNull()
+      expect((await next([e('viejo', '2026-11-01')])).before).toBeNull()
+      expect((await next([e('itv', '2027-01-20')], ALL, NOW, false)).before).toBeNull()
+    })
+
+    it('uno: de qué es, cuándo llega y cuándo vence', async () => {
+      expect((await next([e('itv', '2027-01-20')])).before).toEqual({ title: 'ITV · Coche', text: 'Llega el 21 dic, hacia las 10:00 · vence el 20 ene 2027' })
+      expect((await next([e('itv', '2026-12-03')])).before).toEqual({ title: 'ITV · Coche', text: 'Llega hoy, hacia las 10:00 · vence hoy' })
+      // El primero manda, aunque lo suyo venza después.
+      expect((await next([e('itv', '2027-01-20'), e('dni', '2027-01-05', 'DNI', 'Marta')], [30, 0])).before?.title).toBe('DNI · Marta')
+    })
+
+    it('varios el mismo día: uno que los cuenta', async () => {
+      expect((await next([e('itv', '2026-12-20'), e('seguro', '2026-12-20', 'Seguro', 'Moto')], [7])).before).toEqual({
+        title: 'ITV · Coche y Seguro · Moto',
+        text: 'Llega el 13 dic, hacia las 10:00 · vencen el 20 dic',
+      })
+      // Con fechas distintas, solo cuándo llega.
+      expect((await next([e('itv', '2027-01-12'), e('seguro', '2026-12-20', 'Seguro', 'Moto')])).before).toEqual({
+        title: 'Seguro · Moto y ITV · Coche',
+        text: 'Llega el 13 dic, hacia las 10:00',
+      })
+    })
+
+    it('el de hoy pasadas las 10 llega en un momento, y cuando ya salió se dice el siguiente', async () => {
+      const afternoon = new Date(2026, 11, 3, 16, 0)
+      const { before, text, n } = await next([e('itv', '2027-01-02')], ALL, afternoon)
+      expect(before).toEqual({ title: 'ITV · Coche', text: 'Llega en un momento · vence el 2 ene 2027' })
+      n.fire(20261203)
+      expect(await text(new Date(2026, 11, 3, 16, 5))).toEqual({ title: 'ITV · Coche', text: 'Llega el 26 dic, hacia las 10:00 · vence el 2 ene 2027' })
+    })
   })
 
   it('una antelación desconocida guardada se ignora', async () => {

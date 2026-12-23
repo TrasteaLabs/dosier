@@ -1,5 +1,5 @@
 import type { Db } from './db/types'
-import { formatDayMonth, relativeDays } from './format'
+import { formatDayMonth, relativeDays, shortDate } from './format'
 import type { AppModule, UpcomingEntry } from './modules/types'
 import { getSetting, setSetting } from './settings'
 import { addDays, todayIso } from './util'
@@ -42,6 +42,8 @@ export interface PlannedReminder {
   body: string
   /** Una línea por cosa (la vista desplegada de Android enseña hasta cinco). */
   lines: string[]
+  /** Lo que cuenta, con cuándo vence cada cosa. */
+  items: { label: string; date: string }[]
   /** Pantalla que abre al tocarlo: la ficha si es una sola cosa; si no, la lista de lo que vence. */
   to: string
 }
@@ -110,6 +112,7 @@ function reminderFor(day: string, list: UpcomingEntry[], fireAt: Date): PlannedR
     at: fireAt,
     title,
     body,
+    items: items.map((e) => ({ label: label(e), date: e.date })),
     lines: items.slice(0, 5).map((e) => `${label(e)} · ${when(e.date)}`),
     to: items.length === 1 ? items[0].to : '/vencimientos',
   }
@@ -195,6 +198,49 @@ export async function turnOnReminders(db: Db, s: ReminderSettings, today: string
 }
 
 /**
+ * Los avisos que tocan ahora, con los avisos encendidos. `todayShown`: el de hoy ya salió, y no se repite. Si no, y ya
+ * pasaron las 10, sale al minuto.
+ */
+async function currentPlan(db: Db, modules: AppModule[], settings: ReminderSettings, todayShown: boolean, now: Date): Promise<PlannedReminder[]> {
+  if (!settings.enabled || !settings.offsets.length) return []
+  const today = todayIso(now)
+  const entries = await collectForReminders(db, modules, today)
+  const plan = planReminders(entries, now, settings.offsets, !todayShown)
+  const isFirst = !todayShown && (await getSetting<string | null>(db, REMINDERS_FIRST_KEY, null)) === today
+  const first = isFirst ? firstReminder(entries, now, settings.offsets) : null
+  // Uno al día como mucho: el primero ya cuenta lo de hoy, y uno que ya salió no se repite a las 10.
+  return first || todayShown ? [...(first ? [first] : []), ...plan.filter((p) => p.id !== dayId(today))] : plan
+}
+
+/** El de hoy ya salió: estaba programado y ya no está pendiente. */
+const shownToday = (scheduled: number[], pending: number[], now: Date) => {
+  const id = dayId(todayIso(now))
+  return scheduled.includes(id) && !pending.includes(id)
+}
+
+/**
+ * El próximo aviso que va a llegar (Ajustes › Avisos), o null si no hay ninguno o están apagados. Solo mira:
+ * sale de las mismas cuentas con que se programan.
+ */
+export async function nextReminder(db: Db, modules: AppModule[], notifier: Pick<Notifier, 'pendingIds'>, now: Date = new Date()): Promise<PlannedReminder | null> {
+  const [settings, scheduled, pending] = await Promise.all([getReminderSettings(db), getSetting<number[]>(db, REMINDERS_SCHEDULED_KEY, []), notifier.pendingIds()])
+  return (await currentPlan(db, modules, settings, shownToday(scheduled, pending, now), now))[0] ?? null
+}
+
+/** Cómo se cuenta el próximo aviso: de qué es, cuándo llega y cuándo vence. */
+export function nextReminderText(r: PlannedReminder, now: Date): { title: string; text: string } {
+  const today = todayIso(now)
+  const day = todayIso(r.at)
+  const soon = r.at.getTime() - now.getTime() <= CATCH_UP_MS
+  // La alarma no es exacta: «hacia las 10:00».
+  const hour = `hacia las ${r.at.getHours()}:${String(r.at.getMinutes()).padStart(2, '0')}`
+  const when = soon ? 'Llega en un momento' : day === today ? `Llega hoy, ${hour}` : `Llega el ${shortDate(day, today)}, ${hour}`
+  const dates = [...new Set(r.items.map((i) => i.date))]
+  const due = dates.length > 1 ? null : dates[0] === today ? 'vence hoy' : `${r.items.length > 1 ? 'vencen' : 'vence'} el ${shortDate(dates[0], today)}`
+  return { title: listText(r.items.map((i) => i.label)), text: [when, due].filter(Boolean).join(' · ') }
+}
+
+/**
  * Recalcula y reprograma todo: cancela lo programado y, si están encendidos, vuelve a poner lo que toca.
  * El aviso de hoy, si ya pasaron las 10, sale al minuto, salvo que ya saliera (estaba programado y ya
  * no está pendiente): así abrir la app por la tarde no lo repite.
@@ -204,22 +250,14 @@ export async function syncReminders(db: Db, modules: AppModule[], notifier: Noti
   const todayId = dayId(todayIso(now))
   const before = await getSetting<number[]>(db, REMINDERS_SCHEDULED_KEY, [])
   const pending = await notifier.pendingIds()
-  const todayShown = before.includes(todayId) && !pending.includes(todayId)
+  const todayShown = shownToday(before, pending, now)
   // Al apagarlos se cancela también lo que ya pasó su hora y Android aún no ha enseñado (las alarmas
   // no exactas se retrasan unos minutos). Encendidos, eso se deja salir: es el aviso de hoy.
   const toCancel = settings.enabled ? pending : [...new Set([...pending, ...before])]
   if (toCancel.length) await notifier.cancel(toCancel)
-  let plan: PlannedReminder[] = []
-  if (settings.enabled && settings.offsets.length) {
-    const entries = await collectForReminders(db, modules, todayIso(now))
-    plan = planReminders(entries, now, settings.offsets, !todayShown)
-    const isFirst = !todayShown && (await getSetting<string | null>(db, REMINDERS_FIRST_KEY, null)) === todayIso(now)
-    const first = isFirst ? firstReminder(entries, now, settings.offsets) : null
-    // Uno al día como mucho: el primero ya cuenta lo de hoy, y uno que ya salió no se repite a las 10.
-    if (first || todayShown) plan = [...(first ? [first] : []), ...plan.filter((p) => p.id !== todayId)]
-    // Sin permiso no queda nada programado: no se apunta, para que el de hoy salga si se devuelve el permiso.
-    if (plan.length && !(await notifier.schedule(plan))) plan = []
-  }
+  let plan = await currentPlan(db, modules, settings, todayShown, now)
+  // Sin permiso no queda nada programado: no se apunta, para que el de hoy salga si se devuelve el permiso.
+  if (plan.length && !(await notifier.schedule(plan))) plan = []
   // Se recuerda que el de hoy ya salió aunque hoy ya no toque nada más.
   const ids = plan.map((p) => p.id)
   if (todayShown) ids.push(todayId)

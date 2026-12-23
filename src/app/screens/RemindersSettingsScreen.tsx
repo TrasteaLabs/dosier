@@ -165,7 +165,7 @@ export function RemindersSettingsScreen() {
               ) : (
                 next && <p className="section-note">No hay ninguno programado. Saldrá aquí cuando algo tenga su fecha cerca.</p>
               )}
-              <Button variant="tonal" icon="notifications" className="align-start" disabled={busy} onClick={onTest}>
+              <Button variant="tonal" icon="notifications" className="align-start reminder-test" disabled={busy} onClick={onTest}>
                 Enviar un aviso de prueba
               </Button>
             </section>

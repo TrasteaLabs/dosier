@@ -93,6 +93,8 @@ export async function sendTestReminder(): Promise<boolean> {
         body: 'Los avisos de Dosier llegan bien a este móvil',
         channelId: CHANNEL,
         autoCancel: true,
+        // Sin esto Android abre «Alarmas y recordatorios» en vez de enseñarlo.
+        isExactNotification: false,
         extra: { to: '/ajustes/avisos' },
       },
     ],

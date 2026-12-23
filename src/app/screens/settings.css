@@ -54,6 +54,10 @@
 .notice--warning > .icon {
   color: var(--warm);
 }
+/* Ajustes › Avisos: «Enviar un aviso de prueba», bajo el próximo. */
+.reminder-test {
+  margin-top: var(--space-3);
+}
 /* Ajustes › Avisos: la nota bajo los chips de antelación, separada de ellos. */
 .chip-row + .section-note {
   margin-top: var(--space-3);

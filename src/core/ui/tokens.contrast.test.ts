@@ -43,6 +43,13 @@ for (const [name, t] of Object.entries(themes())) {
       expect(contrast(c('--on-accent'), c('--accent'))).toBeGreaterThanOrEqual(MIN)
     })
 
+    it('los nombres del plano sobre cada clase de estancia, y sus muros contra ella (3:1)', () => {
+      for (const room of ['--plan-room', '--plan-stairs', '--plan-outdoor', '--plan-picked']) {
+        for (const ink of ['--plan-ink', '--plan-ink-2']) expect(contrast(c(ink), c(room)), `${ink} en ${room}`).toBeGreaterThanOrEqual(MIN)
+        expect(contrast(c('--plan-wall'), c(room)), room).toBeGreaterThanOrEqual(3)
+      }
+    })
+
     for (const tag of TAG_COLORS) {
       it(`la etiqueta ${tag}, sobre su pastilla y sobre la escena`, () => {
         const color = c(`--tag-${tag}`)

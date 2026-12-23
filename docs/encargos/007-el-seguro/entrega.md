@@ -24,7 +24,7 @@ Capturas: [seguro-claro.jpg](seguro-claro.jpg), [seguro-oscuro.jpg](seguro-oscur
 - Del usuario: en su móvil, dar de alta el seguro de un vehículo con su renovación y probar el aviso de prueba. Decidir si la 0.9.0 pasa a estable.
 - En el móvil real (el emulador no lo ve): que los avisos lleguen con el ahorro de batería del fabricante, y el escáner.
 - Queda sin resolver, y es raro: con varias ITV corregidas, borradas y deshechas seguidas (cuatro pasos o más), la próxima puede no volver a la de antes. En la prueba al azar pasó en unas 2 de cada 100 secuencias, igual que en la versión anterior. La ficha siempre deja ver la fecha y cambiarla.
-- Para más adelante: si llega un «Compartir» mientras la galería entrega unas fotos, esas fotos acaban en la ficha de lo compartido (ya pasaba); sumar el seguro a los gastos por año del vehículo encaja y se propone, sin hacer. GitHub avisa de 3 dependencias con fallos de seguridad moderados, sin mirar.
+- Para más adelante: si llega un «Compartir» mientras la galería entrega unas fotos, esas fotos acaban en la ficha de lo compartido (ya pasaba). Sumar el seguro a los gastos por año ya está hecho, en el arreglo 1. GitHub avisa de 3 dependencias con fallos de seguridad moderados, sin mirar.
 
 ## Decisiones tomadas por el camino
 - Los papeles se enlazan al vehículo y a su periodo. Para crearlos desde el seguro se amplió la capa de papeles del núcleo. Decisión [0020](../../decisiones/0020-el-seguro-ano-a-ano.md).
@@ -47,3 +47,22 @@ Reparto por modelo (de `consumo.py`): Opus 98 % (11 % en subagentes), Sonnet 3 %
 
 ## Para la casa
 - El navegador no enseña lo que hace Android con la letra del sistema grande. Los iconos cortados llevaban tres versiones así y solo se vieron en el emulador.
+
+## Arreglo 1 · El seguro en los gastos del año
+2026-12-23 · en `main` (d948c4b) · vuelta atrás: etiqueta `antes-007-arreglo-1` · [plan](arreglo-1.md)
+
+**Qué hace ahora.** «Gasto en <año>» y la cifra del año anterior cuentan el seguro, y debajo se dice qué parte es. En la lista de cada año hay una fila «Seguro» que abre su bloque de la ficha, y un filtro «Seguro». Un vehículo sin apuntes también tiene historial si su seguro lleva cuota. Se ve en la ficha de un vehículo, en «Historial» › «Ver todo».
+
+Capturas: [gasto-claro.jpg](gasto-claro.jpg), [gasto-oscuro.jpg](gasto-oscuro.jpg)
+
+**Comprobado.** `check` con 45 ficheros, 457 pruebas pasadas y 1 saltada. En el emulador, con datos inventados: las cifras del resumen cuadran con las filas, la fila abre el bloque «Seguro» con y sin foto, «atrás» vuelve al mismo sitio, y el vehículo sin apuntes enseña su seguro. Claro, oscuro y letra al 200 %. No se ha pasado la auditoría de Impeccable, porque la fila es la misma pieza que las demás.
+
+**Revisión, una vuelta.** Ningún bloqueante. Arreglado: con el filtro «Seguro» puesto, lo que se apuntaba no se veía; y en una ficha corta con foto, el bloque quedaba más abajo al cargarse la imagen. El primero se ha probado solo con tests.
+
+**Decisiones.**
+- Una fila por periodo, no por año, en la fecha en que empieza. Si no tiene fecha de inicio, la fila enseña la de fin, no la calculada.
+- Un seguro con cuota pero sin ninguna fecha no cuenta, así que tampoco saca la fila, el filtro ni el historial.
+- La ficha de un vehículo sin apuntes no llevaba al historial. Ahora ofrece «Ver todo» si hay seguro que sumar.
+- La fila de un año anterior abre el bloque, pero «Años anteriores» sigue plegado.
+
+**Quién.** Los tres bloques, la construcción (Opus); el 3 eran unas líneas y no se delegó. La revisión, el revisor (Opus). Reparto: Opus 100 % (24 % en subagentes) · Uso semanal: 37 % → 40 %, contando lo que gastaran otras sesiones.

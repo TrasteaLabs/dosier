@@ -3,10 +3,10 @@
 Actualizado: 2026-12-23
 
 ## Encargo en curso
-007-el-seguro · fase: revisión · [plan](docs/encargos/007-el-seguro/arreglo-1.md) · [entrega](docs/encargos/007-el-seguro/entrega.md)
+007-el-seguro · fase: entregado · [plan](docs/encargos/007-el-seguro/arreglo-1.md) · [entrega](docs/encargos/007-el-seguro/entrega.md)
 
 ## Hecho
-- **007 · El seguro** (0.9.0, en beta): bloque «Seguro» año a año en cada vehículo, con «Renovar», su papel y los años anteriores; el próximo aviso y uno de prueba en Ajustes › Avisos; de avería a reparación; iconos y textos enteros con la letra grande. Decisión [0020](docs/decisiones/0020-el-seguro-ano-a-ano.md). [Entrega](docs/encargos/007-el-seguro/entrega.md). Vuelta atrás: etiqueta `antes-007`.
+- **007 · El seguro** (0.9.0, en beta): bloque «Seguro» año a año en cada vehículo, con «Renovar», su papel y los años anteriores; el próximo aviso y uno de prueba en Ajustes › Avisos; de avería a reparación; iconos y textos enteros con la letra grande. El gasto de cada año del historial cuenta el seguro (arreglo 1; vuelta atrás: `antes-007-arreglo-1`). Decisión [0020](docs/decisiones/0020-el-seguro-ano-a-ano.md). [Entrega](docs/encargos/007-el-seguro/entrega.md). Vuelta atrás: etiqueta `antes-007`.
 - **006 · A mano** (0.8.0): Inicio nombra lo primero que vence, «Lo siguiente» en el vehículo, papeles con su primera página que se ordenan y se envían, varias fotos de golpe, buscador que mira en todo y dice dónde, habitaciones y categorías que se abren y «Ya no están». Decisión [0019](docs/decisiones/0019-ver-ordenar-y-enviar-papeles.md). [Entrega](docs/encargos/006-a-mano/entrega.md). Vuelta atrás: etiqueta `antes-006`.
 - **005 · Nada se pierde** (0.7.0): copia de seguridad por trozos (hasta 4 GB), con «Guardar como» y recordatorio al mes; «Recuperar» al cerrar una hoja sin guardar; próxima ITV y kilómetros al año bien al corregir o borrar; «Ya no hace falta» en lo que vence; varios archivos compartidos a la vez; los errores se dicen. Decisión [0018](docs/decisiones/0018-la-copia-por-trozos.md). [Entrega](docs/encargos/005-nada-se-pierde/entrega.md). Vuelta atrás: etiqueta `antes-005`.
 - **004 · Preparar la publicación, parte 1** (0.6.0): identificador `com.trastealabs.dosier`, actualizador desde GitHub (Ajustes › Actualizaciones), «Traer una copia» en Inicio para la mudanza, lo de casa fuera (`CLAUDE.local.md` y el cazador `src/casaFuera.test.ts`), licencia GPL-3.0 con permiso adicional, documentos públicos y Acerca de, flujos de GitHub y las guías del día de abrir. Decisión [0017](docs/decisiones/0017-publicar-en-trastea-labs.md). Vuelta atrás: etiqueta `antes-004` (del historial de antes del corte; no está en este repo).
@@ -22,7 +22,6 @@ Actualizado: 2026-12-23
 - [sofá] ¿Funcionan en el móvil el escáner, una foto HEIC de la galería, los avisos de cada día y enviar un papel por mensajería? El emulador no los puede probar del todo · Sí / Algo falla · 006 · 2026-12-23
 - [sofá] ¿Publicamos la 0.9.0 como versión estable? Lleva también lo de la 0.7.0 y la 0.8.0 · Sí, tras la copia y unos días de uso / Esperar · recomiendo Sí, tras la copia y unos días de uso · 007 · 2026-12-23
 - [sofá] ¿Rehacemos las capturas de Dosier en la web de Trastea Labs? Las de ahora son de antes de la 0.8.0 · Sí, al publicar la estable / Dejarlas · recomiendo Sí, al publicar la estable · 006 · 2026-12-23
-- [sofá] ¿Sumamos el seguro a los gastos por año del vehículo? · Sí, en el próximo encargo / No · recomiendo Sí, en el próximo encargo · 007 · 2026-12-23
 
 ## Siguiente
 - Después: Drive (0010) e IA (0011), ya con internet.
@@ -41,6 +40,7 @@ Actualizado: 2026-12-23
 - Los `.zip` a medias de la copia van a la carpeta `a-medias` de la app, no a la caché, que Android vacía si falta sitio.
 - La próxima ITV sigue a los apuntes con `itv_set` e `itv_before` (migración 4 de Vehículos). Lo puesto a mano no se toca.
 - `insurance_until` sigue al periodo de seguro vigente (`veh_insurance_terms`, migración 5 de Vehículos, versión 4 de su copia). Solo se escribe desde `insurance.ts`.
+- Lo gastado cada año se suma solo en `yearCosts.ts` (Vehículos): el resumen y la lista del historial leen de ahí.
 - La copia (`personalos-backup`) no cambia de nombre ni de versión por publicar: `src/app/mudanza.test.ts` trae entera una copia de la 0.5.0.
 - **Escáner y privacidad**: ML Kit trae el envío de estadísticas de Google (datatransport). La APK de entrega le quita su destino y el estado de la red en `android/app/src/release/AndroidManifest.xml`; comprobar el manifiesto final al cambiar dependencias.
 - El escáner lo descarga Play Services la primera vez: en el emulador no llega; se prueba en el móvil.

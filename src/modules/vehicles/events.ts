@@ -192,7 +192,10 @@ export async function updateEvent(db: Db, id: string, input: EventInput, nextItv
       const own = row.type === 'itv' && row.itvSet !== null && row.itvSet === before.now
       await tx.run('UPDATE veh_events SET itv_set = ?, itv_before = ? WHERE id = ?', [nextItv, own ? row.itvBefore : before.now, id])
       await setNextItv(tx, row.vehicleId, nextItv)
-    } else await followItv(tx, { ...row, date: input.date }, before)
+    } else {
+      if (row.itvSet && input.date !== row.date && (input.type !== 'itv' || (newest && newest > input.date))) await moveItvSet(tx, row, input.date)
+      await followItv(tx, { ...row, date: input.date }, before)
+    }
   })
 }
 
@@ -290,27 +293,50 @@ async function itvFromEvents(tx: Db, e: VehicleEvent): Promise<{ next: string | 
     origin = from.id
     value = from.itv_before
   }
-  const entered = await laterEntered(tx, e, origin)
-  if (entered && (!value || entered.next > value)) return { next: entered.next, adopt: entered.counted ? undefined : { id: entered.id, before: value } }
+  const entered = await laterEntered(tx, e, origin, value)
+  if (entered) return { next: entered.next, adopt: entered.counted ? undefined : { id: entered.id, before: value } }
   return { next: value }
 }
 
+/** Lo que puede adelantarse una ITV a su fecha, con margen: una pasada antes de esto no es la que tocaba en ella. */
+const ITV_EARLY_DAYS = 92
+
+/** La próxima para una ITV pasada el `date`, con el mismo plazo que se aceptó en otra. */
+function sameTerm(from: { date: string; itv_set: string }, date: string): string {
+  const days = daysBetween(from.date, from.itv_set)
+  return days >= 300 ? addYears(date, Math.max(1, Math.round(days / 365.25))) : addDays(date, days)
+}
+
 /**
- * La ITV más reciente que queda sin contar `e`, si se apuntó después que `origin`: la fecha de antes de `origin` no la
- * tiene en cuenta. Es la buena cuando la primera se apuntó con el día equivocado y, al haber una más reciente, esta no
- * cambió la próxima. La suya se calcula con su fecha.
+ * La ITV más reciente que queda sin contar `e`, si es la que tocaba en `value`, la fecha que había antes de `origin`, y
+ * esa fecha no la tiene en cuenta: se apuntó después, o se apuntó sobre ella misma. Es la buena cuando la primera se apuntó
+ * con el día equivocado y, al haber una más reciente, esta no cambió la próxima. Una de años atrás es historia y no la cambia.
  */
-async function laterEntered(tx: Db, e: VehicleEvent, origin: string): Promise<{ id: string; next: string; counted: boolean } | null> {
-  const [row] = await tx.query<{ id: string; date: string; itv_set: string | null; after: number; vehicle_type: string; registration_date: string | null; year: number | null }>(
-    `SELECT l.id, l.date, l.itv_set, (l.created_at, l.rowid) > (o.created_at, o.rowid) AS after, d.vehicle_type, d.registration_date, d.year
-     FROM veh_events l JOIN veh_events o ON o.id = ? JOIN veh_details d ON d.item_id = l.vehicle_id
+async function laterEntered(tx: Db, e: VehicleEvent, origin: string, value: string | null): Promise<{ id: string; next: string; counted: boolean } | null> {
+  const [row] = await tx.query<{ id: string; date: string; itv_set: string | null; itv_before: string | null; after: number; o_date: string; o_set: string | null }>(
+    `SELECT l.id, l.date, l.itv_set, l.itv_before, (l.created_at, l.rowid) > (o.created_at, o.rowid) AS after, o.date AS o_date, o.itv_set AS o_set
+     FROM veh_events l JOIN veh_events o ON o.id = ?
      WHERE l.vehicle_id = ? AND l.type = 'itv' AND l.deleted_at IS NULL AND l.id <> ?
      ORDER BY l.date DESC, l.created_at DESC, l.rowid DESC LIMIT 1`,
     [origin, e.vehicleId, e.id],
   )
-  if (!row?.after) return null
-  const details = { vehicleType: row.vehicle_type as VehicleDetails['vehicleType'], registrationDate: row.registration_date, year: row.year }
-  return { id: row.id, next: row.itv_set ?? nextItvDate(details, row.date), counted: row.itv_set !== null }
+  if (!row || !(row.after || (row.itv_set && row.itv_before === value))) return null
+  if (value && row.date < addDays(value, -ITV_EARLY_DAYS)) return null
+  const next = row.itv_set ?? (row.o_set && sameTerm({ date: row.o_date, itv_set: row.o_set }, row.date))
+  return next && (!value || next > value) ? { id: row.id, next, counted: row.itv_set !== null } : null
+}
+
+/**
+ * Se corrige el día de `e` sin aceptar una próxima, porque ya no le toca ponerla: la que puso va con el día bueno, por si
+ * más adelante vuelve a contar. Las apuntadas después sobre ella siguen apuntando a ella.
+ */
+async function moveItvSet(tx: Db, e: VehicleEvent, date: string): Promise<void> {
+  const moved = sameTerm({ date: e.date, itv_set: e.itvSet! }, date)
+  await tx.run('UPDATE veh_events SET itv_set = ? WHERE id = ?', [moved, e.id])
+  await tx.run(
+    `UPDATE veh_events SET itv_before = ? WHERE vehicle_id = ? AND itv_before = ? AND (created_at, rowid) > (?, (SELECT rowid FROM veh_events WHERE id = ?))`,
+    [moved, e.vehicleId, e.itvSet, e.createdAt, e.id],
+  )
 }
 
 /** La próxima ITV de la ficha, y la que sale de los apuntes vista desde este. */

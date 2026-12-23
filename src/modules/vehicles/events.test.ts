@@ -500,6 +500,56 @@ describe('ITV pasada y la próxima de la ficha', () => {
     })
   })
 
+  it('una ITV antigua añadida después no pisa la próxima puesta a mano al borrar la reciente', async () => {
+    const id = await createVehicle(db, { name: 'Coche' }, details({ nextItv: '2026-12-25' }))
+    const e = await addItvPassed(db, id, itv('2026-12-20'), '2027-12-20')
+    await addItvPassed(db, id, itv('2025-12-26'), null)
+    const deletedAt = await deleteEvent(db, e)
+    expect(await nextItv(id)).toBe('2026-12-25')
+    await restoreEvent(db, e, deletedAt!)
+    expect(await nextItv(id)).toBe('2027-12-20')
+  })
+
+  it('la próxima de la buena va con el mismo plazo que se aceptó en la equivocada', async () => {
+    // Un coche de menos de 10 años al que se le puso un año, y uno con un plazo de seis meses.
+    for (const [accepted, expected] of [['2027-12-20', '2027-10-20'], ['2028-12-20', '2028-10-20'], ['2027-06-20', '2027-04-20']]) {
+      const id = await createVehicle(db, { name: 'Coche' }, details({ year: 2024, nextItv: '2026-11-01' }))
+      const wrong = await addItvPassed(db, id, itv('2026-12-20'), accepted)
+      await addItvPassed(db, id, itv('2026-10-20'), null)
+      await deleteEvent(db, wrong)
+      expect(await nextItv(id)).toBe(expected)
+    }
+  })
+
+  it('la equivocada se corrige a un día anterior a otra y se borra la otra: queda la suya, con su día bueno', async () => {
+    const id = await createVehicle(db, { name: 'Coche' }, details({ nextItv: '2026-11-01' }))
+    const first = await addItvPassed(db, id, itv('2026-12-20'), '2027-12-20')
+    const other = await addItvPassed(db, id, itv('2026-10-20'), null)
+    await updateEvent(db, first, itv('2026-10-15'), null)
+    expect(await nextItv(id)).toBe('2027-10-20')
+    const deletedAt = await deleteEvent(db, other)
+    expect(await nextItv(id)).toBe('2027-10-15')
+    await restoreEvent(db, other, deletedAt!)
+    expect(await nextItv(id)).toBe('2027-10-20')
+    // Sin ninguna de las dos, la de antes, se borren en el orden que se borren.
+    await deleteEvent(db, first)
+    expect(await nextItv(id)).toBe('2027-10-20')
+    await deleteEvent(db, other)
+    expect(await nextItv(id)).toBe('2026-11-01')
+  })
+
+  it('corregida a un día anterior a la que se apuntó después de ella, y borrada esa, tampoco vuelve el día malo', async () => {
+    const id = await createVehicle(db, { name: 'Coche' }, details({ nextItv: '2025-11-01' }))
+    const first = await addItvPassed(db, id, itv('2025-12-20'), '2026-12-20')
+    const second = await addItvPassed(db, id, itv('2026-10-20'), '2027-10-20')
+    await updateEvent(db, first, itv('2025-10-20'), null)
+    expect(await nextItv(id)).toBe('2027-10-20')
+    await deleteEvent(db, second)
+    expect(await nextItv(id)).toBe('2026-10-20')
+    await deleteEvent(db, first)
+    expect(await nextItv(id)).toBe('2025-11-01')
+  })
+
   it('una fecha puesta a mano entre dos ITV vuelve al borrar la segunda', async () => {
     const id = await createVehicle(db, { name: 'Coche' })
     await addItvPassed(db, id, itv('2025-10-20'), '2026-10-20')

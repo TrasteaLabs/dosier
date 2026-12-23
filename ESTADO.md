@@ -3,7 +3,7 @@
 Actualizado: 2026-12-23
 
 ## Encargo en curso
-009-la-casa-en-3d · fase: entregado · [plan](docs/encargos/009-la-casa-en-3d/plan.md) · [entrega](docs/encargos/009-la-casa-en-3d/entrega.md)
+010-el-plano-vivo · fase: construcción · [plan](docs/encargos/010-el-plano-vivo/plan.md)
 
 ## Hecho
 - **009 · La casa en 3D** (0.11.0, en beta): «Ver en 3D» en el plano levanta una maqueta sin techo, por plantas o entera, que se gira con el dedo; al tocar una estancia salen sus medidas. No guarda nada nuevo. Arregla que tocar una estancia en el dibujo del plano no abriera su hoja. Decisión [0022](docs/decisiones/0022-la-casa-en-3d.md). [Entrega](docs/encargos/009-la-casa-en-3d/entrega.md). Vuelta atrás: etiqueta `antes-009`.
@@ -29,6 +29,7 @@ Actualizado: 2026-12-23
 - [sofá] ¿Se mueve con soltura y se entiende la casa en 3D? Con alguna estancia colocada, Casa › Plano de la casa › Ver en 3D, y gírala con el dedo · Sí / Va a tirones / No se entiende · 009 · 2026-12-23
 
 ## Siguiente
+- Al entregarse el 010, el 011: los muebles en el 3D, ya aprobado ([plan](docs/encargos/011-los-muebles-en-3d/plan.md)).
 - Después: Drive (0010) e IA (0011), ya con internet.
 - Retoques menores de las entregas 001 y 002 sin hacer: Deshacer desde la persona y dos Esc con hojas apiladas.
 - Lo menor que dejaron la 005, la 006, la 007, la 008 y la 009 está en el «Para más adelante» de sus entregas.

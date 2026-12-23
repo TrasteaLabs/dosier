@@ -12,7 +12,7 @@ const native = () => Capacitor.isNativePlatform()
 /** Plugin propio (android/app/src/main/java/.../BackupFilePlugin.java): archivos grandes sin pasarlos por la web. */
 export const BackupFile = registerPlugin<{
   /** «Guardar como» de Android: se elige el sitio y se copia allí. Si se cancela, falla con «cancelled». */
-  saveAs(o: { path: string; name: string }): Promise<void>
+  saveAs(o: { path: string; name: string; mimeType: string }): Promise<void>
   /** Trae a la carpeta de lo que está a medias un archivo elegido (content://) para poder leerlo por trozos. */
   bring(o: { uri: string }): Promise<{ path: string }>
   /** Un trozo de un archivo de la app, en base64. */

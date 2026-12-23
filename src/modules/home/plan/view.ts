@@ -1,0 +1,77 @@
+import type { IconName } from '../../../core/ui/symbols/Icon'
+import { iconFor } from '../../../core/ui/icons'
+import type { Location } from '../../inventory/repo'
+import { innerArea } from './geometry'
+import type { Plan, Shape, Side } from './types'
+import { area, marked, spoken } from './units'
+
+/** Cómo se llama y se cuenta cada estancia en las pantallas del plano. */
+
+export type NameOf = (s: Pick<Shape, 'locationId' | 'label' | 'kind'>) => string
+
+export const SIDE_NAME: Record<Side, string> = { top: 'Arriba', right: 'Derecha', bottom: 'Abajo', left: 'Izquierda' }
+
+export const ORPHAN = 'Sin habitación'
+
+export function namer(locations: Location[]): NameOf {
+  const names = new Map(locations.map((l) => [l.id, l.name]))
+  return (s) => (s.locationId ? (names.get(s.locationId) ?? ORPHAN) : (s.label ?? (s.kind === 'stairs' ? 'Escalera' : s.kind === 'outdoor' ? 'Exterior' : 'Sin nombre')))
+}
+
+/** Estaba en una habitación que se quitó en Ajustes. */
+export const isOrphan = (s: Shape, locations: Location[]) => !!s.locationId && !locations.some((l) => l.id === s.locationId)
+
+export function roomIconOf(s: Shape, locations: Location[]): IconName {
+  const l = s.locationId && locations.find((x) => x.id === s.locationId)
+  if (l) return iconFor(l.icon)
+  return s.kind === 'stairs' ? 'stairs' : s.kind === 'outdoor' ? 'deck' : 'square_foot'
+}
+
+/** «3,42 × ≈ 2,80» */
+export const dims = (s: Pick<Shape, 'width' | 'depth' | 'widthSource' | 'depthSource'>) => `${marked(s.width, s.widthSource)} × ${marked(s.depth, s.depthSource)}`
+
+/** «3,42 × ≈ 2,80 m · 9,6 m²», con sus dos tramos si es una L. */
+export const roomLine = (shapes: Shape[]) => `${shapes.map(dims).join(' + ')} m · ${area(shapes.reduce((n, s) => n + s.width * s.depth, 0))}`
+
+/** Lo mismo, dicho. */
+export function roomSpoken(shapes: Shape[]): string {
+  const one = (s: Shape) => `ancho ${spoken(s.width, s.widthSource)}; fondo ${spoken(s.depth, s.depthSource)}`
+  const each = shapes.length > 1 ? shapes.map((s, i) => `Tramo ${i + 1}: ${one(s)}`).join('. ') : one(shapes[0])
+  return `${each}. ${area(shapes.reduce((n, s) => n + s.width * s.depth, 0)).replace('m²', 'metros cuadrados')}`
+}
+
+/** Para la fila de Casa: «Planta baja y Primera planta · 82,3 m²». */
+export function planSummary(plan: Plan): string | null {
+  if (!plan.shapes.length) return null
+  const names = plan.floors.map((f) => f.name)
+  return `${names.length > 2 ? `${names.length} plantas` : names.join(' y ')} · ${area(innerArea(plan.shapes))}`
+}
+
+export const floorArea = (plan: Plan, floorId: string) => area(innerArea(plan.shapes.filter((s) => s.floorId === floorId)))
+
+/* ─────────── Lo que se recuerda de la vista ─────────── */
+
+export interface PlanPrefs {
+  /** La planta que se miraba, por su nivel. */
+  level: number
+  /** La de abajo, en gris. */
+  below: boolean
+}
+const KEY = 'dosier.plano'
+
+export function loadPlanPrefs(storage: Pick<Storage, 'getItem'> = localStorage): PlanPrefs {
+  try {
+    const raw = JSON.parse(storage.getItem(KEY) ?? '{}') as Partial<PlanPrefs>
+    return { level: Number.isInteger(raw.level) ? raw.level! : 0, below: raw.below === true }
+  } catch {
+    return { level: 0, below: false }
+  }
+}
+
+export function savePlanPrefs(prefs: PlanPrefs, storage: Pick<Storage, 'setItem'> = localStorage) {
+  try {
+    storage.setItem(KEY, JSON.stringify(prefs))
+  } catch {
+    // Sin almacenamiento (modo privado): se pierde la preferencia, nada más.
+  }
+}

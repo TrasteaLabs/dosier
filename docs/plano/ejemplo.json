@@ -1,0 +1,173 @@
+{
+  "format": "dosier-plan",
+  "version": 1,
+  "floors": [
+    {
+      "level": 0,
+      "name": "Planta baja",
+      "height": { "mm": 2700, "source": "measured" },
+      "rooms": [
+        {
+          "key": "patio",
+          "name": "Patio",
+          "kind": "outdoor",
+          "pieces": [
+            {
+              "shape": "rect",
+              "position": { "x": 0, "y": 0, "source": "estimated" },
+              "width": { "mm": 6800, "source": "estimated" },
+              "depth": { "mm": 3000, "source": "estimated" },
+              "openings": []
+            }
+          ]
+        },
+        {
+          "key": "taller",
+          "name": "Taller",
+          "kind": "room",
+          "pieces": [
+            {
+              "shape": "rect",
+              "position": { "x": 0, "y": 3300, "source": "estimated" },
+              "width": { "mm": 4600, "source": "measured" },
+              "depth": { "mm": 3800, "source": "measured" },
+              "openings": [
+                { "side": "top", "kind": "door", "offset": 1500, "width": 900, "height": 2100, "sill": 0, "source": "measured" },
+                { "side": "right", "kind": "door", "offset": 1500, "width": 700, "source": "estimated" }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "lavadero",
+          "name": "Lavadero",
+          "kind": "room",
+          "pieces": [
+            {
+              "shape": "rect",
+              "position": { "x": 4700, "y": 3300, "source": "estimated" },
+              "width": { "mm": 2100, "source": "measured" },
+              "depth": { "mm": 3800, "source": "estimated" },
+              "openings": [
+                { "side": "top", "kind": "window", "offset": 600, "width": 900, "height": 600, "sill": 1400, "source": "estimated" }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "zaguan",
+          "name": "Zaguán",
+          "kind": "room",
+          "pieces": [
+            {
+              "shape": "rect",
+              "position": { "x": 0, "y": 7200, "source": "estimated" },
+              "width": { "mm": 4600, "source": "measured" },
+              "depth": { "mm": 2200, "source": "measured" },
+              "openings": [
+                { "side": "bottom", "kind": "door", "offset": 1600, "width": 950, "height": 2100, "sill": 0, "source": "measured" },
+                { "side": "top", "kind": "door", "offset": 800, "width": 800, "source": "estimated" },
+                { "side": "right", "kind": "gap", "offset": 600, "width": 900, "source": "estimated" }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "escalera",
+          "name": "Escalera",
+          "kind": "stairs",
+          "pieces": [
+            {
+              "shape": "rect",
+              "position": { "x": 4700, "y": 7200, "source": "estimated" },
+              "width": { "mm": 2100, "source": "estimated" },
+              "depth": { "mm": 2200, "source": "estimated" },
+              "openings": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "level": 1,
+      "name": "Primera planta",
+      "rooms": [
+        {
+          "key": "estar",
+          "name": "Sala de estar",
+          "kind": "room",
+          "pieces": [
+            {
+              "shape": "rect",
+              "position": { "x": 0, "y": 0, "source": "estimated" },
+              "width": { "mm": 4600, "source": "measured" },
+              "depth": { "mm": 3800, "source": "estimated" },
+              "openings": [
+                { "side": "top", "kind": "window", "offset": 1200, "width": 1800, "height": 1300, "sill": 900, "source": "estimated" },
+                { "side": "right", "kind": "door", "offset": 1200, "width": 800, "source": "estimated" }
+              ]
+            },
+            {
+              "shape": "rect",
+              "position": { "x": 0, "y": 3800, "source": "estimated" },
+              "width": { "mm": 2600, "source": "estimated" },
+              "depth": { "mm": 2300, "source": "estimated" },
+              "openings": [
+                { "side": "left", "kind": "window", "offset": 600, "width": 1100, "source": "assumed" }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "cocina",
+          "name": "Cocina",
+          "kind": "room",
+          "pieces": [
+            {
+              "shape": "rect",
+              "position": { "x": 4700, "y": 0, "source": "estimated" },
+              "width": { "mm": 2100, "source": "estimated" },
+              "depth": { "mm": 3800, "source": "estimated" },
+              "openings": [
+                { "side": "right", "kind": "window", "offset": 1400, "width": 1000, "source": "estimated" }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "aseo",
+          "name": "Aseo",
+          "kind": "room",
+          "pieces": [
+            {
+              "shape": "rect",
+              "position": { "x": 2700, "y": 3900, "source": "estimated" },
+              "width": { "mm": 1900, "source": "estimated" },
+              "depth": { "mm": 2200, "source": "assumed" },
+              "height": { "mm": 2300, "source": "estimated" },
+              "openings": [
+                { "side": "left", "kind": "door", "offset": 700, "width": 700, "source": "estimated" }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "escalera",
+          "name": "Escalera",
+          "kind": "stairs",
+          "pieces": [
+            {
+              "shape": "rect",
+              "position": { "x": 4700, "y": 3900, "source": "estimated" },
+              "width": { "mm": 2100, "source": "estimated" },
+              "depth": { "mm": 2200, "source": "estimated" },
+              "openings": [
+                { "side": "top", "kind": "gap", "offset": 600, "width": 800, "source": "estimated" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

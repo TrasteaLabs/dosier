@@ -26,5 +26,6 @@ Las decisiones no se borran. Si una cambia, se escribe una nueva que la sustituy
 | [0018](0018-la-copia-por-trozos.md) | La copia de seguridad, por trozos y donde se elija | Aceptada |
 | [0019](0019-ver-ordenar-y-enviar-papeles.md) | Los papeles se ven, se ordenan y se envían | Aceptada |
 | [0020](0020-el-seguro-ano-a-ano.md) | El seguro, año a año | Aceptada |
+| [0021](0021-el-plano-de-la-casa.md) | El plano de la casa | Aceptada |
 
 Plantilla para nuevas decisiones: [plantilla.md](plantilla.md).

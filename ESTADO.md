@@ -3,7 +3,7 @@
 Actualizado: 2026-12-23
 
 ## Encargo en curso
-008-el-plano · fase: construcción · [plan](docs/encargos/008-el-plano/plan.md)
+008-el-plano · fase: revisión · [plan](docs/encargos/008-el-plano/plan.md)
 
 ## Hecho
 - **007 · El seguro** (0.9.0, en beta): bloque «Seguro» año a año en cada vehículo, con «Renovar», su papel y los años anteriores; el próximo aviso y uno de prueba en Ajustes › Avisos; de avería a reparación; iconos y textos enteros con la letra grande. El gasto de cada año del historial cuenta el seguro (arreglo 1; vuelta atrás: `antes-007-arreglo-1`). Decisión [0020](docs/decisiones/0020-el-seguro-ano-a-ano.md). [Entrega](docs/encargos/007-el-seguro/entrega.md). Vuelta atrás: etiqueta `antes-007`.

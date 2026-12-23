@@ -19,7 +19,7 @@ const FIXTURE = fileURLToPath(new URL('../core/fixtures/copia-0.5.0.zip', import
 const fixture = () => parseBackup(new Uint8Array(readFileSync(FIXTURE)))
 const ALL_TABLES = backupModules.flatMap((m) => m.backup.tables.map((t) => ({ module: m.id, table: t })))
 /** Tablas que llegaron después de la 0.5.0: su copia no las trae. Lo que sale de ella en cada una se comprueba aparte. */
-const LATER_TABLES = ['veh_insurance_terms']
+const LATER_TABLES = ['veh_insurance_terms', 'home_floors', 'home_room_shapes', 'home_openings']
 const TABLES = ALL_TABLES.filter((t) => !LATER_TABLES.includes(t.table))
 
 async function contents(files: FileStore, path: string) {

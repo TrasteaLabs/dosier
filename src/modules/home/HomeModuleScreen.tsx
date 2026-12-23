@@ -18,6 +18,8 @@ import { GoneLink } from '../inventory/ui/GoneScreen'
 import { ItemRow } from '../inventory/ui/ItemRow'
 import { casaSections, loadCasaPrefs, saveCasaPrefs, type CasaPrefs, type CasaView } from './casa'
 import { DWELLING_OWNER, getDwelling } from './dwelling'
+import { loadPlan } from './plan/repo'
+import { planSummary } from './plan/view'
 
 const plural = (n: number) => (n === 1 ? '1 cosa' : `${n} cosas`)
 
@@ -55,6 +57,7 @@ export function HomeModuleScreen() {
     categories: await listCategories(db, 'home'),
     covers: await listCovers(db, 'inventory', 'item'),
     dwelling: await getDwelling(db),
+    plan: planSummary(await loadPlan(db)),
   }))
   const { data: people = [] } = usePeople()
   const { data: dwellingPapers } = usePapers(DWELLING_OWNER)
@@ -234,6 +237,14 @@ export function HomeModuleScreen() {
                 ? `${data.dwelling.name} · ${dwellingPapers.count === 1 ? '1 papel' : `${dwellingPapers.count} papeles`}`
                 : 'Escrituras, hipoteca, seguro, recibos'}
             </span>
+          </span>
+          <Icon name="chevron_right" size="s" />
+        </Link>
+        <Link to="/hogar/plano" className="dwelling-link">
+          <Icon name="square_foot" size="m" />
+          <span className="dwelling-link__text">
+            <strong>Plano de la casa</strong>
+            <span>{data.plan ?? 'Cada estancia con sus medidas'}</span>
           </span>
           <Icon name="chevron_right" size="s" />
         </Link>

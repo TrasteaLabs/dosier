@@ -12,6 +12,7 @@ import { ShareScreen } from './screens/ShareScreen'
 import { PeopleSettingsScreen } from './screens/PeopleSettingsScreen'
 import { RemindersSettingsScreen } from './screens/RemindersSettingsScreen'
 import { DemoScreen } from './demo/DemoScreen'
+import { PlanDemo } from './demo/PlanDemo'
 import { PendingScreen } from '../core/ui/entries'
 
 /** La demo de diseño: en desarrollo y en la APK de pruebas compilada con VITE_DEMO=1; nunca en la de entrega. */
@@ -37,7 +38,7 @@ export function buildRoutes(modules: AppModule[]): RouteObject[] {
             { path: '/compartido', element: <ShareScreen /> },
             { path: '/por-completar', element: <PendingScreen /> },
             { path: '/vencimientos', element: <DueScreen /> },
-            ...(WITH_DEMO ? [{ path: '/demo', element: <DemoScreen /> }] : []),
+            ...(WITH_DEMO ? [{ path: '/demo', element: <DemoScreen /> }, { path: '/demo/plano', element: <PlanDemo /> }] : []),
             ...modules.flatMap((m) => m.routes ?? []),
             { path: '*', element: <NotFoundScreen /> },
           ],

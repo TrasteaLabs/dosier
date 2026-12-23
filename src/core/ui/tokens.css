@@ -120,6 +120,25 @@
   --eco-on-dark: #ffffff;
 
   /*
+   * El plano de la casa (0021). Todo opaco: los nombres van encima de las estancias, a 4,5:1 (tokens.contrast.test.ts).
+   */
+  --plan-wall: #4a5851;
+  --plan-room: #fbfcfa;
+  --plan-stairs: #eaeee9;
+  --plan-outdoor: #dfe9e1;
+  --plan-picked: #cfe2d6;
+  --plan-window: #b9d3dc;
+  --plan-line: #7c8982;
+  --plan-ghost: #5f6d66;
+  --plan-ink: #16221c;
+  --plan-ink-2: #3b4842;
+  --plan-stroke: 1.5px;
+  --plan-dash: 5 4;
+  --plan-min-h: 180px;
+  --plan-max-h: 58svh;
+  --plan-small-h: 30svh;
+
+  /*
    * Letra (cristal.md §4): Google Sans Flex, redondez 0, escala de M3 en px de CSS. Con la letra del sistema grande, el
    * WebView amplía en línea recta: lo de más de 16 crece menos que el cuerpo (como la curva de Android 14), sin que se
    * invierta el orden. Esos tamaños van como 1rem + lo que pasan de 16 por --big-k, que vale 1 a letra normal y baja con
@@ -290,6 +309,16 @@
     --tag-teal: #95d1d2;
     --tag-yellow: #e2cb79;
     --tag-red: #f2a293;
+    --plan-wall: #a3b0a9;
+    --plan-room: #1d2923;
+    --plan-stairs: #27352e;
+    --plan-outdoor: #1f3a2c;
+    --plan-picked: #35594a;
+    --plan-window: #3e6675;
+    --plan-line: #7f8d86;
+    --plan-ghost: #93a29a;
+    --plan-ink: #eef2ef;
+    --plan-ink-2: #c3ccc7;
     --tag-soft-mix: 20%;
     --tag-soft-base: #0c1511;
     --shadow-float: 0 6px 18px -8px rgb(0 0 0 / 0.6);

@@ -329,6 +329,58 @@ describe('muebles y cosas', () => {
       expect(await things()).toEqual(before.things)
       expect(await rows()).toBeGreaterThan(count)
     })
+    it('lo que esperaba por colocar tampoco se pierde: ni al traer un fichero, ni al quitar la planta', async () => {
+      const { tv, robot } = await furnished()
+      await deleteShape(db, 'Comedor2')
+      await deleteShape(db, 'Entrada')
+      await deleteFloor(db, 'f0')
+      expect([await of(tv), await of(robot)]).toMatchObject([[{ shapeId: null, type: 'tv', width: 1200 }], [{ shapeId: null }]])
+      await restoreFloor(db, 'f0')
+      await importPlan(db, NEW)
+      expect([await of(tv), await of(robot)]).toMatchObject([[{ shapeId: null, type: 'tv', width: 1200 }], [{ shapeId: null }]])
+      await recoverPrevious(db)
+      expect([await of(tv), await of(robot)]).toMatchObject([[{ shapeId: null }], [{ shapeId: null }]])
+    })
+    it('lo colocado después de traerlo espera por colocar al recuperar, y repetirlo lo devuelve a su sitio', async () => {
+      await furnished()
+      const radio = await createItem(db, 'home', { name: 'Radio', locationId: null })
+      await importPlan(db, NEW)
+      await addThing(db, 'nueva', { itemId: radio })
+      const [placed] = await of(radio)
+      for (let i = 0; i < 2; i++) {
+        await recoverPrevious(db)
+        expect(await of(radio)).toMatchObject([{ shapeId: null }])
+        await recoverPrevious(db)
+        expect(await of(radio)).toEqual([placed])
+      }
+      // Y aunque se traiga otro encima.
+      await recoverPrevious(db)
+      await importPlan(db, { ...NEW, floors: [floor('m0')], shapes: [shape('otra', 'm0', [0, 0, 3000, 3000])] })
+      expect(await of(radio)).toMatchObject([{ shapeId: null }])
+    })
+    it('quitar la estancia donde la puso el fichero la deja por colocar, no en su sitio de antes en otra planta', async () => {
+      const { robot } = await furnished()
+      await changePlan(db, (p) => sendThing(p, 'robot', 'Estudio'))
+      await importPlan(db, { ...NEW, things: [thing('fr', 'nueva', [600, 600, null, null], { itemId: robot })] })
+      // Sin depender de que el reloj avance entre una cosa y otra.
+      await db.run("UPDATE home_plan_things SET updated_at = '2026-01-01T00:00:00.000Z' WHERE id = 'robot'")
+      await deleteShape(db, 'nueva')
+      expect(await of(robot)).toMatchObject([{ id: 'fr', shapeId: null }])
+      await restoreShape(db, 'nueva')
+      await deleteFloor(db, 'n0')
+      expect(await of(robot)).toMatchObject([{ shapeId: null }])
+      await restoreFloor(db, 'n0')
+      expect(await of(robot)).toMatchObject([{ id: 'fr', shapeId: 'nueva' }])
+    })
+    it('va a un tramo colocado de su habitación; si no hay ninguno, por colocar', async () => {
+      const { room, tv } = await furnished()
+      const mine = { locationId: room, label: null, groupId: 'g' }
+      const loose = shape('suelto', 'n0', [null, null, 2000, 2000], mine)
+      await importPlan(db, { ...NEW, shapes: [loose, shape('puesto', 'n0', [0, 0, 3000, 3000], mine)] })
+      expect(await of(tv)).toMatchObject([{ shapeId: 'puesto' }])
+      await importPlan(db, { ...NEW, floors: [floor('m0')], shapes: [{ ...loose, id: 'otro', floorId: 'm0' }] })
+      expect(await of(tv)).toMatchObject([{ shapeId: null }])
+    })
     it('una fila que se sale se mete en su estancia al traerla', async () => {
       await importPlan(db, { ...NEW, things: [thing('fuera', 'nueva', [4900, 9000, 600, 600])] })
       expect(await things()).toMatchObject([{ shapeId: 'nueva', x: 4700, y: 4700 }])

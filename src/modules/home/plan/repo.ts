@@ -4,7 +4,7 @@ import { newId, nowIso } from '../../../core/util'
 import { countItemsBy, createLocation, deleteLocation, listItems, listLocations } from '../../inventory/repo'
 import { floorBelow, onlyStairs } from './geometry'
 import { freeSpot, placeThing, settleThings } from './thingGeometry'
-import { USUAL, type Floor, type Opening, type Plan, type PlanThing, type Shape, type ShapeKind, type Source } from './types'
+import { isPlaced, USUAL, type Floor, type Opening, type Plan, type PlanThing, type Shape, type ShapeKind, type Source } from './types'
 
 /**
  * El plano en la base de datos. Una planta borrada no borra lo suyo: sus tramos y huecos dejan de verse con ella y
@@ -81,9 +81,9 @@ async function loadThings(db: Db): Promise<PlanThing[]> {
      LEFT JOIN home_room_shapes s ON s.id = t.shape_id LEFT JOIN home_floors f ON f.id = s.floor_id
      WHERE t.deleted_at IS NULL AND (t.shape_id IS NULL OR f.deleted_at IS NULL) ORDER BY t.created_at, t.rowid`,
   )
-  // De una cosa con varias filas vale la que tiene sitio y, entre esas, la última que se tocó.
+  // De una cosa con varias filas vale la última que se tocó, tenga sitio o no: si no, volvería a uno de antes.
   const chosen = new Map<string, Row>()
-  const better = (a: Row, b: Row) => (a.placed !== b.placed ? !!a.placed : (a.touched as string) >= (b.touched as string))
+  const better = (a: Row, b: Row) => (a.touched !== b.touched ? (a.touched as string) > (b.touched as string) : !!a.placed || !b.placed)
   for (const r of rows) {
     const item = r.item_id as string | null
     const other = item && chosen.get(item)
@@ -152,10 +152,16 @@ export async function deleteFloor(db: Db, id: string): Promise<void> {
   await db.transaction(async (tx) => {
     const plan = await loadPlan(tx)
     await setDeleted(tx, 'home_floors', id, true)
-    for (const t of storedOn(plan, [id])) await insertWaiting(tx, t)
+    for (const t of storedLost(plan, await loadPlan(tx))) await insertWaiting(tx, t)
   })
 }
-export const restoreFloor = (db: Db, id: string) => setDeleted(db, 'home_floors', id, false)
+export async function restoreFloor(db: Db, id: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const was = await loadPlan(tx)
+    await setDeleted(tx, 'home_floors', id, false)
+    await backInPlace(tx, was, [id])
+  })
+}
 
 /* ─────────── Tramos ─────────── */
 
@@ -258,10 +264,26 @@ async function insertWaiting(db: Db, t: PlanThing): Promise<void> {
   await insertThing(db, { ...t, id: newId(), shapeId: null, x: null, y: null })
 }
 
-/** Las cosas guardadas que hay en esas plantas. */
-function storedOn(plan: Plan, floors: string[]): PlanThing[] {
-  const shapes = new Set(plan.shapes.filter((s) => floors.includes(s.floorId)).map((s) => s.id))
-  return plan.things.filter((t) => t.itemId && t.shapeId && shapes.has(t.shapeId))
+/** Las cosas guardadas que se veían y se han ido con su planta, también las que esperaban por colocar. */
+function storedLost(was: Plan, now: Plan): PlanThing[] {
+  const left = new Set(now.things.map((t) => t.id))
+  return was.things.filter((t) => t.itemId && !left.has(t.id))
+}
+
+/** Vuelven unas plantas: lo que estaba por colocar y tenía sitio en ellas, vuelve a él. */
+async function backInPlace(db: Db, was: Plan, floors: string[]): Promise<void> {
+  if (!floors.length) return
+  const now = nowIso()
+  for (const t of was.things) {
+    if (!t.itemId || t.shapeId) continue
+    const [row] = await db.query<{ id: string }>(
+      `SELECT t.id FROM home_plan_things t JOIN home_room_shapes s ON s.id = t.shape_id
+       WHERE t.item_id = ? AND t.deleted_at IS NULL AND s.deleted_at IS NULL AND s.floor_id IN (${floors.map(() => '?').join(', ')})
+       ORDER BY t.updated_at DESC, t.rowid DESC LIMIT 1`,
+      [t.itemId, ...floors],
+    )
+    if (row) await db.run('UPDATE home_plan_things SET updated_at = ? WHERE id = ?', [now, row.id])
+  }
 }
 
 export type Seen = (t: PlanThing) => boolean
@@ -374,9 +396,9 @@ export async function importPlan(db: Db, plan: Plan, newRooms: Map<string, { nam
     const now = nowIso()
     const levels = plan.floors.map((f) => f.level)
     const was = await loadPlan(tx)
-    const stored = storedOn(was, was.floors.filter((f) => levels.includes(f.level)).map((f) => f.id))
     await swapFloors(tx, levels, [], now)
     const kept = await loadPlan(tx)
+    const stored = storedLost(was, kept)
     const created = new Map<string, string>()
     for (const [group, room] of newRooms) created.set(group, await createLocation(tx, 'home', room.name, room.icon))
     for (const f of plan.floors) await insertRow(tx, 'home_floors', FLOOR, f, now)
@@ -397,7 +419,7 @@ export async function importPlan(db: Db, plan: Plan, newRooms: Map<string, { nam
     for (const t of stored) {
       if (brought.has(t.itemId)) continue
       const room = items.get(t.itemId!)
-      const shape = room && shapes.find((s) => s.locationId === room)
+      const shape = room && shapes.find((s) => s.locationId === room && isPlaced(s))
       if (!shape) await insertWaiting(tx, t)
       else next = { ...next, things: [...next.things, { ...t, id: newId(), ...freeSpot(next, shape.id, t), positionSource: 'assumed' }] }
     }
@@ -409,7 +431,7 @@ export async function importPlan(db: Db, plan: Plan, newRooms: Map<string, { nam
 /** Deshace una importación recién hecha: vuelve el plano de antes y se van las habitaciones que creó, si siguen vacías. */
 export async function undoImport(db: Db, createdRooms: string[]): Promise<void> {
   await db.transaction(async (tx) => {
-    await recoverPrevious(tx)
+    await swapPrevious(tx)
     const things = await countItemsBy(tx, 'home', 'location_id')
     const names = new Map((await listLocations(tx, 'home')).map((l) => [l.id, l.name]))
     for (const id of createdRooms) {
@@ -438,10 +460,24 @@ async function swapFloors(tx: Db, levels: number[], floors: string[], now: strin
   await setSetting(tx, PREVIOUS_KEY, { levels, floors: out.map((r) => r.id), at: now } satisfies PreviousPlan)
 }
 
-/** Vuelve al plano de antes de la última importación. El de ahora pasa a ser el anterior: repetirlo lo devuelve. */
+async function swapPrevious(tx: Db): Promise<void> {
+  const p = await getSetting<PreviousPlan | null>(tx, PREVIOUS_KEY, null)
+  if (!p) return
+  const was = await loadPlan(tx)
+  await swapFloors(tx, p.levels, p.floors, nowIso())
+  await backInPlace(tx, was, p.floors)
+}
+
+/**
+ * Vuelve al plano de antes de la última importación. El de ahora pasa a ser el anterior: repetirlo lo devuelve. Las cosas
+ * guardadas que solo estaban en el de ahora esperan en «Por colocar».
+ */
 export async function recoverPrevious(db: Db): Promise<void> {
   await db.transaction(async (tx) => {
-    const p = await getSetting<PreviousPlan | null>(tx, PREVIOUS_KEY, null)
-    if (p) await swapFloors(tx, p.levels, p.floors, nowIso())
+    const was = await loadPlan(tx)
+    await swapPrevious(tx)
+    const now = await loadPlan(tx)
+    const still = new Set(now.things.map((t) => t.itemId))
+    for (const t of storedLost(was, now)) if (!still.has(t.itemId)) await insertWaiting(tx, t)
   })
 }

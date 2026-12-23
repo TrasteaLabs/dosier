@@ -21,7 +21,7 @@ El plano de la casa ([0021](0021-el-plano-de-la-casa.md)) y su maqueta ([0022](0
 
 **Al traer un fichero**, en las plantas que sustituye, los muebles sueltos se quedan con el plano de antes y las cosas guardadas pasan a la estancia de su habitación o a «Por colocar». El fichero `dosier-plan` sigue en la versión 1, con un campo opcional, `things`. Una app anterior lo lee y dice que no lo usa.
 
-**Las copias.** El formato `personalos-backup` no cambia de nombre. Una copia de antes entra y deja el plano sin cosas. Una copia con cosas entra en una app anterior sin ellas y sin avisar.
+**Las copias.** El formato `personalos-backup` no cambia de nombre. Una copia de antes entra y deja el plano sin cosas. Una copia de la 0.12 no entra en la 0.10 ni en la 0.11: dicen que es de una versión más nueva y no tocan nada, tenga cosas o no.
 
 ## Alternativas valoradas
 
@@ -34,5 +34,5 @@ El plano de la casa ([0021](0021-el-plano-de-la-casa.md)) y su maqueta ([0022](0
 
 - Desde una cosa se llega a su sitio en el plano y desde el plano a su ficha.
 - Las dos habitaciones de una cosa, la de la ficha y la del plano, pueden no coincidir hasta que se revisa.
-- Volver a una versión anterior a la 0.12 con una copia pierde lo puesto en el plano.
+- Para volver a una versión anterior a la 0.12 hace falta una copia hecha antes de actualizar.
 - La maqueta en 3D todavía no los enseña.

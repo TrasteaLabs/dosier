@@ -30,7 +30,8 @@ export function PlaceScreen({ by }: { by: 'location' | 'category' }) {
       const plan = await loadPlan(db)
       const mine = none ? [] : plan.shapes.filter((s) => s.locationId === id)
       const shapes = mine.filter((s) => s.floorId === mine[0].floorId)
-      const drawn = new Set(plan.things.flatMap((t) => (t.itemId && t.shapeId ? [t.itemId] : [])))
+      const seen = new Set(plan.shapes.filter(isPlaced).map((s) => s.id))
+      const drawn = new Set(plan.things.flatMap((t) => (t.itemId && t.shapeId && seen.has(t.shapeId) ? [t.itemId] : [])))
       return { title: place?.name, categories, covers, shapes, drawn, items: await listItems(db, { module: 'home', locationId: none ? null : id }) }
     }
     const cat = none ? { name: 'Sin categoría' } : await getCategory(db, id)

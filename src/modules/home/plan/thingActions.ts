@@ -34,6 +34,8 @@ export function useThingActions(data: PlanData) {
     const other = s && elsewhere(data, t.itemId, s)
     if (!other) return say(done, undo)
     const name = looks.nameOf(t)
+    // El aviso de lo anterior se puede tocar con la pregunta abierta: fuera, que su «Deshacer» ya no es el de lo último.
+    snackbar('')()
     const yes = await confirm({
       title: `¿«${name}» está ahora en ${other.to.name}?`,
       message: other.from ? `En su ficha pone ${other.from.name}.` : 'En su ficha no pone dónde está.',

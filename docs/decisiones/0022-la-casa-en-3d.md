@@ -9,7 +9,7 @@ El plano de la casa ([0021](0021-el-plano-de-la-casa.md)) ya guarda las medidas.
 
 ## Decisión
 
-**Se pinta con three.js** (licencia MIT), empaquetada en la app, sin nada traído de internet. Se pide con `import()` solo al abrir la maqueta. Medido con `npx vite build`, el trozo nuevo pesa 532 kB (132 kB comprimido). El de entrada pasa de 793 a 817 kB (de 249 a 258 kB comprimido), y esa subida es código propio.
+**Se pinta con three.js** (licencia MIT), empaquetada en la app, sin nada traído de internet. Se pide con `import()` solo al abrir la maqueta. Medido con `npx vite build`, el trozo nuevo pesa 533 kB (132 kB comprimido). El de entrada pasa de 793 a 817 kB (de 249 a 258 kB comprimido), y esa subida es código propio.
 
 **No se guarda nada nuevo.** La maqueta sale siempre de las tablas del plano. No hay tablas ni columnas nuevas y la copia de seguridad no cambia. Solo se recuerda en las preferencias qué planta se mira, como en el plano.
 

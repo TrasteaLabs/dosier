@@ -131,7 +131,7 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
   async function saveFile() {
     const known = new Set(locations.map((l) => l.id))
     // Lo que se quedó sin habitación sale con un nombre que se pueda volver a traer.
-    const text = writePlanFile(plan, (s) => (isOrphan(s, locations) ? 'Estancia' : nameOf(s)), (id) => known.has(id))
+    const text = writePlanFile(plan, (s) => (isOrphan(s, locations) ? 'Estancia' : nameOf(s)), (id) => known.has(id), looks.nameOf)
     try {
       if (await saveTextFile(`dosier-plano-${todayIso()}.json`, 'application/json', text)) snackbar('Plano guardado')
     } catch (e) {
@@ -145,7 +145,7 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
         <ListItem leading="file_open" headline="Traer un fichero" supporting="Un plano hecho fuera o guardado antes" onClick={() => fromMenu(() => navigate('/hogar/plano/importar'))} />
         {plan.shapes.length > 0 && (
           <>
-            <ListItem leading="download" headline="Guardar en un fichero" supporting="Con el nombre y las medidas de cada estancia" onClick={() => fromMenu(() => void saveFile())} />
+            <ListItem leading="download" headline="Guardar en un fichero" supporting="Con las estancias, los muebles y las cosas, sus nombres y sus medidas" onClick={() => fromMenu(() => void saveFile())} />
             <ListItem leading="flip" headline="Voltear" supporting="Si ha salido como en un espejo" onClick={() => fromMenu(() => void change(flipPlan, 'Volteado').catch(() => {}))} />
             <ListItem leading="rotate_90_degrees_cw" headline="Girar" supporting="Un cuarto de vuelta, todas las plantas" onClick={() => fromMenu(() => void change(rotatePlan, 'Girado').catch(() => {}))} />
           </>

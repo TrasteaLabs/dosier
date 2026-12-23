@@ -34,6 +34,10 @@
               "openings": [
                 { "side": "top", "kind": "door", "offset": 1500, "width": 900, "height": 2100, "sill": 0, "source": "measured" },
                 { "side": "right", "kind": "door", "offset": 1500, "width": 700, "source": "estimated" }
+              ],
+              "things": [
+                { "type": "table", "name": "Banco de trabajo", "position": { "x": 350, "y": 2000, "source": "estimated" }, "width": 1800, "depth": 700, "rotation": 270, "source": "measured" },
+                { "type": "bookcase", "position": { "x": 3000, "y": 3650, "source": "estimated" }, "width": 1600, "depth": 300, "height": 2000, "rotation": 180, "source": "estimated" }
               ]
             }
           ]
@@ -50,6 +54,10 @@
               "depth": { "mm": 3800, "source": "estimated" },
               "openings": [
                 { "side": "top", "kind": "window", "offset": 600, "width": 900, "height": 600, "sill": 1400, "source": "estimated" }
+              ],
+              "things": [
+                { "type": "washer", "position": { "x": 1800, "y": 3400, "source": "estimated" }, "width": 600, "depth": 600, "rotation": 90, "source": "assumed" },
+                { "type": "other", "name": "Llave de paso", "position": { "x": 150, "y": 3500, "source": "estimated" } }
               ]
             }
           ]
@@ -105,6 +113,10 @@
               "openings": [
                 { "side": "top", "kind": "window", "offset": 1200, "width": 1800, "height": 1300, "sill": 900, "source": "estimated" },
                 { "side": "right", "kind": "door", "offset": 1200, "width": 800, "source": "estimated" }
+              ],
+              "things": [
+                { "type": "rug", "position": { "x": 2100, "y": 1500, "source": "estimated" }, "width": 2000, "depth": 1400, "source": "estimated" },
+                { "type": "sofa", "position": { "x": 2100, "y": 450, "source": "estimated" }, "width": 2000, "depth": 900, "source": "estimated" }
               ]
             },
             {

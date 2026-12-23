@@ -12,7 +12,7 @@ Hay tres formas, de más a menos de fiar.
 |---|---|---|
 | **1. Solo tus medidas** | El ancho y el fondo de cada estancia, y qué da a qué | Un plano tan bueno como tu metro. No sale ninguna imagen de tu casa |
 | **2. Un plano que ya tengas** | La hoja de la escritura, de una reforma o del catastro | Un plano muy aproximado, que hay que comprobar |
-| **3. Un vídeo** | Un paseo grabado por la casa | La distribución, bien. Las medidas, solo aproximadas |
+| **3. Un vídeo** | Un paseo grabado por la casa | La distribución, bien. Las medidas y los muebles, solo aproximados |
 
 Si puedes, usa la primera. Medir una casa entera con un medidor láser es cosa de media hora.
 
@@ -49,6 +49,12 @@ Dale los tres ficheros y lo que has preparado, y dile:
 
 > Lee `instrucciones-ia.md`, `formato.md` y `ejemplo.json`. Escribe el plano de mi casa en `mi-plano.json` con lo que te doy. Si falta algo que cambie el plano, pregúntamelo todo junto antes de empezar.
 
+**Con los muebles.** Si los quieres también, añade esto:
+
+> Pon además los muebles grandes de cada estancia, con el apartado «Los muebles» de `instrucciones-ia.md`.
+
+Con el vídeo o con tus medidas salen en su pared y con un tamaño aproximado, y luego los arrastras en la app hasta su sitio. En un plano de obra no suelen venir. Lo que tienes guardado en Dosier, como la tele o la lavadora, no lo conoce la herramienta. Eso se marca en la app, desde la ficha de cada cosa.
+
 ## 3. Compruébalo en el ordenador
 
 En la carpeta del código de Dosier:
@@ -66,7 +72,8 @@ Para verlo dibujado, `npm run dev` y abre `http://localhost:5173/hogar/plano/imp
 1. Pasa `mi-plano.json` al móvil como quieras, por cable, por Drive o enviándotelo.
 2. En Dosier, entra en Casa › Plano de la casa › Traer un fichero. Si ya tienes un plano, está en los tres puntos de arriba. También puedes pegar el texto.
 3. Mira cómo queda. Ahí puedes voltearlo o girarlo, decir con qué habitación tuya casa cada estancia y, si nada está tomado con metro, ajustar la escala midiendo una sola pared.
-4. Si el fichero dice que hay medidas tomadas con metro, te preguntará si las tomaste tú. Con un «No», quedan por comprobar.
+4. Si vienes de un plano con muebles, los que habías puesto en esas plantas se quedan con el plano de antes. Tus cosas guardadas no se pierden. Van a su habitación o a «Por colocar».
+5. Si el fichero dice que hay medidas tomadas con metro, te preguntará si las tomaste tú. Con un «No», quedan por comprobar.
 
 Traerlo sustituye a las plantas que vengan en el fichero. El plano de antes se puede recuperar desde los tres puntos, hasta que traigas otro.
 

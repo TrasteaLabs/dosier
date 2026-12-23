@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { issuesOf, MAX_ISSUES } from './issues'
 import { applyMatch, matchRooms, NEW_ROOM, ONLY_PLAN } from './match'
 import { countSources, FILE_LIMITS, readPlanFile, withoutMeasured, writePlanFile } from './planFile'
-import { SAMPLE } from './samples'
+import { FURNISHED, SAMPLE, thing } from './samples'
+import { THING_KINDS } from './things'
 import type { Plan } from './types'
 import { namer } from './view'
 
@@ -52,6 +53,29 @@ describe('El fichero del plano', () => {
     const rooms = Array.from({ length: 10 }, (_, i) => room({ key: `r${i}`, pieces: Array.from({ length: 20 }, () => piece()) }))
     expect(issuesOf(good(file(rooms)).plan, nameOf).length).toBe(MAX_ISSUES + 1)
   })
+  it('los muebles y las cosas vuelven iguales, en su sitio, con su giro y de dónde salen sus medidas', () => {
+    const things = [...FURNISHED.things, thing('radio', 'Comedor', [900, 2800, null, null], { itemId: 'i1', label: 'Radio' }), thing('tele', 'Estudio', [1800, 2300, 1000, 100], { type: 'tv', height: 600, itemId: 'i2', positionSource: 'measured' })]
+    const text = writePlanFile({ ...FURNISHED, things }, nameOf)
+    const { plan, notes } = good(text)
+    expect(notes).toEqual([])
+    expect(bare(plan)).toBe(text)
+    // Lo que está por colocar no sale.
+    expect(plan.things).toHaveLength(things.length - 1)
+    const label = (id: string | null) => plan.shapes.find((s) => s.id === id)?.label
+    expect(plan.things.map((t) => [label(t.shapeId), t.x, t.y, t.width, t.rotation, t.sizeSource])).toContainEqual(['Entrada', 300, 750, 1500, 270, 'assumed'])
+    expect(plan.things.find((t) => t.itemId === 'i1')).toMatchObject({ label: 'Radio', width: null, depth: null })
+    expect(plan.things.find((t) => t.itemId === 'i2')).toMatchObject({ type: 'tv', height: 600, positionSource: 'measured' })
+    expect(new Set(plan.things.map((t) => t.id)).size).toBe(plan.things.length)
+  })
+  it('un plano sin muebles se escribe como antes', () => {
+    expect(writePlanFile(SAMPLE, nameOf)).not.toContain('things')
+  })
+  it('un tipo que no se conoce es una caja; una cosa repetida, un mueble más; lo que se sale, se mete dentro. Y se dice', () => {
+    const t = (o: object) => ({ type: 'sofa', position: { x: 1500, y: 450 }, width: 2000, depth: 900, source: 'estimated', ...o })
+    const { plan, notes } = good(file([room({ pieces: [piece({ things: [t({ type: 'piano', name: 'Piano', itemId: 'a' }), t({ itemId: 'a', position: { x: 1500, y: 300 } })] })] })]))
+    expect(plan.things).toMatchObject([{ type: 'other', label: 'Piano', itemId: 'a', positionSource: 'estimated' }, { type: 'sofa', itemId: null, y: 450 }])
+    expect(notes).toEqual([expect.stringContaining('«piano» no es ninguno de los tipos'), expect.stringContaining('things[1]: se sale 15 cm de su estancia')])
+  })
   it('los identificadores son propios: ninguno sale del fichero', () => {
     const { plan, rooms } = good(file([room({ locationId: 'x' })]))
     expect(plan.shapes[0].id).not.toBe('salon')
@@ -89,6 +113,7 @@ describe('El fichero del plano', () => {
 
 describe('Un fichero que no vale dice qué le pasa y dónde', () => {
   const opening = (o: object) => file([room({ pieces: [piece({ openings: [{ side: 'top', kind: 'door', offset: 0, width: 800, source: 'measured', ...o }] })] })])
+  const put = (o: object) => file([room({ pieces: [piece({ things: [{ type: 'sofa', position: { x: 1500, y: 450 }, width: 2000, depth: 900, source: 'estimated', ...o }] })] })])
   const one = (p: object) => file([room({ pieces: [piece(p)] })])
   const at = 'floors[0].rooms[0] (Salón)'
   it.each<[string, unknown, string]>([
@@ -119,6 +144,17 @@ describe('Un fichero que no vale dice qué le pasa y dónde', () => {
     ['media posición', one({ position: { x: 0 } }), `${at}.pieces[0].position.y: falta`],
     ['encima de nada', one({ over: { key: 'esc' } }), 'no hay ningún tramo 0 de «esc» en la planta de abajo'],
     ['lado raro', opening({ side: 'norte' }), 'es «norte» y vale top, right, bottom, left'],
+    ['muebles que no son lista', one({ things: {} }), `${at}.pieces[0].things: tiene que ser una lista`],
+    ['mueble sin tipo', put({ type: undefined }), `${at}.pieces[0].things[0].type: falta`],
+    ['mueble sin sitio', put({ position: undefined }), 'things[0].position: falta'],
+    ['mueble con media posición', put({ position: { x: 3 } }), 'things[0].position.y: falta'],
+    ['mueble con ancho y sin fondo', put({ depth: undefined }), 'things[0].depth: falta'],
+    ['mueble en metros', put({ width: 2.1 }), 'things[0].width: es 2.1 y tiene que estar entre 50 y 20000 milímetros'],
+    ['mueble con el alto de otra cosa', put({ height: 90000 }), 'things[0].height: es 90000'],
+    ['mueble torcido', put({ rotation: 45 }), 'things[0].rotation: es 45 y vale 0, 90, 180, 270'],
+    ['mueble sin marca', put({ source: undefined }), 'things[0].source: falta. Vale measured, estimated, assumed'],
+    ['mueble con nombre larguísimo', put({ name: 'a'.repeat(61) }), 'things[0].name: pasa de 60 letras'],
+    ['demasiados muebles', one({ things: Array.from({ length: 201 }, () => 1) }), 'trae 201 y el tope es 200'],
     ['hueco sin ancho', opening({ width: undefined }), `${at}.pieces[0].openings[0].width: falta`],
   ])('%s', (_, o, text) => {
     expect(errors(o).join('\n')).toContain(text)
@@ -190,4 +226,11 @@ it('el ejemplo público vale, no tiene avisos y no deja nada sin colocar', () =>
   expect(issuesOf(plan, nameOf)).toEqual([])
   expect(plan.shapes.every((s) => s.x !== null)).toBe(true)
   expect(plan.shapes.filter((s) => s.overShapeId)).toHaveLength(1)
+  expect(plan.things.length).toBeGreaterThan(3)
+  expect(plan.things.every((t) => t.itemId === null)).toBe(true)
+})
+
+it('la guía del formato dice los mismos tipos y las mismas medidas que la app', () => {
+  const guide = readFileSync('docs/plano/formato.md', 'utf8')
+  for (const k of THING_KINDS) expect(guide).toContain(`| \`${k.id}\` | ${k.name} | ${k.width} × ${k.depth} |`)
 })

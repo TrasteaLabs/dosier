@@ -392,7 +392,7 @@ export async function importPlan(db: Db, plan: Plan, newRooms: Map<string, { nam
     for (const o of plan.openings) await insertRow(tx, 'home_openings', OPENING, o, now)
 
     const items = new Map((await listItems(tx, { module: 'home', includeArchived: true })).map((i) => [i.id, i.locationId]))
-    let next = settleThings({ ...plan, shapes, things: plan.things.map((t) => (t.itemId && !items.has(t.itemId) ? { ...t, itemId: null } : t)) })
+    let next = settleThings({ ...plan, shapes, things: plan.things.map((t) => (!t.itemId ? t : items.has(t.itemId) ? { ...t, label: null } : { ...t, itemId: null })) })
     const brought = new Set(next.things.map((t) => t.itemId))
     for (const t of stored) {
       if (brought.has(t.itemId)) continue

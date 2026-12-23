@@ -1,6 +1,6 @@
 # 011 · Los muebles en 3D
 
-Aprobado: 2026-12-23 · Uso semanal al empezar: se anota al lanzarlo
+Aprobado: 2026-12-23 · Uso semanal al empezar: 60 %
 
 Este encargo empieza cuando el 010 (El plano vivo) está entregado en `main`. Antes de construir se lee su [entrega](../010-el-plano-vivo/entrega.md) y su decisión 0023: si el 010 cambió algo de lo que aquí se da por hecho (nombres de tabla, de columnas o del catálogo), manda lo que hay en el código.
 

@@ -3,7 +3,7 @@
 Actualizado: 2026-12-23
 
 ## Encargo en curso
-010-el-plano-vivo · fase: entregado
+011-los-muebles-en-3d · fase: construcción · [plan](docs/encargos/011-los-muebles-en-3d/plan.md)
 
 ## Hecho
 - **010 · El plano vivo** (0.12.0, en beta): muebles y cosas guardadas en el plano, que se arrastran a su sitio, se giran y se miden; de la ficha de una cosa al plano y al revés; van en la copia y en el fichero del plano. Decisión [0023](docs/decisiones/0023-muebles-y-cosas-en-el-plano.md). [Entrega](docs/encargos/010-el-plano-vivo/entrega.md). Vuelta atrás: etiqueta `antes-010`.
@@ -31,7 +31,6 @@ Actualizado: 2026-12-23
 - [sofá] ¿Va bien arrastrar con el dedo en el plano? Coloca los muebles de una habitación y marca dos o tres cosas, en Casa › Plano de la casa › una estancia › «Añadir aquí» · Sí / Se resiste / Algo falla · recomiendo probarlo con una habitación · 010 · 2026-12-23
 
 ## Siguiente
-- El 011, los muebles en el 3D, ya aprobado ([plan](docs/encargos/011-los-muebles-en-3d/plan.md)).
 - Después: Drive (0010) e IA (0011), ya con internet.
 - Retoques menores de las entregas 001 y 002 sin hacer: Deshacer desde la persona y dos Esc con hojas apiladas.
 - Lo menor que dejaron la 005, la 006, la 007, la 008, la 009 y la 010 está en el «Para más adelante» de sus entregas.

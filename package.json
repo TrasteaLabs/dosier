@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "preview": "vite preview",
     "check": "oxlint && tsc -b && vitest run",
+    "plano": "node scripts/plano.mjs",
     "build:fonts": "node scripts/build-fonts.mjs",
     "build:icon": "node scripts/icon/build-icon.mjs"
   },

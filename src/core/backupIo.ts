@@ -25,11 +25,14 @@ export function backupFileName(now = new Date()): string {
  * Hace la copia con `write` y la guarda donde se elija («Guardar como» de Android; en el navegador, se descarga).
  * Devuelve false si se cancela. Solo termina bien cuando el archivo está escrito entero en su destino.
  */
-export async function exportBackup(fileName: string, write: (sink: ByteSink) => Promise<unknown>): Promise<boolean> {
+export const exportBackup = (fileName: string, write: (sink: ByteSink) => Promise<unknown>) => exportFile(fileName, 'application/zip', write)
+
+/** Lo mismo con cualquier archivo: el plano de la casa también sale por aquí. */
+export async function exportFile(fileName: string, mimeType: string, write: (sink: ByteSink) => Promise<unknown>): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) {
     const sink = memorySink()
     await write(sink)
-    const url = URL.createObjectURL(new Blob([sink.bytes() as BlobPart], { type: 'application/zip' }))
+    const url = URL.createObjectURL(new Blob([sink.bytes() as BlobPart], { type: mimeType }))
     const a = Object.assign(document.createElement('a'), { href: url, download: fileName })
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 10_000)
@@ -40,7 +43,7 @@ export async function exportBackup(fileName: string, write: (sink: ByteSink) => 
   await write(fileSink(path, Directory.Data))
   try {
     const { uri } = await Filesystem.getUri({ path, directory: Directory.Data })
-    await BackupFile.saveAs({ path: uri, name: fileName })
+    await BackupFile.saveAs({ path: uri, name: fileName, mimeType })
     return true
   } catch (e) {
     if (cancelled(e)) return false

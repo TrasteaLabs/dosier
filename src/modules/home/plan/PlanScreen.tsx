@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { countLabel } from '../../../core/format'
 import { useDbMutation } from '../../../core/services'
 import { Button, Chip, EmptyState, Fab, IconButton, ListGroup, ListItem, SectionHeader, SkeletonRows } from '../../../core/ui/components'
+import { saveTextFile } from '../../../core/textFile'
+import { todayIso } from '../../../core/util'
 import { ChoiceSheet } from '../../../core/ui/editSheets'
 import { Sheet } from '../../../core/ui/Sheet'
+import { useSnackbar } from '../../../core/ui/Snackbar'
 import { Icon } from '../../../core/ui/symbols/Icon'
 import { Page, TopAppBar } from '../../../core/ui/TopAppBar'
 import { CorrectSheet, type Measure } from './CorrectSheet'
@@ -16,8 +19,9 @@ import { MoveSheet } from './MoveSheet'
 import { OpeningSheet } from './OpeningSheet'
 import { PlaceSheet } from './PlaceSheet'
 import { PlanStage } from './PlanStage'
+import { writePlanFile } from './planFile'
 import { usePlanChange } from './planChange'
-import { createFloor, levelName } from './repo'
+import { createFloor, levelName, recoverPrevious } from './repo'
 import { RoomSheet } from './RoomSheet'
 import { ScaleSheet } from './ScaleSheet'
 import { isPlaced, roomKey, type Shape } from './types'
@@ -80,10 +84,53 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
   }
 
   const change = usePlanChange()
+  const navigate = useNavigate()
+  const snackbar = useSnackbar()
+  const recovering = useDbMutation(({ db }) => recoverPrevious(db), 'No se pudo recuperar')
   const addFloor = useDbMutation(({ db }, level: number) => createFloor(db, { name: '', level }))
 
   const floor = plan.floors.find((f) => f.level === prefs.level) ?? plan.floors[0]
   const rooms = useMemo(() => (floor ? roomsOf(plan.shapes, floor.id) : []), [plan, floor])
+
+  const fromMenu = (then: () => void) => {
+    onMenuClose()
+    then()
+  }
+  const recover = () => {
+    // Se cruzan: el de ahora pasa a ser el anterior, y repetirlo lo deshace.
+    const swap = () => recovering.mutateAsync(undefined)
+    void swap().then(
+      () => snackbar('Plano anterior, recuperado', { label: 'Deshacer', onClick: () => void swap().catch(() => {}) }),
+      () => {},
+    )
+  }
+  async function saveFile() {
+    const known = new Set(locations.map((l) => l.id))
+    // Lo que se quedó sin habitación sale con un nombre que se pueda volver a traer.
+    const text = writePlanFile(plan, (s) => (isOrphan(s, locations) ? 'Estancia' : nameOf(s)), (id) => known.has(id))
+    try {
+      if (await saveTextFile(`dosier-plano-${todayIso()}.json`, 'application/json', text)) snackbar('Plano guardado')
+    } catch (e) {
+      console.error(e)
+      snackbar('No se pudo guardar el fichero')
+    }
+  }
+  const menuSheet = (
+    <Sheet open={menu} onClose={onMenuClose} title="El plano">
+      <ul className="sheet-list">
+        <ListItem leading="file_open" headline="Traer un fichero" supporting="Un plano hecho fuera o guardado antes" onClick={() => fromMenu(() => navigate('/hogar/plano/importar'))} />
+        {plan.shapes.length > 0 && (
+          <>
+            <ListItem leading="download" headline="Guardar en un fichero" supporting="Con el nombre y las medidas de cada estancia" onClick={() => fromMenu(() => void saveFile())} />
+            <ListItem leading="flip" headline="Voltear" supporting="Si ha salido como en un espejo" onClick={() => fromMenu(() => void change(flipPlan, 'Volteado').catch(() => {}))} />
+            <ListItem leading="rotate_90_degrees_cw" headline="Girar" supporting="Un cuarto de vuelta, todas las plantas" onClick={() => fromMenu(() => void change(rotatePlan, 'Girado').catch(() => {}))} />
+          </>
+        )}
+        {canAdjustScale(plan) && <ListItem leading="straighten" headline="Ajustar la escala" supporting="Mide una pared y lo demás se reajusta" onClick={() => fromMenu(() => show('scale'))} />}
+        {data.previous && <ListItem leading="history" headline="Recuperar el plano anterior" supporting="El de antes de traer el último fichero" onClick={() => fromMenu(recover)} />}
+      </ul>
+    </Sheet>
+  )
 
   const measuring = (
     <MeasureSheet
@@ -103,14 +150,25 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
           icon="square_foot"
           title="Aquí irá el plano de tu casa"
           action={
-            <Button icon="straighten" onClick={() => show('measure')}>
-              Medir la primera estancia
-            </Button>
+            <div className="plan-choose">
+              <Button icon="straighten" onClick={() => show('measure')}>
+                Medir la primera estancia
+              </Button>
+              <Button variant="text" icon="file_open" onClick={() => navigate('/hogar/plano/importar')}>
+                Traer un fichero
+              </Button>
+              {data.previous && (
+                <Button variant="text" icon="history" onClick={recover}>
+                  Recuperar el plano anterior
+                </Button>
+              )}
+            </div>
           }
         >
           Mide el ancho y el fondo de cada estancia y ve juntándolas.
         </EmptyState>
         {measuring}
+        {menuSheet}
       </Page>
     )
 
@@ -134,11 +192,6 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
       <span className="sr-only">{roomSpoken(shapes)}</span>
     </>
   )
-
-  const fromMenu = (then: () => void) => {
-    onMenuClose()
-    then()
-  }
 
   /** Sin nada colocado en la planta no hay a qué pegarla: es la primera. */
   function place(s: Shape) {
@@ -309,17 +362,7 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
         </ul>
         {!todo.length && <p className="section-note">Todo comprobado.</p>}
       </Sheet>
-      <Sheet open={menu} onClose={onMenuClose} title="El plano">
-        <ul className="sheet-list">
-          {plan.shapes.length > 0 && (
-            <>
-              <ListItem leading="flip" headline="Voltear" supporting="Si ha salido como en un espejo" onClick={() => fromMenu(() => void change(flipPlan, 'Volteado').catch(() => {}))} />
-              <ListItem leading="rotate_90_degrees_cw" headline="Girar" supporting="Un cuarto de vuelta, todas las plantas" onClick={() => fromMenu(() => void change(rotatePlan, 'Girado').catch(() => {}))} />
-            </>
-          )}
-          {canAdjustScale(plan) && <ListItem leading="straighten" headline="Ajustar la escala" supporting="Mide una pared y lo demás se reajusta" onClick={() => fromMenu(() => show('scale'))} />}
-        </ul>
-      </Sheet>
+      {menuSheet}
       <ScaleSheet open={sheet === 'scale'} onClose={closeOf('scale')} plan={plan} nameOf={nameOf} onApply={(fn) => change(fn, 'Escala ajustada').catch(() => {})} />
       <FloorSheet open={sheet === 'floor'} onClose={closeOf('floor')} floor={floor} />
       <ChoiceSheet

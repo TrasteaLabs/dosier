@@ -25,7 +25,8 @@ import java.io.RandomAccessFile;
 
 /**
  * Saca y trae el .zip de la copia de seguridad sin pasarlo por la parte web (decisión 0018): «Guardar como» de Android
- * y la lectura del archivo elegido. Las dos copian en segundo plano, por trozos.
+ * y la lectura del archivo elegido. Las dos copian en segundo plano, por trozos. El plano de la casa (0021) también sale
+ * por «Guardar como», con su tipo.
  */
 @CapacitorPlugin(name = "BackupFile")
 public class BackupFilePlugin extends Plugin {
@@ -46,7 +47,7 @@ public class BackupFilePlugin extends Plugin {
         }
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("application/zip")
+            .setType(call.getString("mimeType", "application/zip"))
             .putExtra(Intent.EXTRA_TITLE, name);
         try {
             startActivityForResult(call, intent, "placeChosen");
@@ -74,17 +75,17 @@ public class BackupFilePlugin extends Plugin {
                     copied = copy(in, out);
                     out.flush();
                 }
-                if (copied != file.length()) throw new IOException("La copia se ha quedado a medias");
+                if (copied != file.length()) throw new IOException("El archivo se ha quedado a medias");
                 call.resolve();
             } catch (Exception e) {
-                Log.e(TAG, "No se pudo guardar la copia", e);
+                Log.e(TAG, "No se pudo guardar el archivo", e);
                 // Un archivo a medias parecería una copia buena.
                 try {
                     DocumentsContract.deleteDocument(resolver, target);
                 } catch (Exception ignored) {
                     // El sitio elegido no deja borrar.
                 }
-                call.reject("No se pudo guardar la copia: " + e.getMessage(), e);
+                call.reject("No se pudo guardar el archivo: " + e.getMessage(), e);
             }
         }).start();
     }

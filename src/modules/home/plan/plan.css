@@ -171,6 +171,23 @@
   gap: var(--space-2);
 }
 
+/* Traer un plano. */
+.plan-choose {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 var(--space-6);
+}
+.plan-actions + .list-group {
+  margin-top: var(--space-3);
+}
+/* Dice dónde está el fallo con la ruta del fichero: se parte donde haga falta. */
+.plan-problem {
+  font: var(--type-body-m);
+  overflow-wrap: anywhere;
+}
+
 /* Los cuatro lados de la vecina, en su sitio, con lo que ya hay en cada uno. */
 .plan-sides {
   display: grid;
@@ -220,6 +237,13 @@
   color: var(--ink-2);
   font: var(--type-label-m);
   overflow-wrap: anywhere;
+}
+/* Con la letra muy grande, los lados a pares: en tres columnas se partían las palabras. */
+[data-text='xl'] .plan-sides {
+  grid-template: 't t' auto 'l r' auto 'b b' auto / 1fr 1fr;
+}
+[data-text='xl'] .plan-sides__center {
+  display: none;
 }
 
 .plan-arrows {

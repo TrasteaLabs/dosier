@@ -47,9 +47,9 @@ describe('migraciones', () => {
     expect(await schemaVersion(db, 'inventory')).toBe(2)
     expect(await schemaVersion(db, 'vehicles')).toBe(5)
     expect(await schemaVersion(db, 'documents')).toBe(4)
-    expect(await schemaVersion(db, 'home')).toBe(1)
+    expect(await schemaVersion(db, 'home')).toBe(2)
     const [{ n }] = await db.query<{ n: number }>('SELECT COUNT(*) AS n FROM core_migrations')
-    expect(n).toBe(17)
+    expect(n).toBe(18)
   })
 
   it('rechaza versiones duplicadas', async () => {

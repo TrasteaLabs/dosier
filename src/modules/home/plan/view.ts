@@ -1,8 +1,11 @@
 import type { IconName } from '../../../core/ui/symbols/Icon'
 import { iconFor } from '../../../core/ui/icons'
-import type { Location } from '../../inventory/repo'
+import { displayName } from '../../../core/format'
+import type { Category, Item, Location } from '../../inventory/repo'
 import { innerArea } from './geometry'
-import type { Plan, Shape, Side } from './types'
+import { thingLabel } from './issues'
+import { kindOf } from './things'
+import { isPlaced, type PlacedShape, type Plan, type PlanThing, type Shape, type Side, type Source } from './types'
 import { area, marked, spoken } from './units'
 
 /** Cómo se llama y se cuenta cada estancia en las pantallas del plano. */
@@ -18,6 +21,29 @@ export function namer(locations: Location[]): NameOf {
   return (s) => (s.locationId ? (names.get(s.locationId) ?? ORPHAN) : (s.label ?? (s.kind === 'stairs' ? 'Escalera' : s.kind === 'outdoor' ? 'Exterior' : 'Sin nombre')))
 }
 
+/** Cómo se llama y qué icono lleva cada mueble o cosa. Una cosa guardada lleva los suyos; con tamaño, el de su tipo. */
+export interface ThingLook {
+  nameOf: (t: PlanThing) => string
+  iconOf: (t: PlanThing) => IconName
+}
+export function thingLooks(items: Item[], categories: Category[]): ThingLook {
+  const byId = new Map(items.map((i) => [i.id, i]))
+  const icons = new Map(categories.map((c) => [c.id, iconFor(c.icon)]))
+  const itemOf = (t: PlanThing) => (t.itemId ? byId.get(t.itemId) : undefined)
+  return {
+    nameOf: (t) => {
+      const item = itemOf(t)
+      return item ? displayName(item.name, item.createdAt) : thingLabel(t)
+    },
+    iconOf: (t) => {
+      const item = itemOf(t)
+      return item && t.width === null ? itemIcon(item, icons) : kindOf(t.type).icon
+    },
+  }
+}
+/** El de su categoría, como en su ficha. */
+export const itemIcon = (item: Item, icons: Map<string, IconName>): IconName => (item.categoryId && icons.get(item.categoryId)) || 'package_2'
+
 /** Estaba en una habitación que se quitó en Ajustes. */
 export const isOrphan = (s: Shape, locations: Location[]) => !!s.locationId && !locations.some((l) => l.id === s.locationId)
 
@@ -30,14 +56,52 @@ export function roomIconOf(s: Shape, locations: Location[]): IconName {
 /** «3,42 × ≈ 2,80» */
 export const dims = (s: Pick<Shape, 'width' | 'depth' | 'widthSource' | 'depthSource'>) => `${marked(s.width, s.widthSource)} × ${marked(s.depth, s.depthSource)}`
 
-/** «3,42 × ≈ 2,80 m · 9,6 m²», con sus dos tramos si es una L. */
-export const roomLine = (shapes: Shape[]) => `${shapes.map(dims).join(' + ')} m · ${area(shapes.reduce((n, s) => n + s.width * s.depth, 0))}`
+const surface = (shapes: Shape[]) => area(shapes.reduce((n, s) => n + s.width * s.depth, 0))
+
+/** El rótulo de una estancia en una planta: sus medidas, o su superficie si tiene varios tramos colocados. */
+export const roomDims = (shapes: Shape[]) => (shapes.filter(isPlaced).length > 1 ? surface(shapes) : dims(shapes.find(isPlaced) ?? shapes[0]))
+
+const WORST: Source[] = ['assumed', 'estimated', 'measured']
+const worst = (sources: Source[]) => WORST.find((w) => sources.includes(w))!
+
+/**
+ * Lo que mide de punta a punta una estancia de varios tramos, a lo ancho o a lo hondo. Si ningún tramo llega de un lado
+ * al otro sale de sumarlos, y entonces cuenta también dónde está cada uno: nunca es «con metro».
+ */
+function span(shapes: PlacedShape[], axis: 'x' | 'y') {
+  const size = axis === 'x' ? 'width' : 'depth'
+  const from = Math.min(...shapes.map((s) => s[axis]))
+  const mm = Math.max(...shapes.map((s) => s[axis] + s[size])) - from
+  const sizes = shapes.map((s) => s[`${size}Source`])
+  const whole = shapes.some((s) => s[axis] === from && s[size] === mm)
+  return { mm, source: worst(whole ? sizes : [...sizes, ...shapes.map((s) => s.positionSource), 'estimated']) }
+}
+
+/** null si queda algún tramo por colocar o no están todos en la misma planta. */
+function ends(shapes: Shape[]) {
+  const placed = shapes.filter(isPlaced)
+  if (placed.length < shapes.length || placed.some((s) => s.floorId !== placed[0].floorId)) return null
+  return { width: span(placed, 'x'), depth: span(placed, 'y') }
+}
+
+/** «3,42 × ≈ 2,80 m · 9,6 m²». Con varios tramos, lo que mide de punta a punta. */
+export function roomLine(shapes: Shape[]) {
+  if (shapes.length === 1) return `${dims(shapes[0])} m · ${surface(shapes)}`
+  const all = ends(shapes)
+  const size = all ? `${marked(all.width.mm, all.width.source)} × ${marked(all.depth.mm, all.depth.source)} m de punta a punta` : `${shapes.length} tramos`
+  return `${size} · ${surface(shapes)}`
+}
 
 /** Lo mismo, dicho. */
 export function roomSpoken(shapes: Shape[]): string {
-  const one = (s: Shape) => `ancho ${spoken(s.width, s.widthSource)}; fondo ${spoken(s.depth, s.depthSource)}`
-  const each = shapes.length > 1 ? shapes.map((s, i) => `Tramo ${i + 1}: ${one(s)}`).join('. ') : one(shapes[0])
-  return `${each}. ${area(shapes.reduce((n, s) => n + s.width * s.depth, 0)).replace('m²', 'metros cuadrados')}`
+  const said = surface(shapes).replace('m²', 'metros cuadrados')
+  const both = (width: { mm: number; source: Source }, depth: { mm: number; source: Source }) => `ancho ${spoken(width.mm, width.source)}; fondo ${spoken(depth.mm, depth.source)}`
+  if (shapes.length === 1) {
+    const [s] = shapes
+    return `${both({ mm: s.width, source: s.widthSource }, { mm: s.depth, source: s.depthSource })}. ${said}`
+  }
+  const all = ends(shapes)
+  return `${all ? `De punta a punta, ${both(all.width, all.depth)}` : `${shapes.length} tramos`}. ${said}`
 }
 
 /** Para la fila de Casa: «Planta baja y Primera planta · 82,3 m²». */
@@ -58,6 +122,8 @@ export interface PlanPrefs {
   below: boolean
   /** En 3D, todas las plantas a la vez. */
   whole: boolean
+  /** Los muebles y las cosas, a la vista. */
+  things: boolean
 }
 const KEY = 'dosier.plano'
 
@@ -69,9 +135,9 @@ export const handedToPlan = () => handed
 export function loadPlanPrefs(storage: Pick<Storage, 'getItem'> = localStorage): PlanPrefs {
   try {
     const raw = JSON.parse(storage.getItem(KEY) ?? '{}') as Partial<PlanPrefs>
-    return { level: Number.isInteger(raw.level) ? raw.level! : 0, below: raw.below === true, whole: raw.whole === true }
+    return { level: Number.isInteger(raw.level) ? raw.level! : 0, below: raw.below === true, whole: raw.whole === true, things: raw.things !== false }
   } catch {
-    return { level: 0, below: false, whole: false }
+    return { level: 0, below: false, whole: false, things: true }
   }
 }
 

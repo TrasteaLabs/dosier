@@ -242,6 +242,7 @@ export function ItemDetailScreen() {
         />
 
         <WarrantyCard item={item} today={today} onEdit={() => setSheet('warranty')} />
+        {config.Whereabouts && item.status === 'active' && <config.Whereabouts itemId={item.id} />}
 
         {hasPurchase && (
           <Block title="Compra" onEdit={() => setSheet('purchase')}>

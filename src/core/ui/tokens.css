@@ -130,10 +130,17 @@
   --plan-window: #b9d3dc;
   --plan-line: #7c8982;
   --plan-ghost: #5f6d66;
+  /* Los muebles (0023): su relleno, su trazo, y el que está elegido. */
+  --plan-thing: #eaefe9;
+  --plan-thing-line: #5f6d66;
+  --plan-thing-picked: #a8cfb7;
   --plan-ink: #16221c;
   --plan-ink-2: #3b4842;
   --plan-stroke: 1.5px;
   --plan-dash: 5 4;
+  --plan-thing-stroke: 1px;
+  --plan-picked-stroke: 2.5px;
+  --plan-mark: 26px;
   --plan-min-h: 180px;
   --plan-max-h: 58svh;
   --plan-small-h: 30svh;
@@ -323,6 +330,9 @@
     --plan-window: #3e6675;
     --plan-line: #7f8d86;
     --plan-ghost: #93a29a;
+    --plan-thing: #2b3a32;
+    --plan-thing-line: #a3b0a9;
+    --plan-thing-picked: #3f6b57;
     --plan-ink: #eef2ef;
     --plan-ink-2: #c3ccc7;
     --plan3d-wall: #5d6d65;

@@ -1,5 +1,7 @@
 import { placedOn, TOLERANCE, wallLength } from './geometry.ts'
-import { isPlaced, roomKey, type Opening, type PlacedShape, type Plan, type Shape } from './types.ts'
+import { fits } from './thingGeometry.ts'
+import { kindOf } from './things.ts'
+import { isPlaced, roomKey, type Opening, type PlacedShape, type Plan, type PlanThing, type Shape } from './types.ts'
 import { centimeters, marked } from './units.ts'
 import { wallAt, wallsOf } from './walls.ts'
 
@@ -12,8 +14,13 @@ export interface Issue {
   floorId: string
   /** A dónde lleva tocarlo. */
   shapeId: string
+  /** Si es de un mueble o una cosa, cuál. */
+  thingId?: string
   text: string
 }
+
+/** Cómo se llama un mueble cuando no se sabe más de él. */
+export const thingLabel = (t: PlanThing) => t.label ?? kindOf(t.type).name
 
 export const OPENING_NAME: Record<Opening['kind'], string> = { door: 'puerta', window: 'ventana', gap: 'paso' }
 const withArticle = (kind: Opening['kind']) => `${kind === 'gap' ? 'El' : 'La'} ${OPENING_NAME[kind]}`
@@ -43,7 +50,7 @@ export function clashesOf(plan: Plan, shapeId: string, nameOf: (s: Shape) => str
 }
 
 /** Todos, o hasta uno más de los que se enseñan. */
-export function issuesOf(plan: Plan, nameOf: (s: Shape) => string): Issue[] {
+export function issuesOf(plan: Plan, nameOf: (s: Shape) => string, thingName: (t: PlanThing) => string = thingLabel): Issue[] {
   const out: Issue[] = []
   for (const floor of plan.floors) {
     if (out.length > MAX_ISSUES) break
@@ -64,6 +71,12 @@ export function issuesOf(plan: Plan, nameOf: (s: Shape) => string): Issue[] {
       const beyond = Math.max(-o.offset, o.offset + o.width - wallLength(s, o.side))
       if (beyond > TOLERANCE)
         out.push({ key: `opening:${o.id}`, floorId: floor.id, shapeId: s.id, text: `${withArticle(o.kind)} de ${nameOf(s)} se sale ${centimeters(beyond)} cm de su pared` })
+    }
+
+    for (const t of plan.things) {
+      if (out.length > MAX_ISSUES) break
+      const s = t.shapeId === null ? undefined : here.get(t.shapeId)
+      if (s && !fits(plan, t)) out.push({ key: `thing:${t.id}`, floorId: floor.id, shapeId: s.id, thingId: t.id, text: `${thingName(t)} no cabe en ${nameOf(s)}` })
     }
 
     // El mismo hueco apuntado desde las dos estancias.

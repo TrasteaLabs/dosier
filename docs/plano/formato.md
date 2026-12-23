@@ -64,6 +64,7 @@ En las tablas, todo es obligatorio salvo lo que ponga «Opcional».
 | `height` | Opcional. Del suelo al techo, si no es la de su planta. |
 | `over` | Opcional. El tramo de la planta de abajo sobre el que va: `{ "key": "escalera", "piece": 0 }`. Con la misma `key` en las dos escaleras no hace falta. Si sus esquinas de arriba a la izquierda no caen en el mismo punto, `dx` y `dy` dicen cuánto se aparta la de arriba hacia la derecha y hacia abajo. |
 | `openings` | Opcional. Sus puertas, ventanas y pasos. |
+| `things` | Opcional. Sus muebles y sus cosas. |
 
 Una medida se escribe siempre entera, `{ "mm": 3420, "source": "measured" }`. Los anchos y los fondos van de 100 a 100000.
 
@@ -82,6 +83,56 @@ Cada puerta, ventana o paso se escribe **una sola vez**, en una de las dos estan
 | `source` | Una sola marca para el sitio y el ancho del hueco, la de lo menos seguro. Con un ancho de metro en un sitio que nadie sabe, `assumed`. El alto y la parte baja no cuentan. |
 
 Aquí `offset`, `width`, `height` y `sill` son números sueltos, sin `mm`.
+
+## Mueble o cosa
+
+Cada uno se escribe en el tramo donde está. Todo él tiene que caber en su estancia.
+
+| Campo | Qué es |
+|---|---|
+| `type` | Qué es, de la tabla de abajo. Lo que no esté en ella, `other` con su nombre. |
+| `name` | Opcional. Hasta 60 letras. Sin él sale el de su tipo. |
+| `position` | Su **centro**, contado desde la esquina de arriba a la izquierda de su tramo: `{ "x": 1500, "y": 450, "source": "estimated" }`. |
+| `width` | Lo que mide a lo largo de su espalda. En una cama, el cabecero; en un armario, las puertas. |
+| `depth` | Lo que mide de la espalda al frente. |
+| `rotation` | Opcional. A qué lado mira su espalda, que es el respaldo, el cabecero o lo que va contra la pared. `0` arriba (lo que se entiende si no se pone), `90` a la derecha, `180` abajo y `270` a la izquierda. |
+| `height` | Opcional. El alto, si no es el de costumbre. |
+| `source` | De dónde salen el ancho y el fondo. |
+| `itemId` | Solo lo escribe la app en las cosas que tienes guardadas, para que al traerlo siga siendo la misma. No lo inventes. |
+
+`width`, `depth` y `height` son números sueltos, sin `mm`. Al girar un mueble no se cambian el ancho por el fondo. Una cama de 1500 por 2000 con el cabecero a la izquierda es `"width": 1500, "depth": 2000, "rotation": 270`, y en el dibujo ocupa 2000 a lo ancho y 1500 a lo alto.
+
+Con `width` y `depth` hace falta `source`. Sin ninguno de los dos es una marca, un punto con su nombre, para lo que importa dónde está y no cuánto ocupa.
+
+Estos son los tipos, con lo que suelen medir. Si no sabes cuánto mide uno, pon lo de la tabla con `assumed`.
+
+| `type` | Qué es | Ancho × fondo |
+|---|---|---|
+| `double-bed` | Cama de dos | 1500 × 2000 |
+| `single-bed` | Cama de una | 900 × 2000 |
+| `crib` | Cuna | 1250 × 650 |
+| `nightstand` | Mesilla | 450 × 400 |
+| `wardrobe` | Armario | 1500 × 600 |
+| `dresser` | Cómoda | 1000 × 450 |
+| `bookcase` | Estantería | 800 × 300 |
+| `desk` | Escritorio | 1200 × 600 |
+| `table` | Mesa | 1400 × 800 |
+| `chair` | Silla | 450 × 500 |
+| `sofa` | Sofá | 2000 × 900 |
+| `armchair` | Sillón | 850 × 850 |
+| `tv-stand` | Mueble de tele | 1600 × 400 |
+| `tv` | Tele | 1200 × 100 |
+| `fridge` | Nevera | 600 × 650 |
+| `washer` | Lavadora | 600 × 600 |
+| `dishwasher` | Lavavajillas | 600 × 600 |
+| `stove` | Horno o placa | 600 × 600 |
+| `sink` | Fregadero | 800 × 600 |
+| `toilet` | Inodoro | 380 × 680 |
+| `washbasin` | Lavabo | 600 × 450 |
+| `shower` | Ducha | 1200 × 800 |
+| `bathtub` | Bañera | 1600 × 700 |
+| `rug` | Alfombra | 2000 × 1400 |
+| `other` | Otro | 600 × 600 |
 
 ## Cómo se juntan dos estancias
 
@@ -108,15 +159,20 @@ No se puede traer un fichero al que le falte algo obligatorio o que se salga de 
 | Huecos en un tramo | 40 |
 | `name` y `key` | 60 letras |
 | Ancho y fondo de un tramo | de 100 a 100000 |
-| `height`, en todas partes | de 500 a 20000 |
+| `height` de plantas, tramos y huecos | de 500 a 20000 |
 | `width` de un hueco | de 100 a 30000 |
+| Muebles y cosas | 200 en un tramo y 1000 en total |
+| `width` y `depth` de un mueble | de 50 a 20000 |
+| `height` de un mueble | de 5 a 10000 |
 | `sill` | de 0 a 20000 |
-| `offset` | de -100000 a 100000 |
+| `offset`, y el centro de un mueble | de -100000 a 100000 |
 | `x` e `y` | de -1000000 a 1000000 |
 
 La app y `npm run plano` dicen qué falla y dónde, como `floors[0].rooms[2] (Cocina).pieces[0].width.mm: falta`.
 
 Que dos estancias se pisen o que una puerta se salga de su pared **no impide traerlo**. Dosier lo enseña en «Por revisar» con los centímetros, y se arregla allí.
+
+Un mueble que se salga de su estancia tampoco lo impide. Dosier lo mete dentro y dice cuánto se salía. Uno que no quepa se queda en medio y sale en «Por revisar».
 
 Un campo que no esté en estas tablas se dice y no se usa.
 

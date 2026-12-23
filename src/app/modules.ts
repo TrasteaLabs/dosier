@@ -28,6 +28,7 @@ export const moduleData: ModuleData[] = [
   // 2: de quién es cada cosa y «por completar» (migración 2).
   { id: 'inventory', migrations: inventoryMigrations, backup: { version: 2, tables: inventoryBackupTables } },
   // 1: el plano de la casa. Sus estancias apuntan a las habitaciones, así que va detrás del inventario.
+  // 2: los muebles y las cosas en el plano (migración 2).
   { id: 'home', migrations: homeMigrations, backup: { version: HOME_BACKUP_VERSION, tables: homeBackupTables } },
   {
     id: 'vehicles',
@@ -59,13 +60,14 @@ export const backupModules: BackupModule[] = moduleData.flatMap((m) => (m.backup
  * Últimas migraciones de cada módulo publicadas en cada versión de la app. Sirven a los tests
  * para montar una base «como la dejaba» esa versión y comprobar que la actualización no pierde nada.
  */
-export const PUBLISHED_SCHEMA: Record<'0.1' | '0.2' | '0.3' | '0.4' | '0.8' | '0.9', Record<string, number>> = {
+export const PUBLISHED_SCHEMA: Record<'0.1' | '0.2' | '0.3' | '0.4' | '0.8' | '0.9' | '0.11', Record<string, number>> = {
   '0.1': { core: 2, inventory: 1, vehicles: 2, documents: 0 },
   '0.2': { core: 3, inventory: 1, vehicles: 2, documents: 3 },
   '0.3': { core: 3, inventory: 1, vehicles: 2, documents: 3 },
   '0.4': { core: 4, inventory: 2, vehicles: 2, documents: 4 },
   '0.8': { core: 5, inventory: 2, vehicles: 4, documents: 4 },
   '0.9': { core: 5, inventory: 2, vehicles: 5, documents: 4 },
+  '0.11': { core: 5, inventory: 2, vehicles: 5, documents: 4, home: 1 },
 }
 
 export const migrationPlanUpTo = (versions: Record<string, number>): ModuleMigrations[] =>

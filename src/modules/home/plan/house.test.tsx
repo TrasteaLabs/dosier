@@ -7,6 +7,7 @@ import { PlanStage } from './PlanStage'
 import { SAMPLE, shape } from './samples'
 import type { CreateHouseView, HouseView, HouseViewOptions } from './stage3d'
 import type { Plan } from './types'
+import { planData } from './usePlan'
 import { handedToPlan, loadPlanPrefs, namer } from './view'
 
 /** Quien pinta, de mentira: apunta lo que le piden. */
@@ -28,7 +29,7 @@ function fake() {
 }
 
 function open(plan: Plan, load: () => Promise<CreateHouseView>) {
-  const data = { plan, locations: [], counts: new Map<string | null, number>(), previous: null, nameOf: namer([]) }
+  const data = planData({ plan })
   const router = createMemoryRouter(
     [
       { path: '/hogar/plano', element: <p>El plano</p> },

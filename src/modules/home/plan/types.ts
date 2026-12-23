@@ -1,5 +1,5 @@
 /**
- * El plano de la casa (decisión 0021): plantas, tramos y huecos. Todo en milímetros enteros. En cada planta, `x` crece
+ * El plano de la casa (decisiones 0021 y 0023): plantas, tramos, huecos y lo que hay dentro. Todo en milímetros enteros. En cada planta, `x` crece
  * hacia la derecha e `y` hacia abajo, como en el dibujo. Un tramo es el rectángulo interior de una estancia, sin muros.
  */
 
@@ -61,10 +61,43 @@ export interface Opening {
   source: Source
 }
 
+/** Cuánto se ha girado una cosa, hacia la derecha. */
+export type Rotation = 0 | 90 | 180 | 270
+export const ROTATIONS: Rotation[] = [0, 90, 180, 270]
+
+/** Algo puesto en el plano: un mueble suelto o una cosa guardada (decisión 0023). */
+export interface PlanThing {
+  id: string
+  /** El tramo en el que está. Vacío: por colocar. */
+  shapeId: string | null
+  /** Su centro, contado desde la esquina de su tramo: así va con él. */
+  x: number | null
+  y: number | null
+  positionSource: Source
+  /** La cosa del inventario; vacía si es un mueble suelto. */
+  itemId: string | null
+  /** Un tipo del catálogo (things.ts). */
+  type: string
+  label: string | null
+  /** Vacías las dos: una marca, un punto con su icono. Son las de antes de girarla. */
+  width: number | null
+  depth: number | null
+  /** Si no, la de costumbre de su tipo. */
+  height: number | null
+  rotation: Rotation
+  sizeSource: Source
+}
+
+export type PutThing = PlanThing & { shapeId: string; x: number; y: number }
+export const isPut = (t: PlanThing): t is PutThing => t.shapeId !== null && t.x !== null && t.y !== null
+export type SizedThing = PlanThing & { width: number; depth: number }
+export const isSized = (t: PlanThing): t is SizedThing => t.width !== null && t.depth !== null
+
 export interface Plan {
   floors: Floor[]
   shapes: Shape[]
   openings: Opening[]
+  things: PlanThing[]
 }
 
 export type PlacedShape = Shape & { x: number; y: number }
@@ -73,7 +106,7 @@ export const isPlaced = (s: Shape): s is PlacedShape => s.x !== null && s.y !== 
 /** Lo que identifica a una estancia dentro de su planta: su habitación o, si no tiene, su grupo. */
 export const roomKey = (s: Pick<Shape, 'floorId' | 'locationId' | 'groupId'>) => `${s.floorId}:${s.locationId ?? s.groupId}`
 
-export const EMPTY_PLAN: Plan = { floors: [], shapes: [], openings: [] }
+export const EMPTY_PLAN: Plan = { floors: [], shapes: [], openings: [], things: [] }
 
 /** Las medidas de costumbre, cuando nadie ha dicho otra. */
 export const USUAL = {
@@ -96,5 +129,7 @@ export const LIMITS = {
   offset: { min: -100_000, max: 100_000 },
   position: { min: -1_000_000, max: 1_000_000 },
   level: { min: -9, max: 99 },
+  thing: { min: 50, max: 20_000 },
+  thingHeight: { min: 5, max: 10_000 },
   name: 60,
 } as const

@@ -50,6 +50,12 @@ for (const [name, t] of Object.entries(themes())) {
       }
     })
 
+    it('los muebles del plano: su trazo contra el relleno y contra el suelo (3:1), y su nombre encima', () => {
+      for (const back of ['--plan-thing', '--plan-room', '--plan-stairs', '--plan-outdoor', '--plan-picked', '--plan-thing-picked']) expect(contrast(c('--plan-thing-line'), c(back)), back).toBeGreaterThanOrEqual(back === '--plan-thing-picked' ? 2.5 : 3)
+      for (const back of ['--plan-thing', '--plan-thing-picked']) expect(contrast(c('--plan-ink'), c(back)), back).toBeGreaterThanOrEqual(MIN)
+      expect(contrast(c('--action'), c('--plan-room')), 'el borde de lo elegido').toBeGreaterThanOrEqual(3)
+    })
+
     it('en la maqueta, el corte de las paredes contra los suelos y contra la propia pared (3:1), y la pared distinta del suelo', () => {
       for (const back of ['--plan-room', '--plan-stairs', '--plan-outdoor', '--plan-picked']) expect(contrast(c('--plan3d-cut'), c(back)), back).toBeGreaterThanOrEqual(3)
       expect(contrast(c('--plan3d-cut'), c('--plan3d-wall')), 'pared').toBeGreaterThanOrEqual(name === 'light' ? 3 : 2)

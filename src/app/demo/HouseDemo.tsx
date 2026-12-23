@@ -3,7 +3,7 @@ import { Chip } from '../../core/ui/components'
 import { flipPlan, rotatePlan } from '../../modules/home/plan/geometry'
 import { HouseBody } from '../../modules/home/plan/HouseScreen'
 import type { Plan } from '../../modules/home/plan/types'
-import { namer } from '../../modules/home/plan/view'
+import { planData } from '../../modules/home/plan/usePlan'
 import { PLANS } from './plans'
 
 const STATES: Record<string, Plan> = {
@@ -32,7 +32,7 @@ export function HouseDemo() {
       </div>
       <HouseBody
         key={state}
-        data={{ plan: STATES[state], locations: [], counts: new Map(), previous: null, nameOf: namer([]) }}
+        data={planData({ plan: STATES[state] })}
         load={state === 'sin 3D' ? cannot : undefined}
       />
     </section>

@@ -62,13 +62,13 @@ describe('puertas descentradas (para cazar el plano en espejo)', () => {
       // Y de vuelta, lo que se tecleó.
       expect(offsetFromLeft(length, s, offset, 1000)).toBe(200)
       // Volteada, la puerta queda en el punto simétrico.
-      const flipped = flipPlan({ floors: [], shapes: [room], openings: [opening('o', 'A', s, offset, 1000)] })
+      const flipped = flipPlan({ floors: [], shapes: [room], openings: [opening('o', 'A', s, offset, 1000)], things: [] })
       expect(point(flipped.openings[0], flipped.shapes[0] as PlacedShape)).toEqual([-expected[s][0] || 0, expected[s][1]])
     })
 })
 
 describe('Los huecos de una estancia', () => {
-  const plan = { floors: [floor('f')], shapes: [shape('A', 'f', [0, 0, 3000, 2000]), shape('B', 'f', [3100, 0, 2000, 2000])], openings: [opening('puerta', 'A', 'right', 500), opening('ventana', 'B', 'right', 500, 900, { kind: 'window', source: 'measured' })] }
+  const plan = { floors: [floor('f')], shapes: [shape('A', 'f', [0, 0, 3000, 2000]), shape('B', 'f', [3100, 0, 2000, 2000])], openings: [opening('puerta', 'A', 'right', 500), opening('ventana', 'B', 'right', 500, 900, { kind: 'window', source: 'measured' })], things: [] }
   const nameOf = (s: { id: string }) => s.id
 
   it('se ven desde las dos, apuntados una sola vez', () => {

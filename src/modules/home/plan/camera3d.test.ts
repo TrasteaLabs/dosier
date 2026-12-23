@@ -103,7 +103,7 @@ describe('tocar', () => {
     expect(shapeUnder(solidsSeen(ground, 0), cam(), { x: 2, y: 2 })).toBeNull()
   })
   it('una pared entera no deja tocar lo de detrás', () => {
-    const p = { floors: [floor('f')], shapes: [shape('A', 'f', [0, 0, 3000, 3000]), shape('P', 'f', [0, -9300, 3000, 9000], { kind: 'outdoor' })], openings: [opening('v', 'A', 'left', 100)] }
+    const p = { floors: [floor('f')], shapes: [shape('A', 'f', [0, 0, 3000, 3000]), shape('P', 'f', [0, -9300, 3000, 9000], { kind: 'outdoor' })], openings: [opening('v', 'A', 'left', 100)], things: [] }
     const m = modelOf(p)!
     const c = cameraOf(m.bounds, home, { ...home, turn: 0, tilt: TILT.min }, size)
     expect(shapeUnder(solidsSeen(m, 0), c, at(c, 1500, -400))).toBeNull()

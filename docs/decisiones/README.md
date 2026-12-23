@@ -28,5 +28,6 @@ Las decisiones no se borran. Si una cambia, se escribe una nueva que la sustituy
 | [0020](0020-el-seguro-ano-a-ano.md) | El seguro, año a año | Aceptada |
 | [0021](0021-el-plano-de-la-casa.md) | El plano de la casa | Aceptada |
 | [0022](0022-la-casa-en-3d.md) | La casa en 3D | Aceptada |
+| [0023](0023-muebles-y-cosas-en-el-plano.md) | Muebles y cosas en el plano | Aceptada |
 
 Plantilla para nuevas decisiones: [plantilla.md](plantilla.md).

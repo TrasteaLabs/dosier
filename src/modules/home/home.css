@@ -3,6 +3,8 @@
 /* Los papeles de la vivienda: una fila al final de Casa, con su nombre y para qué es. */
 .dwelling-link {
   display: flex;
+  width: 100%;
+  text-align: left;
   align-items: center;
   gap: var(--space-3);
   min-height: var(--touch);

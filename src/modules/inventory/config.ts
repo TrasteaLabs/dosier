@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react'
 import type { Db } from '../../core/db/types'
 import type { AttachmentKind } from '../../core/ui/AttachmentsSection'
 
@@ -19,6 +20,8 @@ export interface InventoryModuleConfig {
     path(id: string): string
   }
   attachmentKinds?: AttachmentKind[]
+  /** Lo que el módulo sabe de dónde está una cosa y la ficha no (Casa, su sitio en el plano). */
+  Whereabouts?: ComponentType<{ itemId: string }>
   /** Pantalla a la que volver tras borrar una cosa. */
   homePath: string
 }

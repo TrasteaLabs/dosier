@@ -26,6 +26,7 @@ import { RoomsSettingsScreen } from './RoomsSettingsScreen'
 import { DwellingScreen } from './DwellingScreen'
 import { HouseScreen } from './plan/HouseScreen'
 import { ImportScreen } from './plan/ImportScreen'
+import { ItemOnPlan } from './plan/ItemOnPlan'
 import { PlanScreen } from './plan/PlanScreen'
 import { loadPlan } from './plan/repo'
 import './home.css'
@@ -36,6 +37,7 @@ registerInventoryModule({
   useLocations: true,
   locationPath: (id) => `/hogar/estancia/${id}`,
   homePath: '/hogar',
+  Whereabouts: ItemOnPlan,
 })
 
 const WARRANTY_NOTICE_DAYS = 60

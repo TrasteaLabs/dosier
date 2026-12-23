@@ -11,7 +11,7 @@ Vas a escribir el plano de una casa en un fichero `dosier-plan`, para una app qu
 1. **No inventes medidas.** Lo que no sepas se marca, no se disimula. `measured` es solo para lo que la persona diga que ha tomado con un metro. Lo que leas en un plano, en una foto o en un vídeo es `estimated`. Lo que nadie ha visto es `assumed`.
 2. **Una medida de metro nunca cede.** Si no cuadra, cede primero el grosor del muro (entre 70 y 400 mm), y después las medidas estimadas o supuestas. Las de metro, nunca. Di qué has movido.
 3. **Los solapes son un aviso, no una meta.** No muevas ni encojas nada solo para que no se pisen. Si dos medidas de metro se contradicen, deja las dos y cuéntalo.
-4. **Solo el plano.** Estancias, puertas, ventanas y medidas. No escribas personas, objetos, marcas ni nada que se vea en las paredes, ni en el fichero ni en tus notas.
+4. **Solo el plano.** Estancias, puertas, ventanas, medidas y, si la persona los pide, los muebles grandes de la tabla de `formato.md`. No escribas personas, objetos sueltos, marcas, papeles ni nada que se vea en las paredes, ni en el fichero ni en tus notas.
 5. **Vigila el espejo.** Antes de dar por bueno el plano, colócate de pie en cada estancia mirando una pared concreta y comprueba qué queda a tu izquierda y qué a tu derecha. Con fotos o vídeo, hazlo pared a pared contra una imagen. Con solo medidas, cuéntaselo a la persona en una frase para que lo confirme («en el taller, mirando a la calle, el lavadero te queda a la izquierda»).
 6. **Pregunta poco y junto.** Si falta algo que cambia el plano, haz una sola tanda de preguntas cortas. Lo que no cambie el plano se marca y se sigue. Si no hay respuesta, elige lo más probable, márcalo `assumed` y dilo al terminar.
 
@@ -46,6 +46,17 @@ Un vídeo da bien la distribución y da mal las medidas. No prometas otra cosa.
 6. Lo que queda tapado (el fondo de un armario, el alféizar detrás de una cortina) va como `assumed`.
 7. Monta el plano al final, con las notas delante y no de memoria.
 
+## Los muebles
+
+Solo si la persona los pide. Se hacen al final, con las paredes ya comprobadas, porque un mueble bien puesto en una estancia en espejo está mal.
+
+1. Pon los que se ven enteros o casi, y solo de los tipos de la tabla de `formato.md`. Una mesa, sí. Lo que hay encima, no.
+2. Coloca cada uno por lo que tiene al lado, que es la pared en la que apoya la espalda, la esquina, la puerta o la ventana más cercana. Después haz la cuenta del centro. Un sofá de 900 de fondo pegado a la pared de arriba tiene su centro en `y: 450`.
+3. `rotation` es el lado de la espalda, no hacia dónde mira. Con la espalda a la izquierda, 270.
+4. El ancho y el fondo que saques de un vídeo o de una foto son `estimated`. Con lo que no se vea bien, lo de la tabla y `assumed`. `measured`, solo si la persona dice que lo ha medido.
+5. Comprueba que cada uno cabe en su tramo y que no tapa una puerta. Si no cabe, revisa primero el mueble y no la pared.
+6. Los nombres, los corrientes, como «Mesa de estudio». Nada que diga de quién es.
+
 ## Si cada planta te llega de una forma
 
 1. Haz cada una con su apartado y usa en todas el mismo grosor de muro, el de la planta que mejor lo enseñe.
@@ -56,5 +67,5 @@ Un vídeo da bien la distribución y da mal las medidas. No prometas otra cosa.
 
 1. Escribe el fichero entero y nada más que el JSON dentro.
 2. Si tienes el repositorio de Dosier, comprueba el fichero con `npm run plano -- mi-plano.json` y corrige hasta que diga «Vale». Si no lo tienes, repásalo contra las tablas de `formato.md`.
-3. Repasa la lista de estancias de la persona. Que no falte ninguna y que ninguna puerta esté apuntada dos veces.
+3. Repasa la lista de estancias de la persona. Que no falte ninguna y que ninguna puerta esté apuntada dos veces. Si hay muebles, que ninguno se salga.
 4. Dile a la persona, en pocas líneas, qué medidas son suyas, cuáles has estimado y con qué referencia, qué no cuadraba y qué tres medidas convendría tomar primero con el metro.

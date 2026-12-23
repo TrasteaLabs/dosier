@@ -4,7 +4,7 @@ import { clashesOf, issuesOf, overlapOf } from './issues'
 import { floor, opening, SAMPLE, shape } from './samples'
 import { SIDES, type PlacedShape, type Plan, type Side } from './types'
 
-const plan = (shapes: Plan['shapes'], openings: Plan['openings'] = [], floors = [floor('f0')]): Plan => ({ floors, shapes, openings })
+const plan = (shapes: Plan['shapes'], openings: Plan['openings'] = [], floors = [floor('f0')]): Plan => ({ floors, shapes, openings, things: [] })
 const at = (p: Plan, id: string) => {
   const s = p.shapes.find((x) => x.id === id)!
   return [s.x, s.y, s.width, s.depth]
@@ -268,7 +268,7 @@ describe('superficie y avisos', () => {
 })
 
 describe('Colocar con toques', () => {
-  const plan = { floors: [floor('f')], shapes: [shape('A', 'f', [0, 0, 4000, 3000]), shape('B', 'f', [null, null, 2000, 1000], { widthSource: 'measured' })], openings: [opening('o', 'B', 'top', 200)] }
+  const plan = { floors: [floor('f')], shapes: [shape('A', 'f', [0, 0, 4000, 3000]), shape('B', 'f', [null, null, 2000, 1000], { widthSource: 'measured' })], openings: [opening('o', 'B', 'top', 200)], things: [] }
   const at = (p: ReturnType<typeof placeShape>) => p.shapes[1]
 
   it('la pega a la vecina, con su muro y lo que se corra', () => {

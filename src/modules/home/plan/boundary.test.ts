@@ -35,7 +35,7 @@ describe('la frontera del 3D', () => {
 describe('la frontera del plano', () => {
   it('no nombra las tablas del inventario: solo la referencia de su esquema', () => {
     const hits = files('modules/home/plan').flatMap((f) => read(f).split('\n').filter((l) => /\binv_/.test(l)).map((l) => `${name(f)}: ${l.trim()}`))
-    expect(hits).toEqual(['modules/home/plan/schema.ts: location_id TEXT REFERENCES inv_locations (id),'])
+    expect(hits).toEqual(['location_id TEXT REFERENCES inv_locations (id),', 'item_id TEXT REFERENCES inv_items (id),'].map((l) => `modules/home/plan/schema.ts: ${l}`))
   })
   it('ni el núcleo ni el inventario importan nada de Casa', () => {
     const importsHome = /from\s+['"][^'"]*(modules\/home|\.\.\/home)[^'"]*['"]|import\(\s*['"][^'"]*(modules\/home|\.\.\/home)/

@@ -17,7 +17,7 @@ import { countSources, FILE_LIMITS, readPlanFile, withoutMeasured, type FileRoom
 import { PlanStage } from './PlanStage'
 import { importPlan, undoImport } from './repo'
 import { ScaleSheet } from './ScaleSheet'
-import type { Plan } from './types'
+import { isPut, type Plan } from './types'
 import { usePlan, type PlanData } from './usePlan'
 import { namer, roomIconOf, roomLine } from './view'
 
@@ -137,7 +137,7 @@ function PasteSheet(props: { open: boolean; onClose: () => void; onText: (text: 
 
 /** Cómo queda antes de aceptarlo: el dibujo, de dónde salen las medidas, los avisos y qué habitación es cada estancia. */
 function Preview({ data, loaded, onOther }: { data: PlanData; loaded: Loaded; onOther: () => void }) {
-  const { locations } = data
+  const { locations, looks } = data
   const navigate = useNavigate()
   const snackbar = useSnackbar()
   const [plan, setPlan] = useState(loaded.plan)
@@ -158,10 +158,13 @@ function Preview({ data, loaded, onOther }: { data: PlanData; loaded: Loaded; on
   const { plan: matched, newRooms } = applyMatch(trusted, loaded.rooms, choices)
   const nameOf = useMemo(() => namer(locations), [locations])
   const count = countSources(trusted)
-  const hadMeasured = !scaled && countSources(loaded.plan).measured > 0
-  const issues = issuesOf(matched, nameOf)
+  const hadMeasured = !scaled && (countSources(loaded.plan).measured > 0 || loaded.plan.things.some((t) => t.sizeSource === 'measured'))
+  const issues = issuesOf(matched, nameOf, looks.nameOf)
   const floor = plan.floors.find((f) => f.level === level)!
   const replaced = data.plan.floors.filter((f) => plan.floors.some((x) => x.level === f.level))
+  const leaving = new Set(data.plan.shapes.filter((s) => replaced.some((f) => f.id === s.floorId)).map((s) => s.id))
+  const hadThings = data.plan.things.some((t) => t.shapeId && leaving.has(t.shapeId))
+  const drawn = matched.things.filter(isPut).length
   const pending = loaded.rooms.filter((r) => choices.get(r.groupId) === null)
   const loose = loaded.rooms.filter((r) => r.kind === 'room' && choices.get(r.groupId) === ONLY_PLAN)
   const asked = loaded.rooms.find((r) => r.groupId === asking)
@@ -201,7 +204,7 @@ function Preview({ data, loaded, onOther }: { data: PlanData; loaded: Loaded; on
           </Chip>
         ))}
       </div>
-      <PlanStage plan={matched} floorId={floor.id} nameOf={nameOf} label={`Cómo queda ${floor.name}`} zoomable />
+      <PlanStage plan={matched} floorId={floor.id} nameOf={nameOf} label={`Cómo queda ${floor.name}`} looks={looks} zoomable />
       {!placedOn(matched.shapes, floor.id).length && <p className="section-note">Aquí no viene nada colocado: lo juntas tú después.</p>}
       <div className="plan-actions">
         <Button variant="tonal" icon="flip" onClick={() => setPlan(flipPlan)}>
@@ -224,6 +227,7 @@ function Preview({ data, loaded, onOther }: { data: PlanData; loaded: Loaded; on
         <ListItem headline="Con metro" trailing={count.measured} />
         <ListItem headline="A ojo o de un plano" trailing={count.estimated} />
         <ListItem headline="De costumbre, sin mirar" trailing={count.assumed} />
+        {drawn > 0 && <ListItem headline="Muebles y cosas" supporting="Aparte de esas medidas" trailing={drawn} />}
       </ListGroup>
       {hadMeasured && (
         <div className="form plan-note">
@@ -297,6 +301,7 @@ function Preview({ data, loaded, onOther }: { data: PlanData; loaded: Loaded; on
         {replaced.length
           ? `Sustituye a ${replaced.map((f) => f.name.toLowerCase()).join(' y ')}. Lo que hay ahora se puede recuperar desde las opciones del plano, hasta que traigas otro.`
           : 'No sustituye a nada de lo que ya tienes.'}
+        {hadThings && ' Los muebles que hayas puesto ahí se quedan con el de ahora. Tus cosas guardadas que no vengan en el fichero pasan a su habitación o a «Por colocar».'}
       </p>
       <div className="plan-choose">
         <Button disabled={save.isPending} onClick={() => void bring().catch(() => {})}>

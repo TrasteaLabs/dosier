@@ -35,8 +35,42 @@
 }
 .plan-stage__tools {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   border-top: var(--hairline) solid var(--line);
+}
+
+/* Lo elegido, pegado al dibujo: se arrastra con ello a la vista. */
+.plan-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-top: var(--hairline) solid var(--line);
+}
+.plan-panel:focus {
+  outline: none;
+}
+.plan-panel__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.plan-panel__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--ink-2);
+  font: var(--type-body-s);
+  overflow-wrap: anywhere;
+}
+.plan-panel__text strong {
+  color: var(--ink);
+  font: var(--type-title-s);
+}
+.plan-search {
+  margin-top: var(--space-3);
 }
 
 /* La planta de abajo, en gris: a la izquierda de los botones de acercar. */
@@ -96,6 +130,70 @@
   vector-effect: non-scaling-stroke;
 }
 
+/* Los muebles: de línea, a su medida. Las cosas sin medida, un punto con su icono que mide lo mismo de cerca y de lejos. */
+.plan-thing {
+  fill: none;
+  stroke: var(--plan-thing-line);
+  stroke-width: var(--plan-thing-stroke);
+  stroke-linecap: round;
+}
+.plan-thing > * {
+  vector-effect: non-scaling-stroke;
+}
+.plan-thing__body {
+  fill: var(--plan-thing);
+}
+.plan-thing--rug > .plan-thing__body {
+  fill: none;
+}
+.plan-thing--picked > .plan-thing__body {
+  fill: var(--plan-thing-picked);
+}
+.plan-thing__ring {
+  stroke: var(--action);
+  stroke-width: var(--plan-picked-stroke);
+}
+.plan-thing-name {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  color: var(--plan-ink);
+  font: var(--type-label-s);
+  white-space: nowrap;
+}
+/* Encima de los trazos, el nombre lleva su fondo. */
+.plan-thing-name > span {
+  padding: 0 var(--space-1);
+  border-radius: var(--r-mark);
+  background: var(--plan-thing);
+}
+.plan-thing-name.is-picked > span {
+  background: var(--plan-thing-picked);
+}
+.plan-mark {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: var(--plan-mark);
+  height: var(--plan-mark);
+  margin: calc(var(--plan-mark) / -2) 0 0 calc(var(--plan-mark) / -2);
+  border: var(--plan-stroke) solid var(--plan-room);
+  border-radius: var(--r-full);
+  background: var(--action);
+  color: var(--on-action);
+}
+.plan-mark.is-picked {
+  outline: var(--plan-picked-stroke) solid var(--action);
+  outline-offset: var(--focus-gap);
+}
+/* Lo que se arrastra: el dedo es suyo desde que toca, sin desplazar la página. */
+.plan-grip {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  touch-action: none;
+  cursor: grab;
+}
+
 .plan-label {
   position: absolute;
   display: flex;
@@ -108,6 +206,17 @@
 }
 .plan-label__name {
   font: var(--type-label-m);
+}
+/* Si no hay sitio libre de muebles, el nombre lleva el fondo de su estancia. */
+.plan-label--over > span:not(.plan-number) {
+  padding: 0 var(--space-1);
+  background: var(--plan-room);
+}
+.plan-label--over.plan-label--outdoor > span:not(.plan-number) {
+  background: var(--plan-outdoor);
+}
+.plan-label--over.plan-label--picked > span:not(.plan-number) {
+  background: var(--plan-picked);
 }
 /* Sobre los peldaños, el nombre lleva su fondo. */
 .plan-label--stairs > span:not(.plan-number) {

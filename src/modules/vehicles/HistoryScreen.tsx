@@ -60,6 +60,12 @@ export function HistoryScreen() {
   if (insurance.length) filters.push({ value: 'insurance', label: 'Seguro', icon: INSURANCE_ICON })
   const years = historyYears(type ? events.filter((e) => e.type === type) : events, !type || type === 'insurance' ? insurance : [])
 
+  /** Con un filtro que no lo enseñaría, lo recién apuntado se ve quitándolo. */
+  function onSaved(_: string, saved: EventType) {
+    if (type && type !== saved) setType(null)
+    snackbar('Apuntado')
+  }
+
   // Aquí no flota: las filas llevan el coste a la derecha y lo taparía.
   const addButton = (
     <Button variant="filled" icon="edit_note" onClick={() => setAdding(true)}>
@@ -132,7 +138,7 @@ export function HistoryScreen() {
           </>
         )}
       </Page>
-      <EventSheet open={adding} onClose={() => setAdding(false)} vehicle={vehicle} initialType={type && type !== 'insurance' ? type : undefined} places={data.places} onSaved={() => snackbar('Apuntado')} />
+      <EventSheet open={adding} onClose={() => setAdding(false)} vehicle={vehicle} initialType={type && type !== 'insurance' ? type : undefined} places={data.places} onSaved={onSaved} />
     </>
   )
 }

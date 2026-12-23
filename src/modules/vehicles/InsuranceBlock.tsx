@@ -15,6 +15,9 @@ import { KeyDate } from './VehiclesScreen'
 
 /** `/vehiculos/<id>#seguro` abre la ficha en este bloque. */
 export const INSURANCE_ANCHOR = 'seguro'
+/** Lo que se espera a que la ficha termine de colocarse, y lo que lo corta antes. */
+const SETTLE_MS = 3_000
+const TOUCHED = ['pointerdown', 'wheel', 'keydown'] as const
 
 const PaperRow = ({ paper }: { paper: LinkTarget }) => (
   <ListItem to={paper.to} leading={<PaperThumb file={paper.thumb} icon={paper.icon} tone="primary" />} headline={paper.title} supporting={paper.subtitle} chevron />
@@ -47,7 +50,21 @@ export function InsuranceBlock({
   // Al volver atrás no se mueve: la ficha recuerda dónde estaba.
   const goTo = useNavigationType() !== 'POP' && linked
   useEffect(() => {
-    if (goTo) section.current?.scrollIntoView?.({ block: 'start' })
+    if (!goTo) return
+    const align = () => section.current?.scrollIntoView?.({ block: 'start' })
+    align()
+    if (typeof ResizeObserver === 'undefined') return
+    // La foto de arriba llega después y empuja el bloque: se vuelve a colocar, salvo que ya se haya tocado la pantalla.
+    const observer = new ResizeObserver(align)
+    const stop = () => {
+      observer.disconnect()
+      clearTimeout(timer)
+      for (const e of TOUCHED) window.removeEventListener(e, stop, true)
+    }
+    const timer = setTimeout(stop, SETTLE_MS)
+    for (const e of TOUCHED) window.addEventListener(e, stop, true)
+    observer.observe(document.body)
+    return stop
   }, [goTo])
   const [current, ...old] = terms
   if (!current) return null

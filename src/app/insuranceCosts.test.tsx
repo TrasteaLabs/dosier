@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** El seguro en el historial (encargo 007, arreglo 1): su fila, su filtro y el paso a su bloque de la ficha. */
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -99,4 +99,12 @@ it('el filtro «Seguro» deja solo el seguro, y otro lo quita', async () => {
   expect(await rows()).toEqual([expect.stringContaining('Seguro')])
   click(screen.getByRole('button', { name: 'Revisión' }))
   expect(await rows()).toEqual([expect.stringContaining('Revisión')])
+  // Lo que se apunta con el filtro «Seguro» puesto se ve al guardarlo.
+  click(screen.getByRole('button', { name: 'Seguro' }))
+  click(screen.getByRole('button', { name: 'Apuntar' }))
+  const sheet = within(await screen.findByRole('dialog'))
+  click(await sheet.findByText('Batería'))
+  click(await sheet.findByText('Guardar'))
+  await screen.findByText('Apuntado')
+  await waitFor(async () => expect(await rows()).toHaveLength(3))
 })

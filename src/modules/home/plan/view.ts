@@ -2,12 +2,14 @@ import type { IconName } from '../../../core/ui/symbols/Icon'
 import { iconFor } from '../../../core/ui/icons'
 import type { Location } from '../../inventory/repo'
 import { innerArea } from './geometry'
-import type { Plan, Shape } from './types'
+import type { Plan, Shape, Side } from './types'
 import { area, marked, spoken } from './units'
 
 /** Cómo se llama y se cuenta cada estancia en las pantallas del plano. */
 
 export type NameOf = (s: Pick<Shape, 'locationId' | 'label' | 'kind'>) => string
+
+export const SIDE_NAME: Record<Side, string> = { top: 'Arriba', right: 'Derecha', bottom: 'Abajo', left: 'Izquierda' }
 
 export const ORPHAN = 'Sin habitación'
 

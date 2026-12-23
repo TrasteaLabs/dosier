@@ -138,10 +138,105 @@
   align-items: center;
   gap: var(--space-2);
 }
-.plan-area {
+.plan-note {
   margin-top: var(--space-3);
 }
-.plan-area strong {
+
+/* ═════════ Las hojas ═════════ */
+
+.meter-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.meter-field > .field {
+  width: 100%;
+}
+/* Ancho y fondo, juntos; con la letra muy grande, uno debajo de otro. */
+.plan-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5em), 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+.plan-error {
+  color: var(--danger);
+  font: var(--type-body-s);
+}
+.plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Los cuatro lados de la vecina, en su sitio, con lo que ya hay en cada uno. */
+.plan-sides {
+  display: grid;
+  grid-template: 'l t r' auto 'l c r' auto 'l b r' auto / 1fr 1.2fr 1fr;
+  gap: var(--space-2);
+}
+.plan-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--touch);
+  padding: var(--space-2);
+  border: var(--hairline) solid var(--glass-edge);
+  border-radius: var(--r-md);
+  background: var(--ctl-fill);
+  color: var(--ink-2);
+  font: var(--type-body-s);
+  overflow-wrap: anywhere;
+}
+.plan-side strong {
+  font: var(--type-label-l);
   color: var(--ink);
-  font-variant-numeric: tabular-nums;
+}
+.plan-side--picked,
+.plan-side--picked strong {
+  background: var(--action);
+  color: var(--on-action);
+}
+.plan-side--top {
+  grid-area: t;
+}
+.plan-side--right {
+  grid-area: r;
+}
+.plan-side--bottom {
+  grid-area: b;
+}
+.plan-side--left {
+  grid-area: l;
+}
+.plan-sides__center {
+  grid-area: c;
+  align-self: center;
+  text-align: center;
+  color: var(--ink-2);
+  font: var(--type-label-m);
+  overflow-wrap: anywhere;
+}
+
+.plan-arrows {
+  display: grid;
+  grid-template: '. t .' auto 'l . r' auto '. b .' auto / var(--touch) var(--touch) var(--touch);
+  gap: var(--space-1);
+  justify-content: center;
+}
+.plan-arrows__top {
+  grid-area: t;
+}
+.plan-arrows__left {
+  grid-area: l;
+}
+.plan-arrows__right {
+  grid-area: r;
+}
+.plan-arrows__bottom {
+  grid-area: b;
 }

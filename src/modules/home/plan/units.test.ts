@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { area, marked, metersInput, parseCentimeters, parseMeters } from './units'
+import { area, marked, metersInput, parseCentimeters, parseMeters, readMeters } from './units'
 
 const mm = (t: string) => {
   const p = parseMeters(t)
@@ -26,4 +26,13 @@ it('cada marca se distingue sin color, y lo que se edita no se redondea', () => 
   expect([metersInput(3425), metersInput(3420)]).toEqual(['3,425', '3,42'])
   expect(mm(metersInput(3425))).toBe(3425)
   expect(area(9_640_000)).toBe('9,6 m²')
+})
+
+it('lo que no vale en un campo dice por qué', () => {
+  const room = { min: 100, max: 100_000 }
+  expect(readMeters('3,42', room)).toEqual({ mm: 3420 })
+  expect(readMeters('342', room)).toEqual({ error: 'Si son 3,42 m, toca la propuesta de abajo' })
+  expect(readMeters('', room)).toEqual({ error: 'Escribe cuánto mide' })
+  expect(readMeters('tres', room)).toEqual({ error: 'Escribe los metros, por ejemplo 3,42' })
+  expect(readMeters('0,05', room)).toEqual({ error: 'Tiene que estar entre 0,10 y 100,00 m' })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adjustScale, canAdjustScale, flipPlan, floorOffsets, innerArea, joinTo, moveShape, resizeShape, rotatePlan, rotateShape, underOf } from './geometry'
+import { adjustScale, canAdjustScale, flipPlan, floorOffsets, innerArea, joinTo, moveShape, placeShape, resizeShape, rotatePlan, rotateShape, underOf, usualWall } from './geometry'
 import { issuesOf, overlapOf } from './issues'
 import { floor, opening, SAMPLE, shape } from './samples'
 import { SIDES, type PlacedShape, type Plan, type Side } from './types'
@@ -175,5 +175,32 @@ describe('superficie y avisos', () => {
   it('mover corre solo esa estancia', () => {
     expect(at(moveShape(SAMPLE, 'Aseo', 10, -100), 'Aseo')).toEqual([2110, 3000, 1700, 1500])
     expect(moveShape(SAMPLE, 'Vestidor', 10, 0).shapes.at(-1)).toEqual(SAMPLE.shapes.at(-1))
+  })
+})
+
+describe('Colocar con toques', () => {
+  const plan = { floors: [floor('f')], shapes: [shape('A', 'f', [0, 0, 4000, 3000]), shape('B', 'f', [null, null, 2000, 1000], { widthSource: 'measured' })], openings: [opening('o', 'B', 'top', 200)] }
+  const at = (p: ReturnType<typeof placeShape>) => p.shapes[1]
+
+  it('la pega a la vecina, con su muro y lo que se corra', () => {
+    expect(at(placeShape(plan, 'B', { neighborId: 'A', side: 'right', align: 'end' }))).toMatchObject({ x: 4100, y: 2000, positionSource: 'estimated' })
+    expect(at(placeShape(plan, 'B', { neighborId: 'A', side: 'bottom', align: 'start', wall: 0, shift: 300 }))).toMatchObject({ x: 300, y: 3000 })
+  })
+
+  it('girada, cambia ancho por fondo con sus marcas y se lleva sus huecos', () => {
+    const p = placeShape(plan, 'B', { neighborId: 'A', side: 'right', align: 'start', turned: true })
+    expect(at(p)).toMatchObject({ x: 4100, y: 0, width: 1000, depth: 2000, depthSource: 'measured', widthSource: 'estimated' })
+    expect(p.openings[0]).toMatchObject({ side: 'right', offset: 200 })
+  })
+
+  it('sin vecina colocada no hace nada', () => {
+    expect(placeShape(plan, 'A', { neighborId: 'B', side: 'right', align: 'start' })).toBe(plan)
+    expect(placeShape(plan, 'A', { neighborId: 'A', side: 'right', align: 'start' })).toBe(plan)
+  })
+
+  it('entre dos tramos de la misma estancia no hay muro', () => {
+    const [a, b] = plan.shapes
+    expect(usualWall(a, b)).toBe(100)
+    expect(usualWall(a, { ...b, groupId: a.groupId })).toBe(0)
   })
 })

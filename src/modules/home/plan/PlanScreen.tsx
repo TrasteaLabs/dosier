@@ -1,12 +1,22 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { countLabel } from '../../../core/format'
-import { Chip, EmptyState, ListGroup, ListItem, SectionHeader, SkeletonRows } from '../../../core/ui/components'
+import { useDbMutation } from '../../../core/services'
+import { Button, Chip, EmptyState, Fab, IconButton, ListGroup, ListItem, SectionHeader, SkeletonRows } from '../../../core/ui/components'
+import { ChoiceSheet } from '../../../core/ui/editSheets'
 import { Icon } from '../../../core/ui/symbols/Icon'
 import { Page, TopAppBar } from '../../../core/ui/TopAppBar'
 import { floorBelow, placedOn, roomsOf } from './geometry'
+import { FloorSheet } from './FloorSheet'
+import { MeasureSheet } from './MeasureSheet'
+import { MoveSheet } from './MoveSheet'
+import { PlaceSheet } from './PlaceSheet'
 import { PlanStage } from './PlanStage'
-import { isPlaced, type Shape } from './types'
+import { usePlanChange } from './planChange'
+import { createFloor, levelName } from './repo'
+import { RoomSheet } from './RoomSheet'
+import { isPlaced, roomKey, type Shape } from './types'
+import { marked } from './units'
 import { usePlan, type PlanData } from './usePlan'
 import { floorArea, loadPlanPrefs, roomIconOf, roomLine, roomSpoken, savePlanPrefs, type PlanPrefs } from './view'
 
@@ -27,6 +37,8 @@ export function PlanScreen() {
   )
 }
 
+type SheetKind = 'measure' | 'piece' | 'place' | 'move' | 'room' | 'floor' | 'newFloor'
+
 export function PlanBody({ data }: { data: PlanData }) {
   const { plan, locations, counts, nameOf } = data
   const [params] = useSearchParams()
@@ -44,49 +56,69 @@ export function PlanBody({ data }: { data: PlanData }) {
   }
   const [picked, setPicked] = useState<string | null>(() => plan.shapes.find((s) => wanted && s.locationId === wanted)?.id ?? null)
   const [numbers, setNumbers] = useState<Map<string, number>>(new Map())
+  /** Una hoja cada vez. Lo elegido (`picked`) se queda al cerrarla, y así sale con su contenido. */
+  const [sheet, setSheet] = useState<SheetKind | null>(null)
+  const show = (kind: SheetKind, shapeId?: string) => {
+    if (shapeId) setPicked(shapeId)
+    setSheet(kind)
+  }
+  const closeOf = (kind: SheetKind, next: SheetKind | null = null) => () => setSheet((s) => (s === kind ? next : s))
+
+  const change = usePlanChange()
+  const addFloor = useDbMutation(({ db }, level: number) => createFloor(db, { name: '', level }))
 
   const floor = plan.floors.find((f) => f.level === prefs.level) ?? plan.floors[0]
   const rooms = useMemo(() => (floor ? roomsOf(plan.shapes, floor.id) : []), [plan, floor])
 
+  const measuring = (
+    <MeasureSheet
+      open={sheet === 'measure' || sheet === 'piece'}
+      onClose={() => setSheet((s) => (s === 'measure' || s === 'piece' ? null : s))}
+      data={data}
+      floorId={floor?.id ?? null}
+      pieceOf={sheet === 'piece' ? plan.shapes.find((s) => s.id === picked) : null}
+      onPlace={(id) => show('place', id)}
+    />
+  )
+
   if (!floor)
     return (
-      <Page withFab>
-        <EmptyState icon="square_foot" title="Aquí irá el plano de tu casa">
+      <Page>
+        <EmptyState
+          icon="square_foot"
+          title="Aquí irá el plano de tu casa"
+          action={
+            <Button icon="straighten" onClick={() => show('measure')}>
+              Medir la primera estancia
+            </Button>
+          }
+        >
           Mide el ancho y el fondo de cada estancia y ve juntándolas.
         </EmptyState>
+        {measuring}
       </Page>
     )
 
   const under = floorBelow(plan.floors, floor)
   const hasBelow = !!under && placedOn(plan.shapes, under.id).length > 0
   const placed = rooms.filter((r) => r.shapes.some(isPlaced))
-  const row = ({ key, shapes }: { key: string; shapes: Shape[] }) => {
-    const n = shapes.map((s) => numbers.get(s.id)).find((x) => x)
-    const things = counts.get(shapes[0].locationId) ?? 0
-    return (
-      <ListItem
-        key={key}
-        leading={roomIconOf(shapes[0], locations)}
-        headline={
-          <span className="plan-row__name">
-            {n && (
-              <span className="plan-number" aria-hidden>
-                {n}
-              </span>
-            )}
-            {nameOf(shapes[0])}
-          </span>
-        }
-        supporting={
-          <>
-            <span aria-hidden>{roomLine(shapes)}</span>
-            <span className="sr-only">{roomSpoken(shapes)}</span>
-            {shapes[0].locationId && things > 0 && ` · ${countLabel(things, 'cosa', 'cosas')}`}
-          </>
-        }
-        onClick={() => setPicked(shapes[0].id)}
-      />
-    )
+  const loose = rooms.flatMap((r) => r.shapes.filter((s) => !isPlaced(s)))
+  const levels = plan.floors.map((f) => f.level)
+  const [up, down] = [Math.max(...levels) + 1, Math.min(...levels) - 1]
+
+  const nameWithPiece = (s: Shape) => (placed.some((r) => r.key === roomKey(s)) ? `${nameOf(s)}, otro tramo` : nameOf(s))
+  const measuresOf = (shapes: Shape[]) => (
+    <>
+      <span aria-hidden>{roomLine(shapes)}</span>
+      <span className="sr-only">{roomSpoken(shapes)}</span>
+    </>
+  )
+
+  /** Sin nada colocado en la planta no hay a qué pegarla: es la primera. */
+  function place(s: Shape) {
+    if (placed.length) return show('place', s.id)
+    setSheet(null)
+    void change((p) => ({ ...p, shapes: p.shapes.map((x) => (x.id === s.id ? { ...x, x: 0, y: 0 } : x)) }), `${nameOf(s)}, en su sitio`).catch(() => {})
   }
 
   return (
@@ -97,6 +129,9 @@ export function PlanBody({ data }: { data: PlanData }) {
             {f.name}
           </Chip>
         ))}
+        <Chip icon="add" onClick={() => show('newFloor')}>
+          Nueva planta
+        </Chip>
       </div>
       <PlanStage
         plan={plan}
@@ -114,14 +149,105 @@ export function PlanBody({ data }: { data: PlanData }) {
             </button>
           )
         }
-        onPick={setPicked}
+        onPick={(id) => show('room', id)}
         onNumbers={setNumbers}
       />
-      <SectionHeader>Estancias</SectionHeader>
-      <ListGroup label="Estancias">{rooms.map(row)}</ListGroup>
-      <p className="section-note plan-area">
-        Superficie interior de {floor.name.toLowerCase()}: <strong>{floorArea(plan, floor.id)}</strong>. Cuenta el suelo de cada estancia, sin muros, escaleras ni exteriores, así que no coincide con la de la escritura.
-      </p>
+      {!rooms.length && (
+        <EmptyState icon="square_foot" title={`Nada en ${floor.name.toLowerCase()} todavía`}>
+          Empieza por la escalera, que es lo que la une con la otra planta.
+        </EmptyState>
+      )}
+      {loose.length > 0 && (
+        <>
+          <SectionHeader>Por colocar</SectionHeader>
+          <ListGroup label="Por colocar">
+            {loose.map((s) => (
+              <ListItem
+                key={s.id}
+                leading={roomIconOf(s, locations)}
+                leadingTone="primary"
+                headline={nameWithPiece(s)}
+                supporting={measuresOf([s])}
+                trailing="Colocar"
+                onClick={() => place(s)}
+                action={<IconButton icon="more_horiz" label={`Opciones de ${nameWithPiece(s)}`} onClick={() => show('room', s.id)} />}
+              />
+            ))}
+          </ListGroup>
+        </>
+      )}
+      {placed.length > 0 && (
+        <>
+          <SectionHeader>Estancias</SectionHeader>
+          <ListGroup label="Estancias">
+            {placed.map(({ key, shapes }) => {
+              const n = shapes.map((s) => numbers.get(s.id)).find((x) => x)
+              const things = counts.get(shapes[0].locationId) ?? 0
+              return (
+                <ListItem
+                  key={key}
+                  leading={roomIconOf(shapes[0], locations)}
+                  headline={
+                    <span className="plan-row__name">
+                      {n && (
+                        <span className="plan-number" aria-hidden>
+                          {n}
+                        </span>
+                      )}
+                      {nameOf(shapes[0])}
+                    </span>
+                  }
+                  supporting={
+                    <>
+                      {measuresOf(shapes)}
+                      {shapes[0].locationId && things > 0 && ` · ${countLabel(things, 'cosa', 'cosas')}`}
+                    </>
+                  }
+                  onClick={() => show('room', shapes.find(isPlaced)!.id)}
+                />
+              )
+            })}
+          </ListGroup>
+        </>
+      )}
+      <SectionHeader>La planta</SectionHeader>
+      <ListGroup label="La planta">
+        <ListItem leading="layers" headline={floor.name} supporting={`Techo a ${marked(floor.height, floor.heightSource)} m · Superficie interior ${floorArea(plan, floor.id)}`} onClick={() => show('floor')} />
+      </ListGroup>
+      <p className="section-note plan-note">La superficie interior es el suelo de cada estancia, sin muros, escaleras ni exteriores, así que no coincide con la de la escritura.</p>
+
+      {measuring}
+      <PlaceSheet open={sheet === 'place'} onClose={closeOf('place')} data={data} shapeId={picked} />
+      <MoveSheet open={sheet === 'move'} onClose={closeOf('move')} data={data} shapeId={picked} />
+      <RoomSheet
+        open={sheet === 'room'}
+        onClose={closeOf('room')}
+        data={data}
+        shapeId={picked}
+        onPick={setPicked}
+        onPlace={(id) => place(plan.shapes.find((s) => s.id === id)!)}
+        onMove={(id) => show('move', id)}
+        onPiece={(id) => show('piece', id)}
+      />
+      <FloorSheet open={sheet === 'floor'} onClose={closeOf('floor')} floor={floor} />
+      <ChoiceSheet
+        open={sheet === 'newFloor'}
+        onClose={closeOf('newFloor')}
+        title="Nueva planta"
+        choices={[
+          { value: String(up), label: levelName(up), supporting: 'Encima de las demás', icon: 'arrow_upward' },
+          { value: String(down), label: levelName(down), supporting: 'Debajo de las demás', icon: 'arrow_downward' },
+        ]}
+        current={null}
+        onPick={async (v) => {
+          const level = Number(v)
+          await addFloor.mutateAsync(level).then(
+            () => setPrefs({ level }),
+            () => {},
+          )
+        }}
+      />
+      <Fab icon="add" label="Añadir estancia" onClick={() => show('measure')} />
     </Page>
   )
 }

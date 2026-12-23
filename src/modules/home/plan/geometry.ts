@@ -57,6 +57,30 @@ export function joinTo(
   }
 }
 
+export interface Placement {
+  neighborId: string
+  side: Side
+  align: Align
+  /** Girada un cuarto de vuelta, con sus huecos. */
+  turned?: boolean
+  wall?: number
+  shift?: number
+}
+
+/** Pega un tramo a otro ya colocado. No empuja nada: si pisa algo, es un aviso. */
+export function placeShape(plan: Plan, shapeId: string, p: Placement): Plan {
+  const neighbor = plan.shapes.find((s) => s.id === p.neighborId)
+  if (!neighbor || !isPlaced(neighbor) || neighbor.id === shapeId) return plan
+  const from = p.turned ? rotateShape(plan, shapeId) : plan
+  return {
+    ...from,
+    shapes: from.shapes.map((s) => (s.id === shapeId ? { ...s, ...joinTo(neighbor, p.side, p.align, s, { wall: p.wall, shift: p.shift }), positionSource: 'estimated' } : s)),
+  }
+}
+
+/** El muro con el que se junta: el de costumbre, o ninguno entre dos tramos de la misma estancia. */
+export const usualWall = (a: Shape, b: Shape) => (roomKey(a) === roomKey(b) ? 0 : USUAL.wall)
+
 /* ─────────── Corregir una medida ─────────── */
 
 /**

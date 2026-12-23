@@ -47,6 +47,16 @@ export function parseMeters(text: string): Parsed {
   return { kind: 'ok', mm: Math.round(value * 1000) }
 }
 
+/** Lo escrito en un campo de metros: su medida o qué decirle a quien lo escribió. */
+export function readMeters(text: string, { min, max }: { min: number; max: number }): { mm: number } | { error: string } {
+  const p = parseMeters(text)
+  if (p.kind === 'empty') return { error: 'Escribe cuánto mide' }
+  if (p.kind === 'bad') return { error: 'Escribe los metros, por ejemplo 3,42' }
+  if (p.kind === 'suggest') return { error: `Si son ${meters(p.mm)} m, toca la propuesta de abajo` }
+  if (p.mm < min || p.mm > max) return { error: `Tiene que estar entre ${meters(min)} y ${meters(max)} m` }
+  return { mm: p.mm }
+}
+
 /** Centímetros, con signo: «10», «-5», «7,5». null si no se entiende. */
 export function parseCentimeters(text: string): number | null {
   const t = text.trim().replace(/\s*cm$/i, '').replace('−', '-').replace(',', '.')

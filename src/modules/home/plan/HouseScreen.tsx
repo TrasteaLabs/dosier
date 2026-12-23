@@ -11,7 +11,7 @@ import type { CreateHouseView } from './stage3d'
 import { isPlaced, roomKey, type Shape, type Source } from './types'
 import { marked } from './units'
 import { usePlan, type PlanData } from './usePlan'
-import { dims, handToPlan, loadPlanPrefs, roomIconOf, roomLine, roomSpoken, savePlanPrefs, type PlanPrefs } from './view'
+import { handToPlan, loadPlanPrefs, roomDims, roomIconOf, roomLine, roomSpoken, savePlanPrefs, type PlanPrefs } from './view'
 
 const PLAN = '/hogar/plano'
 
@@ -56,7 +56,8 @@ export function HouseBody({ data, load }: { data: PlanData; load?: () => Promise
   const model = useMemo(() => (whole || only ? modelOf(plan, only) : null), [plan, whole, only])
   const names = useMemo(() => {
     const byId = new Map(plan.shapes.map((s) => [s.id, s]))
-    return new Map((model?.rooms ?? []).map((r) => [r.key, { name: nameOf(byId.get(r.spot.id)!), dims: dims(byId.get(r.spot.id)!) }]))
+    const dimsOf = (key: string) => roomDims(plan.shapes.filter((s) => roomKey(s) === key))
+    return new Map((model?.rooms ?? []).map((r) => [r.key, { name: nameOf(byId.get(r.spot.id)!), dims: dimsOf(r.key) }]))
   }, [plan, model, nameOf])
   const fail = useCallback(() => setFailed(true), [])
 

@@ -88,12 +88,11 @@ async function tap(x: number, y: number) {
   fireEvent.pointerUp(el, { pointerId: 1, ...p })
   fireEvent.click(el, p)
 }
-/** Como en Android: al soltar llega también el clic. */
+/** Como en Android: el dedo se levanta algo más allá del último movimiento, y al soltar llega también el clic. */
 async function drag(el: Element, from: [number, number], to: [number, number]) {
   const [a, b] = [await at(...from), await at(...to)]
   fireEvent.pointerDown(el, { pointerId: 1, ...a })
   fireEvent.pointerMove(el, { pointerId: 1, clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 })
-  fireEvent.pointerMove(el, { pointerId: 1, ...b })
   fireEvent.pointerUp(el, { pointerId: 1, ...b })
   fireEvent.click(el, b)
 }

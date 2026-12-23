@@ -6,8 +6,8 @@ import { labelSpot, labelStyle, sceneOf, shapeAt, thingAt, thingsOf, type PlanSc
 import { useTextMeasure } from './textMeasure'
 import { drawThing, type Mark } from './thingDrawing'
 import { dropThing, type Spot } from './thingGeometry'
-import { isPut, type Plan } from './types'
-import { dims, type NameOf, type ThingLook } from './view'
+import { isPut, roomKey, type Plan, type Shape } from './types'
+import { roomDims, type NameOf, type ThingLook } from './view'
 import './plan.css'
 
 /** Lo que tiembla un dedo al tocar. */
@@ -19,6 +19,8 @@ const LABEL_PAD = 4
 const REACH = { mark: 22, thing: 9 }
 /** Lo que atrae el imán, en px; y en mm, entre qué valores. */
 const MAGNET = { px: 10, min: 40, max: 150 }
+/** Lo que tapa una marca con su aro, en px. */
+const MARK_BOX = 36
 /** El asidero de lo elegido nunca es más pequeño que un dedo. */
 const GRIP = 44
 
@@ -103,7 +105,8 @@ export function PlanStage({
   const measure = useTextMeasure(stage, !!scene)
   const texts = useMemo(() => {
     const byId = new Map(plan.shapes.map((s) => [s.id, s]))
-    return new Map((scene?.labels ?? []).map((l) => [l.id, { name: nameOf(byId.get(l.id)!), dims: dims(byId.get(l.id)!) }]))
+    const dimsOf = (s: Shape) => roomDims(plan.shapes.filter((x) => roomKey(x) === roomKey(s)))
+    return new Map((scene?.labels ?? []).map((l) => [l.id, { name: nameOf(byId.get(l.id)!), dims: dimsOf(byId.get(l.id)!) }]))
   }, [scene, plan, nameOf])
 
   /** Qué etiqueta lleva cada estancia con el dibujo a esta escala. */
@@ -126,6 +129,7 @@ export function PlanStage({
   /** Px por milímetro, tal como se ve ahora. */
   const px = (fit.width * view.scale) / natural.width
   const held = things.find((t) => t.id === pickedThing)
+  const dragOf = (from: Point, by: Point) => ({ id: pickedThing!, to: { x: from.x + by.x / px, y: from.y + by.y / px }, snap: Math.min(MAGNET.max, Math.max(MAGNET.min, MAGNET.px / px)), plan })
   const gestures = useGestures(stage, view, setView, natural, !!zoomable, {
     onTap: (p) => {
       if (!scene) return
@@ -137,12 +141,14 @@ export function PlanStage({
       if (id) onPick?.(id)
     },
     grab: () => (held && onMoveThing ? { x: held.x, y: held.y } : null),
-    onDrag: (from, by) => setDrag({ id: held?.id ?? pickedThing!, to: { x: from.x + by.x / px, y: from.y + by.y / px }, snap: Math.min(MAGNET.max, Math.max(MAGNET.min, MAGNET.px / px)), plan }),
-    onDrop: () => {
-      if (!dragging) return
+    onDrag: (from, by) => setDrag(dragOf(from, by)),
+    onDrop: (from, by) => {
+      const last = dragOf(from, by)
+      const next = dropThing(plan, last.id, floorId, last.to, last.snap)
+      const t = next.things.find((x) => x.id === last.id)
       // Sin moverse de su sitio no hay nada que guardar. Si falla, vuelve a donde estaba.
-      const t = shownPlan.things.find((x) => x.id === dragging.id)
-      if (shownPlan === plan || !t || !isPut(t)) return setDrag(null)
+      if (next === plan || !t || !isPut(t)) return setDrag(null)
+      setDrag(last)
       void onMoveThing!(t.id, { shapeId: t.shapeId, x: t.x, y: t.y }).catch(() => setDrag(null))
     },
     onDragCancel: () => setDrag(null),
@@ -155,7 +161,9 @@ export function PlanStage({
   const shown = styles(view.scale)
   const pct = (n: number, of: number) => `${(n / of) * 100}%`
   const place = (r: { x: number; y: number; width: number; depth: number }) => ({ left: pct(r.x - frame.x, frame.width), top: pct(r.y - frame.y, frame.depth), width: pct(r.width, frame.width), height: pct(r.depth, frame.depth) })
-  const boxes = settled.map((t) => t.box)
+  // Una marca mide lo mismo de cerca que de lejos: a esta escala, esto.
+  const mark = MARK_BOX / px
+  const boxes = settled.map((t) => (t.width === null ? { x: t.x - mark / 2, y: t.y - mark / 2, width: mark, depth: mark } : t.box))
   /** El nombre de una estancia, apartado de los muebles si puede. */
   const spotOf = (l: PlanScene['labels'][number], style: string, t: { name: string; dims: string }) => {
     const text =
@@ -316,7 +324,8 @@ interface Gestures {
   grab: () => Point | null
   /** `by`, lo que se ha movido el dedo, en px. */
   onDrag: (from: Point, by: Point) => void
-  onDrop: () => void
+  /** Donde se levanta el dedo, que puede ir por delante del último movimiento. */
+  onDrop: (from: Point, by: Point) => void
   onDragCancel: () => void
 }
 
@@ -390,7 +399,9 @@ function useGestures(stage: React.RefObject<HTMLDivElement | null>, view: View, 
     },
     onPointerUp(e: React.PointerEvent) {
       fingers.current.delete(e.pointerId)
-      if (start.current.grabbed && start.current.moved) on.onDrop()
+      const { grabbed, moved, at: from } = start.current
+      const now = at(e)
+      if (grabbed && moved) on.onDrop(grabbed, { x: now.x - from.x, y: now.y - from.y })
       start.current.grabbed = null
     },
     // Con el clic y no al levantar el dedo: en Android el clic llega después, y cerraría la hoja recién abierta.

@@ -5,7 +5,7 @@ import type { Category, Item, Location } from '../../inventory/repo'
 import { innerArea } from './geometry'
 import { thingLabel } from './issues'
 import { kindOf } from './things'
-import type { Plan, PlanThing, Shape, Side } from './types'
+import { isPlaced, type PlacedShape, type Plan, type PlanThing, type Shape, type Side, type Source } from './types'
 import { area, marked, spoken } from './units'
 
 /** Cómo se llama y se cuenta cada estancia en las pantallas del plano. */
@@ -56,14 +56,52 @@ export function roomIconOf(s: Shape, locations: Location[]): IconName {
 /** «3,42 × ≈ 2,80» */
 export const dims = (s: Pick<Shape, 'width' | 'depth' | 'widthSource' | 'depthSource'>) => `${marked(s.width, s.widthSource)} × ${marked(s.depth, s.depthSource)}`
 
-/** «3,42 × ≈ 2,80 m · 9,6 m²», con sus dos tramos si es una L. */
-export const roomLine = (shapes: Shape[]) => `${shapes.map(dims).join(' + ')} m · ${area(shapes.reduce((n, s) => n + s.width * s.depth, 0))}`
+const surface = (shapes: Shape[]) => area(shapes.reduce((n, s) => n + s.width * s.depth, 0))
+
+/** El rótulo de una estancia en una planta: sus medidas, o su superficie si tiene varios tramos colocados. */
+export const roomDims = (shapes: Shape[]) => (shapes.filter(isPlaced).length > 1 ? surface(shapes) : dims(shapes.find(isPlaced) ?? shapes[0]))
+
+const WORST: Source[] = ['assumed', 'estimated', 'measured']
+const worst = (sources: Source[]) => WORST.find((w) => sources.includes(w))!
+
+/**
+ * Lo que mide de punta a punta una estancia de varios tramos, a lo ancho o a lo hondo. Si ningún tramo llega de un lado
+ * al otro sale de sumarlos, y entonces cuenta también dónde está cada uno: nunca es «con metro».
+ */
+function span(shapes: PlacedShape[], axis: 'x' | 'y') {
+  const size = axis === 'x' ? 'width' : 'depth'
+  const from = Math.min(...shapes.map((s) => s[axis]))
+  const mm = Math.max(...shapes.map((s) => s[axis] + s[size])) - from
+  const sizes = shapes.map((s) => s[`${size}Source`])
+  const whole = shapes.some((s) => s[axis] === from && s[size] === mm)
+  return { mm, source: worst(whole ? sizes : [...sizes, ...shapes.map((s) => s.positionSource), 'estimated']) }
+}
+
+/** null si queda algún tramo por colocar o no están todos en la misma planta. */
+function ends(shapes: Shape[]) {
+  const placed = shapes.filter(isPlaced)
+  if (placed.length < shapes.length || placed.some((s) => s.floorId !== placed[0].floorId)) return null
+  return { width: span(placed, 'x'), depth: span(placed, 'y') }
+}
+
+/** «3,42 × ≈ 2,80 m · 9,6 m²». Con varios tramos, lo que mide de punta a punta. */
+export function roomLine(shapes: Shape[]) {
+  if (shapes.length === 1) return `${dims(shapes[0])} m · ${surface(shapes)}`
+  const all = ends(shapes)
+  const size = all ? `${marked(all.width.mm, all.width.source)} × ${marked(all.depth.mm, all.depth.source)} m de punta a punta` : `${shapes.length} tramos`
+  return `${size} · ${surface(shapes)}`
+}
 
 /** Lo mismo, dicho. */
 export function roomSpoken(shapes: Shape[]): string {
-  const one = (s: Shape) => `ancho ${spoken(s.width, s.widthSource)}; fondo ${spoken(s.depth, s.depthSource)}`
-  const each = shapes.length > 1 ? shapes.map((s, i) => `Tramo ${i + 1}: ${one(s)}`).join('. ') : one(shapes[0])
-  return `${each}. ${area(shapes.reduce((n, s) => n + s.width * s.depth, 0)).replace('m²', 'metros cuadrados')}`
+  const said = surface(shapes).replace('m²', 'metros cuadrados')
+  const both = (width: { mm: number; source: Source }, depth: { mm: number; source: Source }) => `ancho ${spoken(width.mm, width.source)}; fondo ${spoken(depth.mm, depth.source)}`
+  if (shapes.length === 1) {
+    const [s] = shapes
+    return `${both({ mm: s.width, source: s.widthSource }, { mm: s.depth, source: s.depthSource })}. ${said}`
+  }
+  const all = ends(shapes)
+  return `${all ? `De punta a punta, ${both(all.width, all.depth)}` : `${shapes.length} tramos`}. ${said}`
 }
 
 /** Para la fila de Casa: «Planta baja y Primera planta · 82,3 m²». */

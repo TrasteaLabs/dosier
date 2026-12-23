@@ -361,26 +361,24 @@
   color: var(--ink-2);
 }
 .insurance__rows {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-4);
 }
 .insurance__row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: var(--touch);
+  display: contents;
 }
 .insurance__row dt {
-  flex: none;
   font: var(--type-body-m);
   color: var(--ink-2);
 }
 .insurance__row dd {
-  flex: 1;
   display: flex;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+  min-height: var(--touch);
   font: var(--type-body-l);
   color: var(--ink);
   overflow-wrap: anywhere;
@@ -392,11 +390,11 @@
 .insurance__notes {
   white-space: pre-wrap;
 }
-[data-text='xl'] .insurance__row {
-  flex-wrap: wrap;
+[data-text='xl'] .insurance__rows {
+  grid-template-columns: minmax(0, 1fr);
 }
-[data-text='xl'] .insurance__row dt {
-  width: 100%;
+[data-text='xl'] .insurance__row + .insurance__row dt {
+  margin-top: var(--space-3);
 }
 .insurance__list {
   margin: 0 calc(-1 * var(--space-4));

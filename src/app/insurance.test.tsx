@@ -15,10 +15,12 @@ import { builtinTypeId } from '../modules/documents/builtinTypes'
 import { createDocument, documentRef, documentsLinkedTo, listDocuments, removeDocument } from '../modules/documents/repo'
 import { addInsurance, deleteInsurance, insuranceRef, listInsurance } from '../modules/vehicles/insurance'
 import { papersByTerm, saveTerm } from '../modules/vehicles/insurancePapers'
-import { createVehicle, getVehicle, vehicleRef } from '../modules/vehicles/repo'
+import { createVehicle, EMPTY_VEHICLE_DETAILS, getVehicle, vehicleRef } from '../modules/vehicles/repo'
 import { VehicleDetailScreen } from '../modules/vehicles/VehicleDetailScreen'
 import { todayIso } from '../core/util'
 import { createTestDb } from '../test/db'
+import { searchIn } from '../test/search'
+import { vehiclesModule } from '../modules/vehicles/module'
 import { describeRef } from '../core/ui/links'
 import { appModules } from './registry'
 
@@ -143,4 +145,32 @@ it('borrar un periodo se puede deshacer, y una hoja vacía no se guarda', async 
   await waitFor(() => expect(screen.queryByRole('heading', { name: 'Seguro' })).toBeNull())
   click(screen.getByText('Deshacer'))
   await waitFor(async () => expect((await listInsurance(db, car)).map((t) => t.insurer)).toEqual(['Aseguradora de ejemplo']))
+})
+
+it('desde Inicio y «Lo que vence» se renueva; la ITV sigue pidiendo su fecha', async () => {
+  await createVehicle(db, { name: 'Moto' }, { ...EMPTY_VEHICLE_DETAILS, nextItv: '2027-01-20' })
+  await addInsurance(db, car, { endsOn: '2027-01-10' })
+  const due = await vehiclesModule.upcoming!(db, todayIso())
+  expect(due.map((d) => [d.kind, d.date, d.renew?.label])).toEqual([
+    ['Seguro', '2027-01-10', 'Renovar'],
+    ['ITV', '2027-01-20', 'Poner la fecha nueva'],
+  ])
+  expect(due[0].renew?.to).toBe(`/vehiculos/${car}?dato=renovar`)
+  // Renovado, deja de vencer; y sus avisos con él.
+  await addInsurance(db, car, { endsOn: '2028-01-10' })
+  expect((await vehiclesModule.upcoming!(db, todayIso())).map((d) => d.kind)).toEqual(['ITV'])
+})
+
+it('el buscador encuentra el vehículo por la aseguradora y la póliza de cualquier año, con y sin signos', async () => {
+  await createVehicle(db, { name: 'Moto' })
+  await addInsurance(db, car, { insurer: 'Seguros Peñón', policyNumber: 'EJ-0042/77', endsOn: '2026-03-15' })
+  const last = await addInsurance(db, car, { insurer: 'Aseguradora de ejemplo', policyNumber: 'ZX 900.100', endsOn: '2027-03-15' })
+  const where = async (q: string) => (await searchIn(db, vehiclesModule, q)).map((h) => [h.title, h.where])
+  expect(await where('aseguradora')).toEqual([['Coche', 'Aseguradora: Aseguradora de ejemplo']])
+  expect(await where('penon')).toEqual([['Coche', 'Aseguradora: Seguros Peñón']])
+  for (const q of ['EJ-0042/77', 'ej004277', '0042 77']) expect(await where(q)).toEqual([['Coche', 'Póliza: EJ-0042/77']])
+  for (const q of ['ZX 900.100', 'zx900100', '900100']) expect(await where(q)).toEqual([['Coche', 'Póliza: ZX 900.100']])
+  // Borrado el periodo, ya no se encuentra por él.
+  await deleteInsurance(db, last)
+  expect(await where('zx900100')).toEqual([])
 })

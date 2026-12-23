@@ -21,7 +21,7 @@ import {
 } from './repo'
 import { eventTypeInfo, getEvent, listAllEvents, upcomingNext, type VehicleEvent } from './events'
 import { eventHeadline } from './eventText'
-import { getInsurance } from './insurance'
+import { getInsurance, listAllInsurance } from './insurance'
 import { termHeadline } from './insurancePapers'
 import { paperFields } from '../../core/search'
 import { itemFields } from '../inventory/search'
@@ -102,12 +102,13 @@ export const vehiclesModule: AppModule = {
     { label: 'Categorías de accesorios', description: 'Equipamiento, accesorios…', icon: 'sell', path: '/ajustes/categorias/vehicles' },
   ],
   async searchable(db) {
-    const [vehicles, accessories, categories, fields, events, papers, eventPapers, itemPapers] = await Promise.all([
+    const [vehicles, accessories, categories, fields, events, insurance, papers, eventPapers, itemPapers] = await Promise.all([
       listVehicles(db, true),
       listItems(db, { module: 'vehicles', includeArchived: true }),
       listCategories(db, 'vehicles'),
       itemFields(db, 'vehicles'),
       listAllEvents(db),
+      listAllInsurance(db),
       paperFields(db, 'vehicles', 'vehicle'),
       paperFields(db, 'vehicles', 'event'),
       paperFields(db, 'inventory', 'item'),
@@ -125,6 +126,15 @@ export const vehiclesModule: AppModule = {
         ...(eventPapers.get(e.id) ?? []).map((p) => ({ label: what, value: p.value })),
       ]
     }
+    // El seguro, por la compañía y la póliza de cualquier año: cada una, una vez.
+    const insuranceFields = (vehicleId: string) => {
+      const terms = insurance.filter((t) => t.vehicleId === vehicleId)
+      return [
+        ...[...new Set(terms.map((t) => t.insurer))].map((value) => ({ label: 'Aseguradora', value })),
+        ...[...new Set(terms.map((t) => t.policyNumber))].map((value) => ({ label: 'Póliza', value })),
+        ...terms.map((t) => ({ label: 'Notas del seguro', value: t.notes })),
+      ]
+    }
     return [
       ...vehicles.map((v) => ({
         key: `vehicles:vehicle:${v.item.id}`,
@@ -136,6 +146,7 @@ export const vehiclesModule: AppModule = {
           { label: 'Bastidor', value: v.details.vin },
           { label: 'Versión', value: v.details.trim },
           { label: 'Año', value: v.details.year ? String(v.details.year) : null },
+          ...insuranceFields(v.item.id),
           ...fields(v.item),
           ...(papers.get(v.item.id) ?? []),
           ...events.filter((e) => e.vehicleId === v.item.id).flatMap(eventFields),
@@ -232,7 +243,11 @@ export const vehiclesModule: AppModule = {
         title: d.vehicleName,
         icon: d.kind === 'itv' ? ('directions_car' as const) : ('verified_user' as const),
         to: `/vehiculos/${d.vehicleId}`,
-        renew: { label: 'Poner la fecha nueva', to: `/vehiculos/${d.vehicleId}?dato=${d.kind}` },
+        // El seguro se renueva: queda el año nuevo con su cuota y su papel, y el anterior no se toca.
+        renew:
+          d.kind === 'itv'
+            ? { label: 'Poner la fecha nueva', to: `/vehiculos/${d.vehicleId}?dato=itv` }
+            : { label: 'Renovar', to: `/vehiculos/${d.vehicleId}?dato=renovar` },
       })),
       ...warranties.map((i) => ({
         key: `vehicles:warranty:${i.id}`,

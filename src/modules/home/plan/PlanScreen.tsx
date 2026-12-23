@@ -6,6 +6,7 @@ import { Button, Chip, EmptyState, Fab, IconButton, ListGroup, ListItem, Section
 import { saveTextFile } from '../../../core/textFile'
 import { todayIso } from '../../../core/util'
 import { ChoiceSheet } from '../../../core/ui/editSheets'
+import { useOpenFromLink } from '../../../core/ui/openFromLink'
 import { Sheet } from '../../../core/ui/Sheet'
 import { useSnackbar } from '../../../core/ui/Snackbar'
 import { Icon } from '../../../core/ui/symbols/Icon'
@@ -26,8 +27,9 @@ import { RoomSheet } from './RoomSheet'
 import { ScaleSheet } from './ScaleSheet'
 import { useThingActions } from './thingActions'
 import { ThingPanel, ThingSize } from './ThingPanel'
-import { AddThingSheet, MoveThingSheet, RoomThingsSheet, ThingRoomSheet, ThingSizeSheet } from './thingSheets'
+import { AddThingSheet, MoveThingSheet, RoomThingsSheet, ThingRoomSheet, ThingSizeSheet, WhereSheet } from './thingSheets'
 import { isPlaced, roomKey, type Shape } from './types'
+import { elsewhere } from './whereabouts'
 import { marked } from './units'
 import { usePlan, type PlanData } from './usePlan'
 import { floorArea, handedToPlan, handToPlan, isOrphan, loadPlanPrefs, roomIconOf, roomLine, roomSpoken, savePlanPrefs, type PlanPrefs } from './view'
@@ -50,19 +52,21 @@ export function PlanScreen() {
   )
 }
 
-type SheetKind = 'measure' | 'piece' | 'place' | 'move' | 'room' | 'floor' | 'newFloor' | 'correct' | 'opening' | 'unchecked' | 'scale' | 'addThing' | 'roomThings' | 'moveThing' | 'sizeThing' | 'thingRoom'
+type SheetKind = 'measure' | 'piece' | 'place' | 'move' | 'room' | 'floor' | 'newFloor' | 'correct' | 'opening' | 'unchecked' | 'scale' | 'addThing' | 'roomThings' | 'moveThing' | 'sizeThing' | 'thingRoom' | 'where'
 
 export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data: PlanData; menu?: boolean; onMenuClose?: () => void }) {
   const { plan, locations, counts, nameOf, looks } = data
   const [params] = useSearchParams()
-  // Se llega a una estancia por su habitación o, al volver de la maqueta, por su tramo.
+  // Se llega a una estancia por su habitación, por una cosa que hay en ella o, al volver de la maqueta, por su tramo.
   const [handed] = useState(handedToPlan)
   useEffect(() => handToPlan(null), [])
-  const wanted = plan.shapes.find((s) => (handed ? s.id === handed : s.locationId && s.locationId === params.get('estancia')))
+  const cosa = params.get('cosa')
+  const wantedThing = handed ? undefined : plan.things.find((t) => cosa && t.itemId === cosa)
+  const wanted = plan.shapes.find((s) => (handed || wantedThing?.shapeId ? s.id === (handed ?? wantedThing?.shapeId) : s.locationId && s.locationId === params.get('estancia')))
   const [prefs, setPrefsState] = useState<PlanPrefs>(() => {
     const p = loadPlanPrefs()
     const level = wanted && plan.floors.find((f) => f.id === wanted.floorId)?.level
-    return typeof level === 'number' ? { ...p, level } : p
+    return { ...p, ...(typeof level === 'number' && { level }), ...(wantedThing && { things: true }) }
   })
   const setPrefs = (p: Partial<PlanPrefs>) => {
     const next = { ...prefs, ...p }
@@ -89,7 +93,10 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
   }
 
   /** El mueble o la cosa elegida, y si se eligió en una lista. */
-  const [thing, setThing] = useState<{ id: string; listed: boolean } | null>(null)
+  const [thing, setThing] = useState<{ id: string; listed: boolean } | null>(wantedThing ? { id: wantedThing.id, listed: true } : null)
+  useOpenFromLink((what) => {
+    if (what === 'anadir' && wanted && isPlaced(wanted)) show('addThing', wanted.id)
+  })
   const actions = useThingActions(data)
   /** La enseña en el dibujo, elegida y lista para arrastrar. */
   const goToThing = (id: string, shapeId: string) => {
@@ -193,7 +200,8 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
   const hasBelow = !!under && placedOn(plan.shapes, under.id).length > 0
   const here = new Set(plan.shapes.filter((s) => s.floorId === floor.id && isPlaced(s)).map((s) => s.id))
   const hasThings = plan.things.some((t) => t.shapeId && here.has(t.shapeId))
-  const held = prefs.things ? plan.things.find((t) => t.id === thing?.id && t.shapeId && here.has(t.shapeId)) : undefined
+  const chosen = plan.things.find((t) => t.id === thing?.id)
+  const held = prefs.things && chosen?.shapeId && here.has(chosen.shapeId) ? chosen : undefined
   const waiting = plan.shapes.some(isPlaced) ? plan.things.filter((t) => !t.shapeId) : []
   const placed = rooms.filter((r) => r.shapes.some(isPlaced))
   const loose = rooms.flatMap((r) => r.shapes.filter((s) => !isPlaced(s)))
@@ -206,6 +214,12 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
     ...issuesOf(plan, nameOf, looks.nameOf),
     ...plan.shapes.filter((s) => isOrphan(s, locations)).map((s) => ({ key: `orphan:${s.id}`, floorId: s.floorId, shapeId: s.id, text: 'Una estancia se ha quedado sin habitación' })),
   ]
+  for (const t of plan.things) {
+    const s = plan.shapes.find((x) => x.id === t.shapeId)
+    const other = s && isPlaced(s) && elsewhere(data, t.itemId, s)
+    // Sin habitación en su ficha no hay contradicción.
+    if (other && other.from) found.push({ key: `where:${t.id}`, floorId: s.floorId, shapeId: s.id, thingId: t.id, text: `${looks.nameOf(t)} está en ${other.to.name} en el plano y en ${other.from.name} en su ficha` })
+  }
   const todo = unchecked(plan, floor.id, nameOf)
 
   const nameWithPiece = (s: Shape) => (placed.some((r) => r.key === roomKey(s)) ? `${nameOf(s)}, otro tramo` : nameOf(s))
@@ -288,6 +302,10 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
                 headline={i.text}
                 supporting={plan.floors.length > 1 ? plan.floors.find((f) => f.id === i.floorId)!.name : undefined}
                 onClick={() => {
+                  if (i.thingId && i.key.startsWith('where:')) {
+                    setThing({ id: i.thingId, listed: true })
+                    return show('where')
+                  }
                   if (i.thingId) return goToThing(i.thingId, i.shapeId)
                   setPrefs({ level: plan.floors.find((f) => f.id === i.floorId)!.level })
                   show('room', i.shapeId)
@@ -404,7 +422,8 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
         open={sheet === 'thingRoom'}
         onClose={closeOf('thingRoom')}
         data={data}
-        thing={plan.things.find((t) => t.id === thing?.id) ?? null}
+        title={chosen ? `Dónde está ${looks.nameOf(chosen)}` : 'Dónde está'}
+        shapeId={chosen?.shapeId ?? null}
         onPick={(shapeId) =>
           void actions.send(thing!.id, shapeId).then(
             () => goToThing(thing!.id, shapeId),
@@ -412,6 +431,7 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
           )
         }
       />
+      <WhereSheet open={sheet === 'where'} onClose={closeOf('where')} data={data} thing={chosen ?? null} actions={actions} onSee={goToThing} />
       <CorrectSheet open={sheet === 'correct'} onClose={closeOf('correct')} data={data} shapeId={picked} measure={measure} />
       <OpeningSheet open={sheet === 'opening'} onClose={closeOf('opening')} data={data} shapeId={opening?.shapeId ?? null} openingId={opening?.openingId ?? null} />
       <Sheet open={sheet === 'unchecked'} onClose={closeOf('unchecked')} title={`Por comprobar en ${floor.name.toLowerCase()}`}>

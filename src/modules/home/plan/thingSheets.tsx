@@ -19,6 +19,7 @@ import { isPlaced, isPut, isSized, LIMITS, roomKey, type Plan, type PlanThing, t
 import { centimeters, metersInput, readMeters } from './units'
 import type { PlanData } from './usePlan'
 import { itemIcon, roomIconOf } from './view'
+import { elsewhere, type Elsewhere } from './whereabouts'
 
 type Actions = ReturnType<typeof useThingActions>
 
@@ -108,21 +109,54 @@ export function MoveThingSheet(props: { open: boolean; onClose: () => void; data
 }
 
 /** En qué estancia se pone: las colocadas, de todas las plantas. */
-export function ThingRoomSheet({ open, onClose, data, thing, onPick }: { open: boolean; onClose: () => void; data: PlanData; thing: PlanThing | null; onPick: (shapeId: string) => void }) {
+export function ThingRoomSheet({ open, onClose, data, title, shapeId, onPick }: { open: boolean; onClose: () => void; data: PlanData; title: string; /** Donde está ahora. */ shapeId: string | null; onPick: (shapeId: string) => void }) {
   const { plan, nameOf, locations } = data
-  const own = plan.shapes.find((s) => s.id === thing?.shapeId)
+  const own = plan.shapes.find((s) => s.id === shapeId)
   const rooms = plan.floors.flatMap((f) => roomsOf(plan.shapes, f.id).flatMap((r) => r.shapes.filter(isPlaced).slice(0, 1)))
   return (
     <ChoiceSheet
       open={open}
       onClose={onClose}
-      title={thing ? `¿Dónde está ${data.looks.nameOf(thing)}?` : 'Dónde está'}
+      title={title}
       choices={rooms.map((s) => ({ value: s.id, label: nameOf(s), icon: roomIconOf(s, locations), supporting: plan.floors.length > 1 ? plan.floors.find((f) => f.id === s.floorId)!.name : undefined }))}
       current={rooms.find((s) => own && roomKey(s) === roomKey(own))?.id ?? null}
       onPick={(id) => {
         if (id) onPick(id)
       }}
     />
+  )
+}
+
+/** El plano dice una habitación y la ficha otra: se elige cuál vale. */
+export function WhereSheet({ open, onClose, data, thing, actions, onSee }: { open: boolean; onClose: () => void; data: PlanData; thing: PlanThing | null; actions: Actions; onSee: (thingId: string, shapeId: string) => void }) {
+  const { plan } = data
+  const shape = plan.shapes.find((s) => s.id === thing?.shapeId)
+  const other = thing && shape && elsewhere(data, thing.itemId, shape)
+  // Al decidir deja de haber diferencia: la hoja se va con lo que decía.
+  const [last, setLast] = useState<{ thing: PlanThing; shape: Shape; other: Elsewhere } | null>(null)
+  if (other && (last?.thing !== thing || last.other.item !== other.item)) setLast({ thing, shape, other })
+  if (!last) return null
+  const { from, to, item } = last.other
+  const target = from && plan.shapes.find((s) => s.locationId === from.id && isPlaced(s))
+  const pick = (then: () => Promise<unknown>) => {
+    onClose()
+    void then().catch(() => {})
+  }
+  return (
+    <Sheet open={open} onClose={onClose} title={`Dónde está ${displayName(item.name, item.createdAt)}`}>
+      <ul className="sheet-list">
+        <ListItem leading={iconFor(to.icon, 'door_front')} headline={`En ${to.name}`} supporting="Como en el plano. Cambia su ficha" onClick={() => pick(() => actions.locate(last.other))} />
+        {from && (
+          <ListItem
+            leading={iconFor(from.icon, 'door_front')}
+            headline={`En ${from.name}`}
+            supporting={target ? 'Como en su ficha. La lleva allí en el plano' : 'Como en su ficha. Esa habitación no está en el plano, así que la quita de él'}
+            onClick={() => pick(() => (target ? actions.send(last.thing.id, target.id) : actions.remove(last.thing.id)))}
+          />
+        )}
+        <ListItem leading="square_foot" leadingTone="neutral" headline="Verla en el plano" onClick={() => onSee(last.thing.id, last.shape.id)} />
+      </ul>
+    </Sheet>
   )
 }
 

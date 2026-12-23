@@ -11,6 +11,7 @@ import { Page, TopAppBar } from '../../core/ui/TopAppBar'
 import { getCategory, getLocation, listCategories, listItems } from '../inventory/repo'
 import { sortByName } from './casa'
 import { loadPlan } from './plan/repo'
+import { isPlaced } from './plan/types'
 import { roomLine, roomSpoken } from './plan/view'
 
 /** Cosas de una habitación o de una categoría de casa. `ninguna` = sin habitación / sin categoría. */
@@ -26,9 +27,11 @@ export function PlaceScreen({ by }: { by: 'location' | 'category' }) {
     if (by === 'location') {
       const place = none ? { name: 'Sin habitación' } : await getLocation(db, id)
       // Sus tramos en el plano; si sale en varias plantas, los de la primera.
-      const mine = none ? [] : (await loadPlan(db)).shapes.filter((s) => s.locationId === id)
+      const plan = await loadPlan(db)
+      const mine = none ? [] : plan.shapes.filter((s) => s.locationId === id)
       const shapes = mine.filter((s) => s.floorId === mine[0].floorId)
-      return { title: place?.name, categories, covers, shapes, items: await listItems(db, { module: 'home', locationId: none ? null : id }) }
+      const drawn = new Set(plan.things.flatMap((t) => (t.itemId && t.shapeId ? [t.itemId] : [])))
+      return { title: place?.name, categories, covers, shapes, drawn, items: await listItems(db, { module: 'home', locationId: none ? null : id }) }
     }
     const cat = none ? { name: 'Sin categoría' } : await getCategory(db, id)
     return { title: cat?.name, categories, covers, items: await listItems(db, { module: 'home', categoryId: none ? null : id }) }
@@ -36,6 +39,9 @@ export function PlaceScreen({ by }: { by: 'location' | 'category' }) {
 
   if (isLoading) return <Skeleton />
   const title = data?.title ?? 'No encontrada'
+  // Solo se cuenta lo que falta si la habitación está dibujada: si no, no hay dónde ponerlo.
+  const drawn = data?.shapes?.some(isPlaced) ? data.drawn : undefined
+  const missing = drawn ? data!.items.filter((i) => !drawn.has(i.id)).length : 0
   const preset: Record<string, string> | undefined = none ? undefined : { [by === 'location' ? 'locationId' : 'categoryId']: id }
 
   return (
@@ -53,6 +59,16 @@ export function PlaceScreen({ by }: { by: 'location' | 'category' }) {
               <strong>Ver en el plano</strong>
               <span aria-hidden>{roomLine(data.shapes)}</span>
               <span className="sr-only">{roomSpoken(data.shapes)}</span>
+            </span>
+            <Icon name="chevron_right" size="s" />
+          </Link>
+        )}
+        {missing > 0 && (
+          <Link to={`/hogar/plano?estancia=${id}&dato=anadir`} className="dwelling-link">
+            <Icon name="location_on" size="m" />
+            <span className="dwelling-link__text">
+              <strong>Poner sus cosas en el plano</strong>
+              <span>{missing === data!.items.length ? 'Aún no hay ninguna puesta' : `${missing === 1 ? 'Falta' : 'Faltan'} ${missing} de ${data!.items.length}`}</span>
             </span>
             <Icon name="chevron_right" size="s" />
           </Link>
@@ -79,7 +95,7 @@ export function PlaceScreen({ by }: { by: 'location' | 'category' }) {
                 cover={data.covers.get(i.id)}
                 icon={iconFor(data.categories.find((c) => c.id === i.categoryId)?.icon, 'package_2')}
                 title={displayName(i.name, i.createdAt)}
-                subtitle={[i.brand, i.model].filter(Boolean).join(' ') || undefined}
+                subtitle={[[i.brand, i.model].filter(Boolean).join(' '), drawn?.has(i.id) && 'En el plano'].filter(Boolean).join(' · ') || undefined}
                 to={`/cosa/${i.id}`}
               />
             ))}

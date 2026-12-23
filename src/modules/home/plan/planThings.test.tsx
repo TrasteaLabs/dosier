@@ -11,7 +11,10 @@ import { ConfirmProvider } from '../../../core/ui/Dialog'
 import { SnackbarProvider } from '../../../core/ui/Snackbar'
 import { fitted } from '../../../core/ui/zoom'
 import { createTestDb } from '../../../test/db'
-import { createItem, createLocation, getItem } from '../../inventory/repo'
+import { createItem, createLocation, deleteItem, getItem, setItemStatus, updateItem } from '../../inventory/repo'
+import { ItemDetailScreen } from '../../inventory/ui/ItemDetailScreen'
+import '../module'
+import { PlaceScreen } from '../PlaceScreen'
 import { sceneOf } from './drawing'
 import { PlanScreen } from './PlanScreen'
 import { addShape, addThing, changePlan, loadPlan } from './repo'
@@ -47,7 +50,8 @@ function open(path = '/hogar/plano') {
   const router = createMemoryRouter(
     [
       { path: '/hogar/plano', element: <PlanScreen /> },
-      { path: '/cosa/:id', element: <p>Su ficha</p> },
+      { path: '/cosa/:id', element: <ItemDetailScreen /> },
+      { path: '/hogar/estancia/:id', element: <PlaceScreen by="location" /> },
     ],
     { initialEntries: [path] },
   )
@@ -208,7 +212,7 @@ it('girar, darle tamaño, moverla con las flechas, abrir su ficha y quitarla, de
   expect(await getItem(db, sierra)).toMatchObject({ status: 'active', locationId: taller.room })
   await press('Deshacer')
   await press('Abrir')
-  await screen.findByText('Su ficha')
+  await screen.findByRole('heading', { name: 'Sierra' })
 })
 
 it('lo que está por colocar sale en la lista y se lleva a una estancia', async () => {
@@ -231,4 +235,87 @@ it('con la capa apagada no se tocan los muebles; elegir uno en la lista la encie
   await press(/^Mesa/)
   expect(await screen.findByRole('group', { name: 'Mesa' })).toBeInTheDocument()
   expect(await button('Muebles y cosas')).toHaveAttribute('aria-pressed', 'true')
+})
+
+it('desde su ficha se marca dónde está y se va a verla; sin plano no sale', async () => {
+  const { unmount } = open(`/cosa/${sierra}`)
+  fireEvent.click(await button(/^Marcar dónde está.*en Taller/))
+  await screen.findByRole('group', { name: 'Sierra' })
+  expect(await things()).toMatchObject([{ itemId: sierra, shapeId: taller.shape, width: null }])
+  unmount()
+  open(`/cosa/${sierra}`)
+  fireEvent.click(await screen.findByRole('link', { name: /^Ver en el plano.*Está en Taller/ }))
+  await screen.findByRole('group', { name: 'Sierra' })
+  cleanup()
+
+  db = await createTestDb()
+  open(`/cosa/${await createItem(db, 'home', { name: 'Lijadora' })}`)
+  await screen.findByRole('heading', { name: 'Lijadora' })
+  expect(screen.queryByText('Marcar dónde está')).toBeNull()
+})
+
+it('sin habitación, su ficha pregunta en cuál y si se apunta', async () => {
+  const id = await createItem(db, 'home', { name: 'Lijadora' })
+  open(`/cosa/${id}`)
+  await press(/^Marcar dónde está/)
+  await press('Trastero')
+  const ask = await screen.findByRole('dialog', { name: '¿«Lijadora» está ahora en Trastero?' })
+  expect(ask).toHaveTextContent('En su ficha no pone dónde está.')
+  fireEvent.click(within(ask).getByRole('button', { name: 'Cambiar su ficha' }))
+  await waitFor(async () => expect((await getItem(db, id))!.locationId).toBe(trastero.room))
+  expect(await things()).toMatchObject([{ itemId: id, shapeId: trastero.shape }])
+})
+
+it('cambiar la habitación en la ficha no mueve la marca: sale en «Por revisar», y vale lo que se elija', async () => {
+  await addThing(db, taller.shape, { itemId: sierra })
+  await updateItem(db, sierra, { locationId: trastero.room })
+  const { unmount } = open()
+  const notice = 'Sierra está en Taller en el plano y en Trastero en su ficha'
+  await press(notice)
+  await press(/^En Trastero/)
+  await waitFor(async () => expect(await things()).toMatchObject([{ shapeId: trastero.shape }]))
+  await waitFor(() => expect(screen.queryByText(notice)).toBeNull())
+  await press('Deshacer')
+  await press(notice)
+  await press(/^En Taller/)
+  await waitFor(async () => expect((await getItem(db, sierra))!.locationId).toBe(taller.room))
+  expect(await things()).toMatchObject([{ shapeId: taller.shape }])
+  unmount()
+  // Sin nada en su ficha no hay contradicción.
+  await updateItem(db, sierra, { locationId: null })
+  open()
+  await drawing()
+  expect(screen.queryByText('Por revisar')).toBeNull()
+})
+
+it('la habitación dice cuáles están en el plano y lleva a poner las que faltan', async () => {
+  await createItem(db, 'home', { name: 'Taladro', locationId: taller.room })
+  await addThing(db, taller.shape, { itemId: sierra })
+  open(`/hogar/estancia/${taller.room}`)
+  expect(await screen.findByRole('link', { name: /^Sierra/ })).toHaveTextContent('En el plano')
+  expect(screen.getByRole('link', { name: /^Taladro/ })).not.toHaveTextContent('En el plano')
+  fireEvent.click(screen.getByRole('link', { name: /^Poner sus cosas en el plano.*Falta 1 de 2/ }))
+  const sheet = await screen.findByRole('dialog', { name: 'Añadir en Taller' })
+  expect(within(sheet).queryByRole('button', { name: /^Sierra/ })).toBeNull()
+  fireEvent.click(within(sheet).getByRole('button', { name: /^Taladro/ }))
+  await screen.findByRole('group', { name: 'Taladro' })
+  expect(await things()).toHaveLength(2)
+})
+
+it('lo vendido o borrado no se ve ni quita sitio, pero su marca sigue guardada', async () => {
+  await addThing(db, taller.shape, { itemId: sierra, type: 'table', width: 1000, depth: 600 })
+  await setItemStatus(db, sierra, 'sold')
+  const { unmount } = open()
+  await tap(2000, 1500)
+  await press(/^Añadir aquí/)
+  await press(/^Mesa/)
+  await screen.findByRole('group', { name: 'Mesa' })
+  // En el centro, donde estaba lo vendido.
+  expect((await things()).map((t) => [t.itemId, t.x, t.y])).toEqual(expect.arrayContaining([[sierra, 2000, 1500], [null, 2000, 1500]]))
+  unmount()
+  await setItemStatus(db, sierra, 'active')
+  open(`/hogar/plano?cosa=${sierra}`)
+  expect(await screen.findByRole('group', { name: 'Sierra' })).toBeInTheDocument()
+  await deleteItem(db, sierra)
+  expect((await things()).some((t) => t.itemId === sierra)).toBe(true)
 })

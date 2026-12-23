@@ -1,4 +1,5 @@
 import type { Db } from '../../../core/db/types'
+import { displayName } from '../../../core/format'
 import { useDbMutation } from '../../../core/services'
 import { useConfirm } from '../../../core/ui/Dialog'
 import { useSnackbar } from '../../../core/ui/Snackbar'
@@ -7,7 +8,7 @@ import { roomKey, type Plan, type PlanThing } from './types'
 import { addThing, changePlan, removeThing, restoreThings, sendThing, undoChange, type NewThing } from './repo'
 import { placeThing, type Spot } from './thingGeometry'
 import type { PlanData } from './usePlan'
-import { elsewhere } from './whereabouts'
+import { elsewhere, type Elsewhere } from './whereabouts'
 
 type Undo = (db: Db) => Promise<void>
 
@@ -81,6 +82,11 @@ export function useThingActions(data: PlanData) {
       const { thing, undo } = await insert.mutateAsync({ shapeId, input })
       void settled(thing, shapeId, `${looks.nameOf(thing)}, en el plano. Arrastra hasta su sitio`, undo)
       return thing.id
+    },
+    /** Su ficha pasa a decir lo que dice el plano. */
+    async locate({ item, to }: Elsewhere) {
+      await locate.mutateAsync({ itemId: item.id, locationId: to.id })
+      say(`${displayName(item.name, item.createdAt)}, ahora en ${to.name}`, (db) => updateItem(db, item.id, { locationId: item.locationId }))
     },
     async remove(id: string) {
       const t = find(id)

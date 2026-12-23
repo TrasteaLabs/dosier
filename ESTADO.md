@@ -3,7 +3,7 @@
 Actualizado: 2026-12-23
 
 ## Encargo en curso
-010-el-plano-vivo · fase: construcción (bloque 3 de 6) · [plan](docs/encargos/010-el-plano-vivo/plan.md)
+010-el-plano-vivo · fase: construcción (bloque 4 de 6) · [plan](docs/encargos/010-el-plano-vivo/plan.md)
 
 ## Hecho
 - **009 · La casa en 3D** (0.11.0, en beta): «Ver en 3D» en el plano levanta una maqueta sin techo, por plantas o entera, que se gira con el dedo; al tocar una estancia salen sus medidas. No guarda nada nuevo. Arregla que tocar una estancia en el dibujo del plano no abriera su hoja. Decisión [0022](docs/decisiones/0022-la-casa-en-3d.md). [Entrega](docs/encargos/009-la-casa-en-3d/entrega.md). Vuelta atrás: etiqueta `antes-009`.

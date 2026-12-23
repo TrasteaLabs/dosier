@@ -5,7 +5,7 @@ export const floor = (id: string, level = 0, patch: Partial<Floor> = {}): Floor 
 
 export const shape = (id: string, floorId: string, [x, y, width, depth]: [number | null, number | null, number, number], patch: Partial<Shape> = {}): Shape => ({
   id, floorId, groupId: id, locationId: null, label: id, kind: 'room', x, y, positionSource: 'estimated', width, depth, height: null,
-  widthSource: 'estimated', depthSource: 'estimated', heightSource: null, overShapeId: null, ...patch,
+  widthSource: 'estimated', depthSource: 'estimated', heightSource: null, overShapeId: null, overX: 0, overY: 0, ...patch,
 })
 
 export const opening = (id: string, shapeId: string, side: Opening['side'], offset: number, width = 800, patch: Partial<Opening> = {}): Opening => ({

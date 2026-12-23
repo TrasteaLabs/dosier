@@ -1,4 +1,4 @@
-import { horizontal, placedOn, TOLERANCE, wallLength } from './geometry.ts'
+import { horizontal, leftIsStart, placedOn, TOLERANCE, wallLength } from './geometry.ts'
 import { OPPOSITE, roomKey, SIDES, USUAL, type Opening, type PlacedShape, type Plan, type Side } from './types.ts'
 
 /**
@@ -84,10 +84,27 @@ function sideOf(s: PlacedShape, side: Side, shapes: PlacedShape[]): WallSegment[
   })
 }
 
+/** Las paredes de cada lado, a mano: se preguntan muchas veces sobre la misma lista. */
+const bySide = new WeakMap<WallSegment[], Map<string, WallSegment[]>>()
+function segmentsAt(walls: WallSegment[], shapeId: string, side: Side): WallSegment[] {
+  let index = bySide.get(walls)
+  if (!index) {
+    index = new Map()
+    for (const w of walls) {
+      const key = `${w.side} ${w.shapeId}`
+      const list = index.get(key)
+      if (list) list.push(w)
+      else index.set(key, [w])
+    }
+    bySide.set(walls, index)
+  }
+  return index.get(`${side} ${shapeId}`) ?? []
+}
+
 /** El trozo de pared en el que está un hueco (por su mitad), o null si se sale de ella. */
 export function wallAt(walls: WallSegment[], o: Pick<Opening, 'shapeId' | 'side' | 'offset' | 'width'>): WallSegment | null {
   const middle = o.offset + o.width / 2
-  return walls.find((w) => w.shapeId === o.shapeId && w.side === o.side && middle >= w.from && middle <= w.to) ?? null
+  return segmentsAt(walls, o.shapeId, o.side).find((w) => middle >= w.from && middle <= w.to) ?? null
 }
 
 /** Las vecinas de un lado, de más a menos pared compartida. */
@@ -99,7 +116,7 @@ export function neighborsAt(walls: WallSegment[], shapeId: string, side: Side): 
 
 /** La distancia que se teclea («desde la esquina izquierda, mirando la pared desde dentro») a la que se guarda, y al revés. */
 export function offsetFromLeft(length: number, side: Side, fromLeft: number, width: number): number {
-  return side === 'top' || side === 'right' ? fromLeft : length - fromLeft - width
+  return leftIsStart(side) ? fromLeft : length - fromLeft - width
 }
 
 /** Los huecos que dan a un tramo, con lo que hay al otro lado: los suyos y los que se apuntaron desde la vecina. */

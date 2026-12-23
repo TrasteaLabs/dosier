@@ -49,7 +49,7 @@ export function RoomSheet({
   const rename = useDbMutation(({ db }, p: { id: string; room: Exclude<RoomChoice, { pieceOf: string }> }) => renameRoom(db, p.id, p.room))
   const create = useDbMutation(({ db }, n: string) => createLocation(db, 'home', n, roomIcon(n)))
   const undo = useDbMutation(({ db }, c: PlanChange) => undoChange(db, c), 'No se pudo deshacer')
-  const setOver = useDbMutation(({ db }, p: { id: string; over: string | null }) => updateShape(db, p.id, { overShapeId: p.over }))
+  const setOver = useDbMutation(({ db }, p: { id: string; over: Pick<Shape, 'overShapeId' | 'overX' | 'overY'> }) => updateShape(db, p.id, p.over))
   const remove = useDbMutation(({ db }, id: string) => deleteShape(db, id))
   const restore = useDbMutation(({ db }, id: string) => restoreShape(db, id), 'No se pudo deshacer')
 
@@ -172,9 +172,9 @@ export function RoomSheet({
         current={under?.id ?? null}
         noneLabel="Sin decir"
         onPick={async (over) => {
-          const was = shape.overShapeId
-          await setOver.mutateAsync({ id: shape.id, over }).catch(() => {})
-          snackbar('Cambiado', { label: 'Deshacer', onClick: () => setOver.mutate({ id: shape.id, over: was }) })
+          const { overShapeId, overX, overY } = shape
+          await setOver.mutateAsync({ id: shape.id, over: { overShapeId: over, overX: 0, overY: 0 } }).catch(() => {})
+          snackbar('Cambiado', { label: 'Deshacer', onClick: () => setOver.mutate({ id: shape.id, over: { overShapeId, overX, overY } }) })
         }}
       />
       <FieldSheet

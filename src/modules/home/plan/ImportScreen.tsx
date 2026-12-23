@@ -11,11 +11,11 @@ import { useSnackbar } from '../../../core/ui/Snackbar'
 import { Page, TopAppBar } from '../../../core/ui/TopAppBar'
 import { FileTooBig, pickTextFile } from '../../../core/textFile'
 import { canAdjustScale, flipPlan, placedOn, rotatePlan, roomsOf } from './geometry'
-import { issuesOf } from './issues'
+import { issuesOf, MAX_ISSUES } from './issues'
 import { applyMatch, matchRooms, NEW_ROOM, ONLY_PLAN, type Choice } from './match'
 import { countSources, FILE_LIMITS, readPlanFile, withoutMeasured, type FileRoom } from './planFile'
 import { PlanStage } from './PlanStage'
-import { importPlan, recoverPrevious } from './repo'
+import { importPlan, undoImport } from './repo'
 import { ScaleSheet } from './ScaleSheet'
 import type { Plan } from './types'
 import { usePlan, type PlanData } from './usePlan'
@@ -151,7 +151,7 @@ function Preview({ data, loaded, onOther }: { data: PlanData; loaded: Loaded; on
   const [missing, setMissing] = useState(false)
 
   const save = useDbMutation(({ db }, p: { plan: Plan; rooms: Map<string, { name: string; icon: string }> }) => importPlan(db, p.plan, p.rooms), 'No se pudo traer el plano. El tuyo sigue igual')
-  const undo = useDbMutation(({ db }) => recoverPrevious(db), 'No se pudo deshacer')
+  const undo = useDbMutation(({ db }, rooms: string[]) => undoImport(db, rooms), 'No se pudo deshacer')
 
   // Con la escala ajustada ya hay una pared medida de verdad, y lo demás ya bajó antes de ajustarla.
   const trusted = mine === false && !scaled ? withoutMeasured(plan) : plan
@@ -187,9 +187,9 @@ function Preview({ data, loaded, onOther }: { data: PlanData; loaded: Loaded; on
       return
     }
     const rooms = new Map(loaded.rooms.filter((r) => newRooms.includes(r.groupId)).map((r) => [r.groupId, { name: r.name, icon: roomIcon(r.name) }]))
-    await save.mutateAsync({ plan: matched, rooms })
+    const created = await save.mutateAsync({ plan: matched, rooms })
     navigate('/hogar/plano', { replace: true })
-    snackbar('Plano traído', { label: 'Deshacer', onClick: () => undo.mutate(undefined) })
+    snackbar('Plano traído', { label: 'Deshacer', onClick: () => undo.mutate(created) })
   }
 
   return (
@@ -210,7 +210,8 @@ function Preview({ data, loaded, onOther }: { data: PlanData; loaded: Loaded; on
         <Button variant="tonal" icon="rotate_90_degrees_cw" onClick={() => setPlan(rotatePlan)}>
           Girar
         </Button>
-        {canAdjustScale(trusted) && (
+        {/* Antes, que diga si lo del metro es suyo: después de ajustar ya no se pregunta. */}
+        {canAdjustScale(trusted) && !(hadMeasured && mine === null) && (
           <Button variant="tonal" icon="straighten" onClick={() => setScaling(true)}>
             Ajustar la escala
           </Button>
@@ -248,9 +249,10 @@ function Preview({ data, loaded, onOther }: { data: PlanData; loaded: Loaded; on
         <>
           <SectionHeader>Avisos</SectionHeader>
           <ListGroup label="Avisos">
-            {issues.map((i) => (
+            {issues.slice(0, MAX_ISSUES).map((i) => (
               <ListItem key={i.key} leading="warning" leadingTone="warning" headline={i.text} supporting={plan.floors.length > 1 ? plan.floors.find((f) => f.id === i.floorId)!.name : undefined} />
             ))}
+            {issues.length > MAX_ISSUES && <ListItem headline="Y más" supporting="Saldrán al arreglar estos" />}
             {loaded.notes.map((n, i) => (
               <ListItem key={i} leading="info" leadingTone="neutral" headline={<span className="plan-problem">{n}</span>} />
             ))}

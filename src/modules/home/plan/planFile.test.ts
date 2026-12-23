@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { issuesOf } from './issues'
+import { issuesOf, MAX_ISSUES } from './issues'
 import { applyMatch, matchRooms, NEW_ROOM, ONLY_PLAN } from './match'
 import { countSources, FILE_LIMITS, readPlanFile, withoutMeasured, writePlanFile } from './planFile'
 import { SAMPLE } from './samples'
@@ -38,6 +38,20 @@ describe('El fichero del plano', () => {
     expect(plan.shapes.find((s) => s.label === 'Vestidor')).toMatchObject({ x: null, y: null })
   })
 
+  it('nombres larguísimos o iguales, y una escalera corregida: lo que sale se puede volver a traer', () => {
+    const long = 'Habitación de nombre interminable '.repeat(3)
+    const plan: Plan = {
+      ...SAMPLE,
+      shapes: SAMPLE.shapes.map((s) => (s.id === 'Escalera1' ? { ...s, overX: 200, overY: -30 } : s.kind === 'room' ? { ...s, label: long } : s)),
+    }
+    const back = good(bare(plan)).plan
+    expect(back.shapes.map((s) => [s.x, s.width, s.overX, s.overY])).toEqual(plan.shapes.map((s) => [s.x, s.width, s.overX, s.overY]))
+    expect(bare(back)).toBe(bare(plan))
+  })
+  it('un fichero lleno de tramos encimados da unos pocos avisos, no miles', () => {
+    const rooms = Array.from({ length: 10 }, (_, i) => room({ key: `r${i}`, pieces: Array.from({ length: 20 }, () => piece()) }))
+    expect(issuesOf(good(file(rooms)).plan, nameOf).length).toBe(MAX_ISSUES + 1)
+  })
   it('los identificadores son propios: ninguno sale del fichero', () => {
     const { plan, rooms } = good(file([room({ locationId: 'x' })]))
     expect(plan.shapes[0].id).not.toBe('salon')
@@ -114,7 +128,7 @@ describe('Un fichero que no vale dice qué le pasa y dónde', () => {
     expect(errors(' '.repeat(FILE_LIMITS.bytes + 1))).toEqual([expect.stringContaining('pasa de 1 MB')])
     expect(errors(file(Array.from({ length: 101 }, (_, i) => room({ key: `r${i}` })))).join()).toContain('trae 101 y el tope es 100')
     const many = { ...file(), floors: Array.from({ length: 20 }, (_, l) => ({ level: l, name: `P${l}`, rooms: Array.from({ length: 100 }, (_, i) => room({ key: `r${i}` })) })) }
-    expect(errors(many)).toEqual(['Trae más de 500 tramos.'])
+    expect(errors(many)).toEqual(['Trae más de 200 tramos.'])
     expect(errors(`{"format":"dosier-plan","version":1,"floors":${'['.repeat(200_000)}${']'.repeat(200_000)}}`).length).toBeGreaterThan(0)
     // Con mil fallos, solo se cuentan los primeros.
     expect(errors(file(Array.from({ length: 90 }, () => 7))).length).toBe(FILE_LIMITS.messages + 1)

@@ -17,7 +17,9 @@ Se quería tener en Dosier el plano de la casa, con medidas, y más adelante una
 
 **Los muros no se guardan.** Son el hueco entre tramos. Los saca una sola función (`walls.ts`), que usan el dibujo y los avisos y usará el 3D, para que no puedan contradecirse.
 
-**Cada planta tiene su origen.** No se confía en un origen común. `over_shape_id` dice qué tramo de la planta de abajo tiene debajo, normalmente la escalera, y con eso se alinean.
+**Cada planta tiene su origen.** No se confía en un origen común. `over_shape_id` dice qué tramo de la planta de abajo tiene debajo, normalmente la escalera, y con eso se alinean. `over_x_mm` y `over_y_mm` apuntan lo que se aparta una esquina de la otra cuando se corrige una de las dos por ese lado, para que nada más se mueva.
+
+**Al corregir, cada estancia conserva su muro.** Crecer o encoger una medida empuja lo que hay más allá, y solo lo justo para que siga a la misma distancia de lo que tiene delante. Así, pasar el metro por dos estancias alineadas no corre dos veces a la vecina. Una distancia tomada con metro se conserva desde la esquina en que se midió.
 
 **Una estancia en L son varios tramos con el mismo `group_id`.** La columna no estaba en el plan del encargo. Se añadió porque a un tramo «solo en el plano» no lo une a los demás ninguna habitación.
 

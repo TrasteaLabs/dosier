@@ -66,6 +66,56 @@ describe('corregir una medida empuja lo que queda más allá', () => {
     const l = plan([shape('L1', 'f0', [0, 0, 3000, 2000], { groupId: 'L' }), shape('L2', 'f0', [0, 2000, 1500, 1000], { groupId: 'L' })])
     expect(at(resizeShape(l, 'L1', 'depth', 2200, 'end'), 'L2')).toEqual([0, 2200, 1500, 1000])
   })
+
+  // Dos filas alineadas: A y B a un lado del muro, C y D al otro, y E más allá de las dos.
+  const rows = () =>
+    plan([
+      shape('A', 'f0', [0, 0, 4600, 3800]), shape('B', 'f0', [0, 3900, 4600, 2200]),
+      shape('C', 'f0', [4700, 0, 2100, 3800]), shape('D', 'f0', [4700, 3900, 2100, 2200]), shape('E', 'f0', [6900, 0, 1000, 6100]),
+    ])
+  const xs = (p: Plan) => p.shapes.map((s) => s.x)
+  for (const size of [4800, 4400])
+    it(`corregir a ${size} dos estancias alineadas empuja una sola vez, en cualquier orden`, () => {
+      for (const order of [['A', 'B'], ['B', 'A']]) {
+        const p = order.reduce((q, id) => resizeShape(q, id, 'width', size, 'end'), rows())
+        const d = size - 4600
+        expect(xs(p)).toEqual([0, 0, 4700 + d, 4700 + d, 6900 + d])
+        expect(issuesOf(p, name)).toEqual([])
+      }
+    })
+  it('lo mismo hacia la izquierda y hacia abajo', () => {
+    const mirror = (p: Plan) => flipPlan(p)
+    const left = ['A', 'B'].reduce((q, id) => resizeShape(q, id, 'width', 4800, 'start'), mirror(rows()))
+    expect(mirror(left)).toEqual(['A', 'B'].reduce((q, id) => resizeShape(q, id, 'width', 4800, 'end'), rows()))
+    const turned = ['A', 'B'].reduce((q, id) => resizeShape(q, id, 'depth', 4800, 'end'), rotatePlan(rows()))
+    expect(turned).toEqual(rotatePlan(['A', 'B'].reduce((q, id) => resizeShape(q, id, 'width', 4800, 'end'), rows())))
+  })
+  it('a medias, ninguna pisa a otra ni se come un muro', () => {
+    for (const size of [4800, 4400]) {
+      const p = resizeShape(rows(), 'A', 'width', size, 'end')
+      expect(issuesOf(p, name)).toEqual([])
+      const s = Object.fromEntries(p.shapes.map((x) => [x.id, x as PlacedShape]))
+      for (const [a, b] of [['A', 'C'], ['B', 'D'], ['C', 'E'], ['D', 'E']]) expect(s[b].x - s[a].x - s[a].width, `${size} ${a}-${b}`).toBeGreaterThanOrEqual(100)
+    }
+  })
+  it('los dos tramos de una L contra la misma vecina, y la L empujada, que se corre entera', () => {
+    const l = plan([
+      shape('L1', 'f0', [0, 0, 3000, 2000], { groupId: 'L' }), shape('L2', 'f0', [0, 2000, 3000, 1000], { groupId: 'L' }), shape('V', 'f0', [3100, 0, 1000, 3000]),
+      shape('M1', 'f0', [4200, 0, 2000, 3000], { groupId: 'M' }), shape('M2', 'f0', [4200, 3000, 1000, 2000], { groupId: 'M' }),
+    ])
+    const p = ['L1', 'L2'].reduce((q, id) => resizeShape(q, id, 'width', 3150, 'end'), l)
+    expect(xs(p)).toEqual([0, 0, 3250, 4350, 4350])
+  })
+  it('un muro grueso se conserva', () => {
+    const p = resizeShape(plan([shape('A', 'f0', [0, 0, 3000, 3000]), shape('R', 'f0', [3400, 0, 1000, 3000])]), 'A', 'width', 3050, 'end')
+    expect(xs(p)).toEqual([0, 3450])
+  })
+  it('una distancia tomada con metro no cambia: se conserva desde la esquina que se midió', () => {
+    const doors = SIDES.map((s) => opening(s, 'A', s, 500, 800, { source: 'measured' }))
+    const one = plan([shape('A', 'f0', [0, 0, 3000, 3000])], doors)
+    const said = (p: Plan) => p.openings.map((o) => (o.side === 'top' || o.side === 'right' ? o.offset : p.shapes[0][o.side === 'bottom' ? 'width' : 'depth'] - o.offset - o.width))
+    for (const axis of ['width', 'depth'] as const) for (const grow of ['start', 'end'] as const) expect(said(resizeShape(one, 'A', axis, 3200, grow)), `${axis} ${grow}`).toEqual(said(one))
+  })
 })
 
 describe('voltear y girar', () => {
@@ -120,6 +170,28 @@ describe('una planta sobre otra', () => {
     expect(above(p)).toEqual(above(SAMPLE))
     expect(offset(p, 'f1')).toEqual({ x: -500, y: 2900 })
   })
+  it('corregir una escalera por el lado que las alinea no mueve lo demás, ni abajo ni arriba', () => {
+    // Dónde cae cada cosa de arriba en la casa.
+    const seen = (p: Plan) => p.shapes.filter((s) => s.floorId === 'f1' && s.x !== null).map((s) => [s.id, s.x! + offset(p, 'f1')!.x, s.y! + offset(p, 'f1')!.y])
+    for (const axis of ['width', 'depth'] as const) {
+      const low = resizeShape(SAMPLE, 'Escalera', axis, 2600, 'start')
+      expect(seen(low), axis).toEqual(seen(SAMPLE))
+      const high = resizeShape(low, 'Escalera1', axis, 2600, 'start')
+      expect(seen(high).filter(([id]) => id === 'Estudio')).toEqual(seen(SAMPLE).filter(([id]) => id === 'Estudio'))
+      // Corregidas las dos igual, vuelven a ir una encima de la otra.
+      expect(high.shapes.find((s) => s.id === 'Escalera1')).toMatchObject({ overX: 0, overY: 0 })
+      // Y voltear o girar no cambia cómo caen: dos y cuatro veces, como estaba.
+      expect(flipPlan(flipPlan(low))).toEqual(low)
+      expect([1, 2, 3, 4].reduce((p) => rotatePlan(p), low)).toEqual(low)
+      const mid = (p: Plan) => p.shapes.filter((s) => s.x !== null).map((s) => { const o = offset(p, s.floorId)!; return [s.x! + o.x + s.width / 2, s.y! + o.y + s.depth / 2] })
+      const [a, b] = [mid(low), mid(flipPlan(low))]
+      expect(b.map(([x]) => Math.round(b[0][0] - x) || 0)).toEqual(a.map(([x]) => Math.round(x - a[0][0]) || 0))
+    }
+  })
+  it('sin el tramo de abajo, lo que no es escalera no se apoya en nada', () => {
+    const p = { ...SAMPLE, shapes: SAMPLE.shapes.map((s) => (s.id === 'Estudio' ? { ...s, overShapeId: 'ya no está' } : s)) }
+    expect(underOf(p, p.shapes.find((s) => s.id === 'Estudio')!)).toBeNull()
+  })
   it('si el tramo de abajo ya no está, vale la escalera de abajo mientras solo haya una', () => {
     const lost = { ...SAMPLE, shapes: SAMPLE.shapes.map((s) => (s.id === 'Escalera' ? { ...s, id: 'nueva' } : s)) }
     const up = lost.shapes.find((s) => s.id === 'Escalera1')!
@@ -140,6 +212,10 @@ describe('escala', () => {
     expect(p.shapes[1]).toMatchObject({ x: 4510, width: 2000, depth: 3300, height: 2400 })
     expect(p.openings[0]).toMatchObject({ offset: 1100, width: 880, height: 2030 })
     expect(p.openings[1]).toEqual(loose.openings[1])
+  })
+  it('no deja nada más pequeño de lo que admite el fichero', () => {
+    const p = adjustScale(plan([shape('A', 'f0', [0, 0, 4000, 3000]), shape('B', 'f0', [4100, 0, 120, 3000])], [opening('p', 'A', 'right', 0, 110)]), { shapeId: 'A', axis: 'width', real: 2000 })
+    expect([p.shapes[1].width, p.openings[0].width]).toEqual([100, 100])
   })
   it('no se ofrece en cuanto hay un ancho o un fondo tomado con metro', () => {
     expect(canAdjustScale(loose)).toBe(true)

@@ -7,7 +7,8 @@ import type { Migration } from '../../../core/db/migrate'
  * - home_floors.level: 0 la baja, 1 la primera, -1 el sótano. Solo una planta viva por nivel.
  * - home_room_shapes: un rectángulo interior de una estancia. Los de la misma comparten group_id. location_id, si es una
  *   habitación; label, si solo existe en el plano. Sin x_mm e y_mm está sin colocar.
- * - home_room_shapes.over_shape_id: el tramo de la planta de abajo sobre el que va (la escalera).
+ * - home_room_shapes.over_shape_id: el tramo de la planta de abajo sobre el que va (la escalera). over_x_mm y over_y_mm,
+ *   lo que se aparta de su esquina.
  * - home_openings.offset_mm: desde la esquina izquierda (arriba y abajo) o la de arriba (izquierda y derecha).
  * - Borrar una planta solo marca la planta: sus tramos y huecos siguen a la suya y vuelven con ella.
  */
@@ -45,6 +46,8 @@ CREATE TABLE home_room_shapes (
   depth_source TEXT NOT NULL DEFAULT 'estimated',
   height_source TEXT,
   over_shape_id TEXT REFERENCES home_room_shapes (id),
+  over_x_mm INTEGER NOT NULL DEFAULT 0,
+  over_y_mm INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   deleted_at TEXT

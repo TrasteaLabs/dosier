@@ -62,7 +62,7 @@ En las tablas, todo es obligatorio salvo lo que ponga «Opcional».
 | `width` | Lo que mide de izquierda a derecha, como medida. |
 | `depth` | Lo que mide de arriba abajo, como medida. |
 | `height` | Opcional. Del suelo al techo, si no es la de su planta. |
-| `over` | Opcional. El tramo de la planta de abajo sobre el que va: `{ "key": "escalera", "piece": 0 }`. Con la misma `key` en las dos escaleras no hace falta. |
+| `over` | Opcional. El tramo de la planta de abajo sobre el que va: `{ "key": "escalera", "piece": 0 }`. Con la misma `key` en las dos escaleras no hace falta. Si sus esquinas de arriba a la izquierda no caen en el mismo punto, `dx` y `dy` dicen cuánto se aparta la de arriba hacia la derecha y hacia abajo. |
 | `openings` | Opcional. Sus puertas, ventanas y pasos. |
 
 Una medida se escribe siempre entera, `{ "mm": 3420, "source": "measured" }`. Los anchos y los fondos van de 100 a 100000.
@@ -97,7 +97,24 @@ Se considera que dos estancias comparten pared si las separan 500 mm o menos.
 
 ## Qué no vale y qué es solo un aviso
 
-No se puede traer un fichero al que le falte algo obligatorio, con una medida fuera de rango, con más de 1 MB o con más de 500 tramos. La app y `npm run plano` dicen qué falla y dónde, como `floors[0].rooms[2] (Cocina).pieces[0].width.mm: falta`.
+No se puede traer un fichero al que le falte algo obligatorio o que se salga de estos topes.
+
+| Qué | Tope |
+|---|---|
+| El fichero entero | 1 MB y 200 tramos |
+| Plantas | 20, con `level` entre -9 y 99 |
+| Estancias en una planta | 100 |
+| Tramos en una estancia | 20 |
+| Huecos en un tramo | 40 |
+| `name` y `key` | 60 letras |
+| Ancho y fondo de un tramo | de 100 a 100000 |
+| `height`, en todas partes | de 500 a 20000 |
+| `width` de un hueco | de 100 a 30000 |
+| `sill` | de 0 a 20000 |
+| `offset` | de -100000 a 100000 |
+| `x` e `y` | de -1000000 a 1000000 |
+
+La app y `npm run plano` dicen qué falla y dónde, como `floors[0].rooms[2] (Cocina).pieces[0].width.mm: falta`.
 
 Que dos estancias se pisen o que una puerta se salga de su pared **no impide traerlo**. Dosier lo enseña en «Por revisar» con los centímetros, y se arregla allí.
 

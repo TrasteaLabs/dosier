@@ -1,7 +1,7 @@
 import type { Db, Row, SqlValue } from '../../../core/db/types'
 import { getSetting, setSetting } from '../../../core/settings'
 import { newId, nowIso } from '../../../core/util'
-import { createLocation } from '../../inventory/repo'
+import { countItemsBy, createLocation, deleteLocation } from '../../inventory/repo'
 import { floorBelow, onlyStairs } from './geometry'
 import { USUAL, type Floor, type Opening, type Plan, type Shape, type ShapeKind, type Source } from './types'
 
@@ -18,6 +18,7 @@ const SHAPE: Column<Shape>[] = [
   ['id', 'id'], ['floorId', 'floor_id'], ['groupId', 'group_id'], ['locationId', 'location_id'], ['label', 'label'], ['kind', 'kind'],
   ['x', 'x_mm'], ['y', 'y_mm'], ['positionSource', 'position_source'], ['width', 'width_mm'], ['depth', 'depth_mm'], ['height', 'height_mm'],
   ['widthSource', 'width_source'], ['depthSource', 'depth_source'], ['heightSource', 'height_source'], ['overShapeId', 'over_shape_id'],
+  ['overX', 'over_x_mm'], ['overY', 'over_y_mm'],
 ]
 const OPENING: Column<Opening>[] = [
   ['id', 'id'], ['shapeId', 'shape_id'], ['side', 'side'], ['kind', 'kind'], ['offset', 'offset_mm'], ['width', 'width_mm'],
@@ -174,6 +175,8 @@ export async function addShape(db: Db, input: NewShape): Promise<Shape> {
       depthSource: input.source,
       heightSource: null,
       overShapeId: (below && !here.some((s) => s.kind === 'stairs') && onlyStairs(plan.shapes, below.id)?.id) || null,
+      overX: 0,
+      overY: 0,
     }
     await insertRow(tx, 'home_room_shapes', SHAPE, shape, nowIso())
     return shape
@@ -243,10 +246,10 @@ export async function previousPlan(db: Db): Promise<PreviousPlan | null> {
 /**
  * Sustituye, planta a planta, las que trae `plan`; las demás se quedan. Todo o nada. Lo que había se guarda para
  * «Recuperar el plano anterior» hasta la siguiente importación.
- * `newRooms`: grupos que entran como habitación nueva del inventario, con su nombre.
+ * `newRooms`: grupos que entran como habitación nueva del inventario, con su nombre. Devuelve las que crea.
  */
-export async function importPlan(db: Db, plan: Plan, newRooms: Map<string, { name: string; icon: string }> = new Map()): Promise<void> {
-  await db.transaction(async (tx) => {
+export async function importPlan(db: Db, plan: Plan, newRooms: Map<string, { name: string; icon: string }> = new Map()): Promise<string[]> {
+  return db.transaction(async (tx) => {
     const now = nowIso()
     const levels = plan.floors.map((f) => f.level)
     await swapFloors(tx, levels, [], now)
@@ -261,6 +264,16 @@ export async function importPlan(db: Db, plan: Plan, newRooms: Map<string, { nam
       await insertRow(tx, 'home_room_shapes', SHAPE, { ...s, ...(locationId ? { locationId, label: null } : {}), overShapeId: s.overShapeId ?? stairsBelow(s, plan, kept) }, now)
     }
     for (const o of plan.openings) await insertRow(tx, 'home_openings', OPENING, o, now)
+    return [...created.values()]
+  })
+}
+
+/** Deshace una importación recién hecha: vuelve el plano de antes y se van las habitaciones que creó, si siguen vacías. */
+export async function undoImport(db: Db, createdRooms: string[]): Promise<void> {
+  await db.transaction(async (tx) => {
+    await recoverPrevious(tx)
+    const things = await countItemsBy(tx, 'home', 'location_id')
+    for (const id of createdRooms) if (!things.get(id)) await deleteLocation(tx, id, null)
   })
 }
 

@@ -13,7 +13,7 @@ import { Page, TopAppBar } from '../../../core/ui/TopAppBar'
 import { CorrectSheet, type Measure } from './CorrectSheet'
 import { canAdjustScale, flipPlan, floorBelow, placedOn, roomsOf, rotatePlan } from './geometry'
 import { FloorSheet } from './FloorSheet'
-import { issuesOf, unchecked } from './issues'
+import { issuesOf, MAX_ISSUES, unchecked } from './issues'
 import { MeasureSheet } from './MeasureSheet'
 import { MoveSheet } from './MoveSheet'
 import { OpeningSheet } from './OpeningSheet'
@@ -178,8 +178,10 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
   const loose = rooms.flatMap((r) => r.shapes.filter((s) => !isPlaced(s)))
   const levels = plan.floors.map((f) => f.level)
   const [up, down] = [Math.max(...levels) + 1, Math.min(...levels) - 1]
+  /** Las de en medio que falten (se quitó una, o el fichero no la traía). */
+  const between = Array.from({ length: up - down - 1 }, (_, i) => up - 1 - i).filter((l) => !levels.includes(l))
 
-  const issues = [
+  const found = [
     ...issuesOf(plan, nameOf),
     ...plan.shapes.filter((s) => isOrphan(s, locations)).map((s) => ({ key: `orphan:${s.id}`, floorId: s.floorId, shapeId: s.id, text: 'Una estancia se ha quedado sin habitación' })),
   ]
@@ -236,11 +238,11 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
           Empieza por la escalera, que es lo que la une con la otra planta.
         </EmptyState>
       )}
-      {issues.length > 0 && (
+      {found.length > 0 && (
         <>
           <SectionHeader>Por revisar</SectionHeader>
           <ListGroup label="Por revisar">
-            {issues.map((i) => (
+            {found.slice(0, MAX_ISSUES).map((i) => (
               <ListItem
                 key={i.key}
                 leading="warning"
@@ -253,6 +255,7 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
                 }}
               />
             ))}
+            {found.length > MAX_ISSUES && <ListItem headline="Y más" supporting="Saldrán al arreglar estos" />}
           </ListGroup>
         </>
       )}
@@ -371,6 +374,7 @@ export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data:
         title="Nueva planta"
         choices={[
           { value: String(up), label: levelName(up), supporting: 'Encima de las demás', icon: 'arrow_upward' },
+          ...between.map((l) => ({ value: String(l), label: levelName(l), supporting: 'Entre las que ya hay', icon: 'layers' as const })),
           { value: String(down), label: levelName(down), supporting: 'Debajo de las demás', icon: 'arrow_downward' },
         ]}
         current={null}

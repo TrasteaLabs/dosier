@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createTestDb } from '../../../test/db'
 import type { Db } from '../../../core/db/types'
-import { createLocation, deleteLocation, listLocations } from '../../inventory/repo'
+import { createItem, createLocation, deleteLocation, listLocations } from '../../inventory/repo'
 import { floorOffsets, resizeShape, rotatePlan } from './geometry'
 import {
   addOpening, addShape, changePlan, createFloor, deleteFloor, deleteOpening, deleteShape, importPlan, levelName, loadPlan, previousPlan, recoverPrevious,
-  renameRoom, restoreFloor, restoreShape, undoChange, updateFloor, updateShape,
+  renameRoom, restoreFloor, restoreShape, undoChange, undoImport, updateFloor, updateShape,
 } from './repo'
 import { floor, SAMPLE, shape } from './samples'
 import type { Plan } from './types'
@@ -58,6 +58,20 @@ describe('medir', () => {
     expect(await loadPlan(db)).toEqual(before)
   })
   it('los nombres de las plantas', () => expect([-2, -1, 0, 1, 4].map(levelName)).toEqual(['Sótano 2', 'Sótano', 'Planta baja', 'Primera planta', 'Planta 4']))
+})
+
+describe('deshacer lo traído', () => {
+  it('vuelve el plano de antes y se van las habitaciones que creó, salvo la que ya tiene algo', async () => {
+    const names = async () => (await listLocations(db, 'home')).map((l) => l.name)
+    const before = await names()
+    const made = await importPlan(db, SAMPLE, new Map([['Aseo', { name: 'Aseo', icon: 'door' }], ['Estudio', { name: 'Estudio', icon: 'door' }]]))
+    expect(await names()).toEqual(expect.arrayContaining(['Aseo', 'Estudio']))
+    const study = (await listLocations(db, 'home')).find((l) => l.name === 'Estudio')!
+    await createItem(db, 'home', { name: 'Lámpara', locationId: study.id })
+    await undoImport(db, made)
+    expect((await loadPlan(db)).floors).toEqual([])
+    expect((await names()).sort()).toEqual([...before, 'Estudio'].sort())
+  })
 })
 
 describe('cambiar', () => {

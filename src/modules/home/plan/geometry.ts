@@ -1,4 +1,4 @@
-import { isPlaced, roomKey, USUAL, type Floor, type Opening, type PlacedShape, type Plan, type Shape, type Side } from './types.ts'
+import { isPlaced, LIMITS, roomKey, USUAL, type Floor, type Opening, type PlacedShape, type Plan, type Shape, type Side } from './types.ts'
 
 /**
  * Las cuentas del plano, sin base de datos ni pantalla. Lo que cambia el plano recibe uno y devuelve otro; quien lo
@@ -84,32 +84,79 @@ export const usualWall = (a: Shape, b: Shape) => (roomKey(a) === roomKey(b) ? 0 
 /* ─────────── Corregir una medida ─────────── */
 
 /**
- * Cambia lo que mide un tramo hacia el lado que se diga y empuja lo que queda más allá en su planta. Un tramo sin
- * colocar solo cambia de medida. Los huecos se quedan donde estaban en la casa: si crece por la izquierda, los de arriba
- * y abajo se corren con ella.
+ * Cambia lo que mide un tramo hacia el lado que se diga y empuja lo que toca más allá (`pushed`). Un tramo sin colocar
+ * solo cambia de medida. Un hueco se queda donde estaba en la casa, salvo que su distancia a la esquina se tomara con el
+ * metro: entonces la que se conserva es esa. Las plantas de encima tampoco se mueven.
  */
 export function resizeShape(plan: Plan, shapeId: string, axis: Axis, size: number, grow: Grow): Plan {
   const shape = plan.shapes.find((s) => s.id === shapeId)
   if (!shape) return plan
   const delta = size - shape[axis]
   if (!delta) return plan
-  const pos = axis === 'width' ? 'x' : 'y'
-  const openings =
-    grow === 'end'
-      ? plan.openings
-      : plan.openings.map((o) => (o.shapeId === shapeId && horizontal(o.side) === (axis === 'width') ? { ...o, offset: o.offset + delta } : o))
+  const [pos, over] = axis === 'width' ? (['x', 'overX'] as const) : (['y', 'overY'] as const)
+  const openings = plan.openings.map((o) => {
+    if (o.shapeId !== shapeId || horizontal(o.side) !== (axis === 'width')) return o
+    const moves = o.source === 'measured' ? !leftIsStart(o.side) : grow === 'start'
+    return moves ? { ...o, offset: o.offset + delta } : o
+  })
   if (!isPlaced(shape)) return { ...plan, openings, shapes: plan.shapes.map((s) => (s.id === shapeId ? { ...s, [axis]: size } : s)) }
 
-  const start = shape[pos]
-  const end = start + shape[axis]
+  const shifts = pushed(placedOn(plan.shapes, shape.floorId), shape, axis, delta, grow)
   const shapes = plan.shapes.map((s) => {
-    if (s.id === shapeId) return { ...s, [axis]: size, [pos]: grow === 'end' ? start : start - delta }
-    if (s.floorId !== shape.floorId || !isPlaced(s)) return s
-    if (grow === 'end' && s[pos] >= end - PUSH_TOLERANCE) return { ...s, [pos]: s[pos] + delta }
-    if (grow === 'start' && s[pos] + s[axis] <= start + PUSH_TOLERANCE) return { ...s, [pos]: s[pos] - delta }
-    return s
+    const by = shifts.get(s.id)
+    const next = s.id === shapeId ? { ...s, [axis]: size, [pos]: grow === 'end' ? shape[pos] : shape[pos] - delta } : by && isPlaced(s) ? { ...s, [pos]: s[pos] + by } : s
+    if (grow === 'end') return next
+    // Se ha movido la esquina por la que se alinean dos plantas: se apunta lo que se aparta, y ninguna se corre.
+    const under = restsOn(plan, s)
+    const apart = s.id === shapeId ? -delta : under?.shape.id === shapeId ? delta : 0
+    return under && apart ? { ...next, overShapeId: under.shape.id, overX: under.x, overY: under.y, [over]: under[pos] + apart } : next
   })
   return { ...plan, openings, shapes }
+}
+
+/** En qué paredes la esquina izquierda, vista desde dentro, es la de menor coordenada. */
+export const leftIsStart = (side: Side) => side === 'top' || side === 'right'
+
+/**
+ * Cuánto se corre cada tramo al crecer (o encoger) `shape`. Solo se mueve lo que queda más allá, y lo justo para que cada
+ * estancia conserve el muro con lo que tiene justo antes: si dos estancias alineadas dan a la misma, corregir la segunda
+ * no la empuja otra vez. Los tramos de una estancia se corren juntos.
+ */
+function pushed(here: PlacedShape[], shape: PlacedShape, axis: Axis, delta: number, grow: Grow): Map<string, number> {
+  const [pos, side, cross] = axis === 'width' ? (['x', 'y', 'depth'] as const) : (['y', 'x', 'width'] as const)
+  // Hacia el principio, lo mismo en un espejo.
+  const from = (s: PlacedShape) => (grow === 'end' ? s[pos] : -(s[pos] + s[axis]))
+  const to = (s: PlacedShape) => from(s) + s[axis]
+  const facing = (a: PlacedShape, b: PlacedShape) => Math.min(a[side] + a[cross], b[side] + b[cross]) - Math.max(a[side], b[side]) > TOLERANCE
+
+  const bodies = new Map<string, PlacedShape[]>()
+  for (const s of here) if (s.id !== shape.id && from(s) >= to(shape) - PUSH_TOLERANCE) bodies.set(roomKey(s), [...(bodies.get(roomKey(s)) ?? []), s])
+  const bodyOf = new Map([...bodies].flatMap(([key, list]) => list.map((s) => [s.id, key] as const)))
+  const shift = new Map([...bodies.keys()].map((key) => [key, 0]))
+  // El otro tramo de la misma estancia va siempre pegado.
+  const own = roomKey(shape)
+  const glued = !!bodies.get(own)?.some((s) => facing(s, shape) && Math.abs(from(s) - to(shape)) <= TOLERANCE)
+  if (glued) shift.set(own, delta)
+
+  const before = [...bodies].map(([key, list]) => {
+    const near = list.flatMap((s) =>
+      here.filter((o) => bodyOf.get(o.id) !== key && from(o) < from(s) && to(o) <= from(s) + PUSH_TOLERANCE && facing(o, s)).map((o) => ({ o, gap: from(s) - to(o) })),
+    )
+    const wall = Math.max(USUAL.wall, Math.min(...near.map((n) => n.gap)))
+    return { key, near: near.map(({ o, gap }) => ({ id: o.id, body: bodyOf.get(o.id), spare: gap - Math.min(gap, wall) })) }
+  })
+  for (let round = 0, moved = true; moved && round <= bodies.size; round++) {
+    moved = false
+    for (const { key, near } of before) {
+      if (!near.length || (glued && key === own)) continue
+      const by = Math.max(...near.map((n) => (n.id === shape.id ? delta : n.body ? shift.get(n.body)! : 0) - n.spare))
+      if (by === shift.get(key)) continue
+      shift.set(key, by)
+      moved = true
+    }
+  }
+  const sign = grow === 'end' ? 1 : -1
+  return new Map([...bodyOf].map(([id, key]) => [id, sign * shift.get(key)!]))
 }
 
 export const moveShape = (plan: Plan, shapeId: string, dx: number, dy: number): Plan => ({
@@ -150,9 +197,25 @@ function mapPlan(plan: Plan, shape: (s: Shape) => Shape, opening: (o: Opening, s
 }
 
 /** Como en un espejo, de izquierda a derecha y en todas las plantas. */
-export const flipPlan = (plan: Plan): Plan => mapPlan(plan, flipShape, flipOpening)
+export const flipPlan = (plan: Plan): Plan =>
+  mapPlan(
+    plan,
+    (s) => {
+      const under = restsOn(plan, s)
+      return under ? { ...flipShape(s), overShapeId: under.shape.id, overX: under.shape.width - s.width - under.x || 0, overY: under.y } : flipShape(s)
+    },
+    flipOpening,
+  )
 /** Un cuarto de vuelta a la derecha, todas las plantas. */
-export const rotatePlan = (plan: Plan): Plan => mapPlan(plan, turnShape, turnOpening)
+export const rotatePlan = (plan: Plan): Plan =>
+  mapPlan(
+    plan,
+    (s) => {
+      const under = restsOn(plan, s)
+      return under ? { ...turnShape(s), overShapeId: under.shape.id, overX: under.shape.depth - s.depth - under.y || 0, overY: under.x } : turnShape(s)
+    },
+    turnOpening,
+  )
 /** Gira una sola estancia sobre sí misma, con sus huecos. Si está colocada, no cambia de esquina. */
 export function rotateShape(plan: Plan, shapeId: string): Plan {
   return mapPlan(plan, (s) => ({ ...turnShape(s), x: s.x, y: s.y }), turnOpening, shapeId)
@@ -173,6 +236,7 @@ export function adjustScale(plan: Plan, ref: { shapeId: string; axis: Axis; real
   if (!shape || !canAdjustScale(plan)) return plan
   const k = ref.real / shape[ref.axis]
   const scaled = (n: number) => Math.round(n * k) || 0
+  const within = (n: number, { min, max }: { min: number; max: number }) => Math.min(max, Math.max(min, scaled(n)))
   return {
     ...plan,
     shapes: plan.shapes.map((s) => {
@@ -180,12 +244,14 @@ export function adjustScale(plan: Plan, ref: { shapeId: string; axis: Axis; real
         ...s,
         x: s.x === null ? null : scaled(s.x),
         y: s.y === null ? null : scaled(s.y),
-        width: s.widthSource === 'estimated' ? scaled(s.width) : s.width,
-        depth: s.depthSource === 'estimated' ? scaled(s.depth) : s.depth,
+        width: s.widthSource === 'estimated' ? within(s.width, LIMITS.room) : s.width,
+        depth: s.depthSource === 'estimated' ? within(s.depth, LIMITS.room) : s.depth,
+        overX: scaled(s.overX),
+        overY: scaled(s.overY),
       }
       return s.id === ref.shapeId ? { ...next, [ref.axis]: ref.real, [`${ref.axis}Source`]: 'measured' } : next
     }),
-    openings: plan.openings.map((o) => (o.source === 'estimated' ? { ...o, offset: scaled(o.offset), width: scaled(o.width) } : o)),
+    openings: plan.openings.map((o) => (o.source === 'estimated' ? { ...o, offset: within(o.offset, LIMITS.offset), width: within(o.width, LIMITS.opening) } : o)),
   }
 }
 
@@ -218,16 +284,23 @@ export function onlyStairs(shapes: Shape[], floorId: string): Shape | null {
 }
 
 /**
- * Sobre qué tramo va este. Si el que tenía apuntado ya no está (se importó otra vez la planta de abajo), vale la
- * escalera de abajo, si solo hay una.
+ * Sobre qué tramo va este. Si el que tenía apuntado ya no está (se importó otra vez la planta de abajo), a una escalera le
+ * vale la de abajo, si solo hay una.
  */
 export function underOf(plan: Plan, shape: Shape): Shape | null {
   if (!shape.overShapeId) return null
   const own = plan.shapes.find((s) => s.id === shape.overShapeId)
-  if (own) return own
+  if (own || shape.kind !== 'stairs') return own ?? null
   const floor = plan.floors.find((f) => f.id === shape.floorId)
   const below = floor && floorBelow(plan.floors, floor)
   return below ? onlyStairs(plan.shapes, below.id) : null
+}
+
+/** Lo mismo, con lo que se aparta de su esquina. Sobre otra escalera que la apuntada, una encima de la otra. */
+export function restsOn(plan: Plan, shape: Shape): { shape: Shape; x: number; y: number } | null {
+  const under = underOf(plan, shape)
+  if (!under) return null
+  return under.id === shape.overShapeId ? { shape: under, x: shape.overX, y: shape.overY } : { shape: under, x: 0, y: 0 }
 }
 
 /**
@@ -239,10 +312,11 @@ export function floorOffsets(plan: Plan): Map<string, { x: number; y: number }> 
   for (const floor of [...plan.floors].sort((a, b) => a.level - b.level)) {
     let offset = { x: 0, y: 0 }
     for (const s of placedOn(plan.shapes, floor.id)) {
-      const under = underOf(plan, s)
+      const rest = restsOn(plan, s)
+      const under = rest?.shape
       const base = under && offsets.get(under.floorId)
-      if (!under || !base || !isPlaced(under)) continue
-      offset = { x: base.x + under.x - s.x, y: base.y + under.y - s.y }
+      if (!rest || !under || !base || !isPlaced(under)) continue
+      offset = { x: base.x + under.x + rest.x - s.x, y: base.y + under.y + rest.y - s.y }
       break
     }
     offsets.set(floor.id, offset)

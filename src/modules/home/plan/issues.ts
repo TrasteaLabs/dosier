@@ -1,7 +1,10 @@
 import { placedOn, TOLERANCE, wallLength } from './geometry.ts'
 import { roomKey, type Opening, type PlacedShape, type Plan, type Shape } from './types.ts'
 import { centimeters, marked } from './units.ts'
-import { openingsAround, wallAt, wallsOf } from './walls.ts'
+import { wallAt, wallsOf } from './walls.ts'
+
+/** Más avisos que estos no ayudan (y un fichero malo puede dar miles): se enseñan estos y se dice que hay más. */
+export const MAX_ISSUES = 30
 
 /** Lo que no cuadra en el plano. Son avisos: ni cambian datos ni impiden guardar. */
 export interface Issue {
@@ -22,12 +25,15 @@ export function overlapOf(a: PlacedShape, b: PlacedShape): number {
   return Math.max(0, Math.min(x, y))
 }
 
+/** Todos, o hasta uno más de los que se enseñan. */
 export function issuesOf(plan: Plan, nameOf: (s: Shape) => string): Issue[] {
   const out: Issue[] = []
   for (const floor of plan.floors) {
+    if (out.length > MAX_ISSUES) break
     const placed = placedOn(plan.shapes, floor.id)
-    for (const [i, a] of placed.entries())
+    pairs: for (const [i, a] of placed.entries())
       for (const b of placed.slice(i + 1)) {
+        if (out.length > MAX_ISSUES) break pairs
         const mm = overlapOf(a, b)
         if (mm <= TOLERANCE) continue
         const who = roomKey(a) === roomKey(b) ? `Dos tramos de ${nameOf(a)}` : `${nameOf(a)} y ${nameOf(b)}`
@@ -37,6 +43,7 @@ export function issuesOf(plan: Plan, nameOf: (s: Shape) => string): Issue[] {
     const here = new Map(plan.shapes.filter((s) => s.floorId === floor.id).map((s) => [s.id, s]))
     const openings = plan.openings.filter((o) => here.has(o.shapeId))
     for (const o of openings) {
+      if (out.length > MAX_ISSUES) break
       const s = here.get(o.shapeId)!
       const beyond = Math.max(-o.offset, o.offset + o.width - wallLength(s, o.side))
       if (beyond > TOLERANCE)
@@ -52,6 +59,7 @@ export function issuesOf(plan: Plan, nameOf: (s: Shape) => string): Issue[] {
       return { from, to: from + o.width }
     }
     for (const [i, a] of openings.entries()) {
+      if (out.length > MAX_ISSUES) break
       const wall = byId.has(a.shapeId) && wallAt(walls, a)
       if (!wall || !wall.neighborId) continue
       for (const b of openings.slice(i + 1)) {
@@ -88,6 +96,9 @@ export function unchecked(plan: Plan, floorId: string, nameOf: (s: Shape) => str
   if (!floor) return out
   const here = plan.shapes.filter((s) => s.floorId === floorId)
   const byId = new Map(here.map((s) => [s.id, s]))
+  const walls = wallsOf(placedOn(here, floorId))
+  const openings = new Map<string, Opening[]>(here.map((s) => [s.id, []]))
+  for (const o of plan.openings) if (o.source !== 'measured') openings.get(o.shapeId)?.push(o)
   for (const s of here) {
     const pieces = here.filter((x) => roomKey(x) === roomKey(s))
     const name = pieces.length > 1 ? `${nameOf(s)}, tramo ${pieces.indexOf(s) + 1}` : nameOf(s)
@@ -95,8 +106,8 @@ export function unchecked(plan: Plan, floorId: string, nameOf: (s: Shape) => str
     if (s.widthSource !== 'measured') add('width', 'ancho', marked(s.width, s.widthSource))
     if (s.depthSource !== 'measured') add('depth', 'fondo', marked(s.depth, s.depthSource))
     if (s.height !== null && s.heightSource !== 'measured') add('height', 'altura', marked(s.height, s.heightSource ?? 'assumed'))
-    for (const { opening: o, otherId } of openingsAround(plan, s.id)) {
-      if (o.shapeId !== s.id || o.source === 'measured') continue
+    for (const o of openings.get(s.id) ?? []) {
+      const otherId = wallAt(walls, o)?.neighborId
       const other = otherId ? nameOf(byId.get(otherId)!) : null
       out.push({ key: `opening:${o.id}`, text: `${name}, ${openingTitle(o.kind, other).replace(/^./, (c) => c.toLowerCase())}`, value: marked(o.width, o.source), check: { kind: 'opening', shapeId: s.id, openingId: o.id } })
     }

@@ -1,4 +1,4 @@
-import { floorBelow, roomsOf, underOf } from './geometry.ts'
+import { floorBelow, restsOn, roomsOf } from './geometry.ts'
 import { LIMITS, SIDES, USUAL, type Floor, type Opening, type OpeningKind, type Plan, type Shape, type ShapeKind, type Side, type Source } from './types.ts'
 
 /**
@@ -10,7 +10,7 @@ import { LIMITS, SIDES, USUAL, type Floor, type Opening, type OpeningKind, type 
 export const PLAN_FORMAT = 'dosier-plan'
 export const PLAN_VERSION = 1
 /** Topes: se miran antes de recorrer nada. */
-export const FILE_LIMITS = { bytes: 1024 * 1024, floors: 20, rooms: 100, pieces: 20, openings: 40, totalPieces: 500, messages: 20 } as const
+export const FILE_LIMITS = { bytes: 1024 * 1024, floors: 20, rooms: 100, pieces: 20, openings: 40, totalPieces: 200, messages: 20 } as const
 
 /** Una estancia del fichero, para casarla con una habitación de casa. */
 export interface FileRoom {
@@ -179,13 +179,18 @@ export function readPlanFile(text: string, newId: () => string = () => crypto.ra
           depthSource: depth?.source ?? 'estimated',
           heightSource: ownHeight?.source ?? null,
           overShapeId: null,
+          overX: 0,
+          overY: 0,
         }
         plan.shapes.push(shape)
         pieces.push(shape.id)
         if (own(p, 'over') !== undefined) {
-          const over = c.object(own(p, 'over'), `${pat}.over`, ['key', 'piece'])
+          const over = c.object(own(p, 'over'), `${pat}.over`, ['key', 'piece', 'dx', 'dy'])
           const overKey = over && c.name(own(over, 'key'), `${pat}.over.key`)
           const piece = over && (own(over, 'piece') === undefined ? 0 : c.number(own(over, 'piece'), `${pat}.over.piece`, { min: 0, max: FILE_LIMITS.pieces - 1 }, ''))
+          const apart = (k: 'dx' | 'dy') => (over && own(over, k) !== undefined ? c.number(own(over, k), `${pat}.over.${k}`, LIMITS.position) : 0) ?? 0
+          shape.overX = apart('dx')
+          shape.overY = apart('dy')
           if (overKey && piece !== null) overs.push({ shape, key: overKey, piece, at: `${pat}.over` })
         }
 
@@ -255,7 +260,8 @@ export function writePlanFile(plan: Plan, nameOf: (s: Shape) => string, isKnown:
   const floors = plan.floors.map((floor) => ({
     floor,
     rooms: roomsOf(plan.shapes, floor.id).map(({ shapes }) => {
-      const base = slug(nameOf(shapes[0]))
+      // Con sitio para el número, dentro de lo que admite el lector.
+      const base = slug(nameOf(shapes[0])).slice(0, LIMITS.name - 5).replace(/-$/, '')
       let key = base
       for (let n = 2; used.has(key); n++) key = `${base}-${n}`
       used.add(key)
@@ -276,14 +282,16 @@ export function writePlanFile(plan: Plan, nameOf: (s: Shape) => string, isKnown:
         ...(shapes[0].locationId && isKnown(shapes[0].locationId) ? { locationId: shapes[0].locationId } : {}),
         kind: shapes[0].kind,
         pieces: shapes.map((s) => {
-          const over = underOf(plan, s)
+          const over = restsOn(plan, s)
           return {
             shape: 'rect',
             ...(s.x === null || s.y === null ? {} : { position: { x: s.x, y: s.y, source: s.positionSource } }),
             width: measure(s.width, s.widthSource),
             depth: measure(s.depth, s.depthSource),
             ...(s.height === null ? {} : { height: measure(s.height, s.heightSource ?? 'assumed') }),
-            ...(over && over.floorId === floorBelow(plan.floors, floor)?.id ? { over: where.get(over.id) } : {}),
+            ...(over && over.shape.floorId === floorBelow(plan.floors, floor)?.id
+              ? { over: { ...where.get(over.shape.id)!, ...(over.x || over.y ? { dx: over.x, dy: over.y } : {}) } }
+              : {}),
             openings: plan.openings.filter((o) => o.shapeId === s.id).map(({ side, kind, offset, width, height, sill, source }) => ({ side, kind, offset, width, height, sill, source })),
           }
         }),

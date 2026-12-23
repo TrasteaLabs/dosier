@@ -43,6 +43,9 @@ export interface Shape {
   heightSource: Source | null
   /** El tramo de la planta de abajo sobre el que va: alinea las dos plantas. */
   overShapeId: string | null
+  /** Cuánto se aparta su esquina de la del tramo sobre el que va. Cero, una encima de la otra. */
+  overX: number
+  overY: number
 }
 
 export interface Opening {

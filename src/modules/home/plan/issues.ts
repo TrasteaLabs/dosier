@@ -1,7 +1,7 @@
 import { placedOn, TOLERANCE, wallLength } from './geometry.ts'
 import { roomKey, type Opening, type PlacedShape, type Plan, type Shape } from './types.ts'
-import { centimeters } from './units.ts'
-import { wallAt, wallsOf } from './walls.ts'
+import { centimeters, marked } from './units.ts'
+import { openingsAround, wallAt, wallsOf } from './walls.ts'
 
 /** Lo que no cuadra en el plano. Son avisos: ni cambian datos ni impiden guardar. */
 export interface Issue {
@@ -68,5 +68,39 @@ export function issuesOf(plan: Plan, nameOf: (s: Shape) => string): Issue[] {
       }
     }
   }
+  return out
+}
+
+/** Cómo se nombra un hueco visto desde una estancia: «Puerta a Cocina», «Ventana a la calle». */
+export function openingTitle(kind: Opening['kind'], other: string | null): string {
+  const name = OPENING_NAME[kind]
+  return `${name[0].toUpperCase()}${name.slice(1)} ${other ? `a ${other}` : 'al exterior'}`
+}
+
+/* ─────────── Por comprobar ─────────── */
+
+export type Check = { kind: 'size'; shapeId: string; axis: 'width' | 'depth' | 'height' } | { kind: 'opening'; shapeId: string; openingId: string } | { kind: 'floor' }
+
+/** Lo que falta por medir con el metro en una planta: dos por tramo, una por hueco y su altura, una vez. */
+export function unchecked(plan: Plan, floorId: string, nameOf: (s: Shape) => string): { key: string; text: string; value: string; check: Check }[] {
+  const out: ReturnType<typeof unchecked> = []
+  const floor = plan.floors.find((f) => f.id === floorId)
+  if (!floor) return out
+  const here = plan.shapes.filter((s) => s.floorId === floorId)
+  const byId = new Map(here.map((s) => [s.id, s]))
+  for (const s of here) {
+    const pieces = here.filter((x) => roomKey(x) === roomKey(s))
+    const name = pieces.length > 1 ? `${nameOf(s)}, tramo ${pieces.indexOf(s) + 1}` : nameOf(s)
+    const add = (axis: 'width' | 'depth' | 'height', what: string, value: string) => out.push({ key: `${axis}:${s.id}`, text: `${name}, ${what}`, value, check: { kind: 'size', shapeId: s.id, axis } })
+    if (s.widthSource !== 'measured') add('width', 'ancho', marked(s.width, s.widthSource))
+    if (s.depthSource !== 'measured') add('depth', 'fondo', marked(s.depth, s.depthSource))
+    if (s.height !== null && s.heightSource !== 'measured') add('height', 'altura', marked(s.height, s.heightSource ?? 'assumed'))
+    for (const { opening: o, otherId } of openingsAround(plan, s.id)) {
+      if (o.shapeId !== s.id || o.source === 'measured') continue
+      const other = otherId ? nameOf(byId.get(otherId)!) : null
+      out.push({ key: `opening:${o.id}`, text: `${name}, ${openingTitle(o.kind, other).replace(/^./, (c) => c.toLowerCase())}`, value: marked(o.width, o.source), check: { kind: 'opening', shapeId: s.id, openingId: o.id } })
+    }
+  }
+  if (here.length && floor.heightSource !== 'measured') out.push({ key: 'floor', text: 'Altura del suelo al techo', value: marked(floor.height, floor.heightSource), check: { kind: 'floor' } })
   return out
 }

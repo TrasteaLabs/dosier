@@ -1,5 +1,5 @@
-import { horizontal, TOLERANCE, wallLength } from './geometry.ts'
-import { OPPOSITE, roomKey, SIDES, USUAL, type Opening, type PlacedShape, type Side } from './types.ts'
+import { horizontal, placedOn, TOLERANCE, wallLength } from './geometry.ts'
+import { OPPOSITE, roomKey, SIDES, USUAL, type Opening, type PlacedShape, type Plan, type Side } from './types.ts'
 
 /**
  * Las paredes no se guardan: son lo que queda entre los tramos. Esta es la única función que las saca, para el dibujo,
@@ -100,4 +100,16 @@ export function neighborsAt(walls: WallSegment[], shapeId: string, side: Side): 
 /** La distancia que se teclea («desde la esquina izquierda, mirando la pared desde dentro») a la que se guarda, y al revés. */
 export function offsetFromLeft(length: number, side: Side, fromLeft: number, width: number): number {
   return side === 'top' || side === 'right' ? fromLeft : length - fromLeft - width
+}
+
+/** Los huecos que dan a un tramo, con lo que hay al otro lado: los suyos y los que se apuntaron desde la vecina. */
+export function openingsAround(plan: Plan, shapeId: string): { opening: Opening; otherId: string | null }[] {
+  const shape = plan.shapes.find((s) => s.id === shapeId)
+  if (!shape) return []
+  const walls = wallsOf(placedOn(plan.shapes, shape.floorId))
+  return plan.openings.flatMap((opening) => {
+    const neighbor = wallAt(walls, opening)?.neighborId ?? null
+    if (opening.shapeId === shapeId) return [{ opening, otherId: neighbor }]
+    return neighbor === shapeId ? [{ opening, otherId: opening.shapeId }] : []
+  })
 }

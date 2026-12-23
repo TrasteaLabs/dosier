@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { flipPlan, placedOn } from './geometry'
-import { opening, SAMPLE, shape } from './samples'
+import { unchecked } from './issues'
+import { floor, opening, SAMPLE, shape } from './samples'
 import type { Opening, PlacedShape, Side } from './types'
-import { neighborsAt, offsetFromLeft, wallAt, wallsOf } from './walls'
+import { neighborsAt, offsetFromLeft, openingsAround, wallAt, wallsOf } from './walls'
 
 const placed = (...s: ReturnType<typeof shape>[]) => s as PlacedShape[]
 const side = (shapes: PlacedShape[], id: string, s: Side) => wallsOf(shapes).filter((w) => w.shapeId === id && w.side === s).map((w) => [w.from, w.to, w.neighborId, w.thickness])
@@ -64,4 +65,27 @@ describe('puertas descentradas (para cazar el plano en espejo)', () => {
       const flipped = flipPlan({ floors: [], shapes: [room], openings: [opening('o', 'A', s, offset, 1000)] })
       expect(point(flipped.openings[0], flipped.shapes[0] as PlacedShape)).toEqual([-expected[s][0] || 0, expected[s][1]])
     })
+})
+
+describe('Los huecos de una estancia', () => {
+  const plan = { floors: [floor('f')], shapes: [shape('A', 'f', [0, 0, 3000, 2000]), shape('B', 'f', [3100, 0, 2000, 2000])], openings: [opening('puerta', 'A', 'right', 500), opening('ventana', 'B', 'right', 500, 900, { kind: 'window', source: 'measured' })] }
+  const nameOf = (s: { id: string }) => s.id
+
+  it('se ven desde las dos, apuntados una sola vez', () => {
+    expect(openingsAround(plan, 'A').map((x) => [x.opening.id, x.otherId])).toEqual([['puerta', 'B']])
+    expect(openingsAround(plan, 'B').map((x) => [x.opening.id, x.otherId])).toEqual([['puerta', 'A'], ['ventana', null]])
+  })
+
+  it('por comprobar: dos por tramo, una por hueco y la altura una vez', () => {
+    expect(unchecked(plan, 'f', nameOf).map((u) => [u.text, u.value])).toEqual([
+      ['A, ancho', '≈ 3,00'],
+      ['A, fondo', '≈ 2,00'],
+      ['A, puerta a B', '≈ 0,80'],
+      ['B, ancho', '≈ 2,00'],
+      ['B, fondo', '≈ 2,00'],
+      ['Altura del suelo al techo', '¿2,50?'],
+    ])
+    const done = { ...plan, floors: [floor('f', 0, { heightSource: 'measured' })], openings: [], shapes: plan.shapes.map((s) => ({ ...s, widthSource: 'measured' as const, depthSource: 'measured' as const })) }
+    expect(unchecked(done, 'f', nameOf)).toEqual([])
+  })
 })

@@ -7,11 +7,15 @@ import { iconFor, roomIcon } from '../../../core/ui/icons'
 import { Sheet } from '../../../core/ui/Sheet'
 import { useSnackbar } from '../../../core/ui/Snackbar'
 import { createLocation } from '../../inventory/repo'
+import type { Measure } from './CorrectSheet'
 import { floorBelow, placedOn, roomsOf, underOf } from './geometry'
+import { openingTitle } from './issues'
 import { deleteShape, renameRoom, restoreShape, undoChange, updateShape, type PlanChange, type RoomChoice } from './repo'
 import { isPlaced, LIMITS, roomKey, type Shape } from './types'
+import { marked } from './units'
 import type { PlanData } from './usePlan'
-import { isOrphan, roomLine } from './view'
+import { isOrphan } from './view'
+import { openingsAround } from './walls'
 
 /** Lo que se puede hacer con una estancia del plano. Con dos tramos, primero se elige cuál. */
 export function RoomSheet({
@@ -23,6 +27,8 @@ export function RoomSheet({
   onPlace,
   onMove,
   onPiece,
+  onCorrect,
+  onOpening,
 }: {
   open: boolean
   onClose: () => void
@@ -32,6 +38,8 @@ export function RoomSheet({
   onPlace: (shapeId: string) => void
   onMove: (shapeId: string) => void
   onPiece: (shapeId: string) => void
+  onCorrect: (measure: Measure) => void
+  onOpening: (o: { shapeId: string; openingId: string | null }) => void
 }) {
   const { plan, locations, nameOf, counts } = data
   const navigate = useNavigate()
@@ -98,7 +106,24 @@ export function RoomSheet({
         )}
         {orphan && <p className="section-note">Su habitación se quitó en Ajustes. Di cuál es ahora o déjala solo en el plano.</p>}
         <ul className="sheet-list">
-          <ListItem leading="straighten" headline="Medidas" supporting={roomLine([shape])} />
+          <ListItem headline="Ancho" trailing={`${marked(shape.width, shape.widthSource)} m`} onClick={() => onCorrect('width')} />
+          <ListItem headline="Fondo" trailing={`${marked(shape.depth, shape.depthSource)} m`} onClick={() => onCorrect('depth')} />
+          <ListItem
+            headline="Altura"
+            supporting={shape.height === null ? 'La de su planta' : undefined}
+            trailing={`${shape.height === null ? marked(floor!.height, floor!.heightSource) : marked(shape.height, shape.heightSource ?? 'assumed')} m`}
+            onClick={() => onCorrect('height')}
+          />
+          {openingsAround(plan, shape.id).map(({ opening: o, otherId }) => (
+            <ListItem
+              key={o.id}
+              leading={o.kind === 'window' ? 'window' : o.kind === 'door' ? 'door_front' : 'door_open'}
+              headline={openingTitle(o.kind, otherId && nameOf(plan.shapes.find((s) => s.id === otherId)!))}
+              trailing={`${marked(o.width, o.source)} m`}
+              onClick={() => onOpening({ shapeId: o.shapeId, openingId: o.id })}
+            />
+          ))}
+          <ListItem leading="add" leadingTone="primary" headline="Añadir puerta o ventana" onClick={() => onOpening({ shapeId: shape.id, openingId: null })} />
           {placed && <ListItem leading="open_with" headline="Mover unos centímetros" onClick={() => onMove(shape.id)} />}
           {placed && placedOn(plan.shapes, shape.floorId).length > 1 && <ListItem leading="square_foot" headline="Colocarla en otro sitio" onClick={() => onPlace(shape.id)} />}
           {shape.kind !== 'stairs' && <ListItem leading="add" headline="Añadir otro tramo" supporting="Si tiene forma de L" onClick={() => onPiece(shape.id)} />}

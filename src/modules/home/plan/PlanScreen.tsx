@@ -4,30 +4,36 @@ import { countLabel } from '../../../core/format'
 import { useDbMutation } from '../../../core/services'
 import { Button, Chip, EmptyState, Fab, IconButton, ListGroup, ListItem, SectionHeader, SkeletonRows } from '../../../core/ui/components'
 import { ChoiceSheet } from '../../../core/ui/editSheets'
+import { Sheet } from '../../../core/ui/Sheet'
 import { Icon } from '../../../core/ui/symbols/Icon'
 import { Page, TopAppBar } from '../../../core/ui/TopAppBar'
-import { floorBelow, placedOn, roomsOf } from './geometry'
+import { CorrectSheet, type Measure } from './CorrectSheet'
+import { canAdjustScale, flipPlan, floorBelow, placedOn, roomsOf, rotatePlan } from './geometry'
 import { FloorSheet } from './FloorSheet'
+import { issuesOf, unchecked } from './issues'
 import { MeasureSheet } from './MeasureSheet'
 import { MoveSheet } from './MoveSheet'
+import { OpeningSheet } from './OpeningSheet'
 import { PlaceSheet } from './PlaceSheet'
 import { PlanStage } from './PlanStage'
 import { usePlanChange } from './planChange'
 import { createFloor, levelName } from './repo'
 import { RoomSheet } from './RoomSheet'
+import { ScaleSheet } from './ScaleSheet'
 import { isPlaced, roomKey, type Shape } from './types'
 import { marked } from './units'
 import { usePlan, type PlanData } from './usePlan'
-import { floorArea, loadPlanPrefs, roomIconOf, roomLine, roomSpoken, savePlanPrefs, type PlanPrefs } from './view'
+import { floorArea, isOrphan, loadPlanPrefs, roomIconOf, roomLine, roomSpoken, savePlanPrefs, type PlanPrefs } from './view'
 
 /** «Plano de la casa»: el dibujo de cada planta y, debajo, la lista de sus estancias, que vale por sí sola. */
 export function PlanScreen() {
   const data = usePlan()
+  const [menu, setMenu] = useState(false)
   return (
     <>
-      <TopAppBar title="Plano de la casa" back />
+      <TopAppBar title="Plano de la casa" back actions={data ? <IconButton icon="more_horiz" label="Opciones del plano" onClick={() => setMenu(true)} /> : undefined} />
       {data ? (
-        <PlanBody data={data} />
+        <PlanBody data={data} menu={menu} onMenuClose={() => setMenu(false)} />
       ) : (
         <Page>
           <SkeletonRows />
@@ -37,9 +43,9 @@ export function PlanScreen() {
   )
 }
 
-type SheetKind = 'measure' | 'piece' | 'place' | 'move' | 'room' | 'floor' | 'newFloor'
+type SheetKind = 'measure' | 'piece' | 'place' | 'move' | 'room' | 'floor' | 'newFloor' | 'correct' | 'opening' | 'unchecked' | 'scale'
 
-export function PlanBody({ data }: { data: PlanData }) {
+export function PlanBody({ data, menu = false, onMenuClose = () => {} }: { data: PlanData; menu?: boolean; onMenuClose?: () => void }) {
   const { plan, locations, counts, nameOf } = data
   const [params] = useSearchParams()
   const wanted = params.get('estancia')
@@ -58,11 +64,20 @@ export function PlanBody({ data }: { data: PlanData }) {
   const [numbers, setNumbers] = useState<Map<string, number>>(new Map())
   /** Una hoja cada vez. Lo elegido (`picked`) se queda al cerrarla, y así sale con su contenido. */
   const [sheet, setSheet] = useState<SheetKind | null>(null)
-  const show = (kind: SheetKind, shapeId?: string) => {
+  /** De dónde se vino: al cerrar una medida se vuelve a su estancia o a la lista de lo que falta. */
+  const [back, setBack] = useState<SheetKind | null>(null)
+  const [measure, setMeasure] = useState<Measure>('width')
+  const [opening, setOpening] = useState<{ shapeId: string; openingId: string | null } | null>(null)
+  const show = (kind: SheetKind, shapeId?: string, from: SheetKind | null = null) => {
     if (shapeId) setPicked(shapeId)
+    setBack(from)
     setSheet(kind)
   }
-  const closeOf = (kind: SheetKind, next: SheetKind | null = null) => () => setSheet((s) => (s === kind ? next : s))
+  const closeOf = (kind: SheetKind) => () => {
+    if (sheet !== kind) return
+    setSheet(back)
+    setBack(null)
+  }
 
   const change = usePlanChange()
   const addFloor = useDbMutation(({ db }, level: number) => createFloor(db, { name: '', level }))
@@ -73,7 +88,7 @@ export function PlanBody({ data }: { data: PlanData }) {
   const measuring = (
     <MeasureSheet
       open={sheet === 'measure' || sheet === 'piece'}
-      onClose={() => setSheet((s) => (s === 'measure' || s === 'piece' ? null : s))}
+      onClose={() => (sheet === 'measure' || sheet === 'piece') && setSheet(null)}
       data={data}
       floorId={floor?.id ?? null}
       pieceOf={sheet === 'piece' ? plan.shapes.find((s) => s.id === picked) : null}
@@ -106,6 +121,12 @@ export function PlanBody({ data }: { data: PlanData }) {
   const levels = plan.floors.map((f) => f.level)
   const [up, down] = [Math.max(...levels) + 1, Math.min(...levels) - 1]
 
+  const issues = [
+    ...issuesOf(plan, nameOf),
+    ...plan.shapes.filter((s) => isOrphan(s, locations)).map((s) => ({ key: `orphan:${s.id}`, floorId: s.floorId, shapeId: s.id, text: 'Una estancia se ha quedado sin habitación' })),
+  ]
+  const todo = unchecked(plan, floor.id, nameOf)
+
   const nameWithPiece = (s: Shape) => (placed.some((r) => r.key === roomKey(s)) ? `${nameOf(s)}, otro tramo` : nameOf(s))
   const measuresOf = (shapes: Shape[]) => (
     <>
@@ -113,6 +134,11 @@ export function PlanBody({ data }: { data: PlanData }) {
       <span className="sr-only">{roomSpoken(shapes)}</span>
     </>
   )
+
+  const fromMenu = (then: () => void) => {
+    onMenuClose()
+    then()
+  }
 
   /** Sin nada colocado en la planta no hay a qué pegarla: es la primera. */
   function place(s: Shape) {
@@ -156,6 +182,26 @@ export function PlanBody({ data }: { data: PlanData }) {
         <EmptyState icon="square_foot" title={`Nada en ${floor.name.toLowerCase()} todavía`}>
           Empieza por la escalera, que es lo que la une con la otra planta.
         </EmptyState>
+      )}
+      {issues.length > 0 && (
+        <>
+          <SectionHeader>Por revisar</SectionHeader>
+          <ListGroup label="Por revisar">
+            {issues.map((i) => (
+              <ListItem
+                key={i.key}
+                leading="warning"
+                leadingTone="warning"
+                headline={i.text}
+                supporting={plan.floors.length > 1 ? plan.floors.find((f) => f.id === i.floorId)!.name : undefined}
+                onClick={() => {
+                  setPrefs({ level: plan.floors.find((f) => f.id === i.floorId)!.level })
+                  show('room', i.shapeId)
+                }}
+              />
+            ))}
+          </ListGroup>
+        </>
       )}
       {loose.length > 0 && (
         <>
@@ -213,6 +259,7 @@ export function PlanBody({ data }: { data: PlanData }) {
       <SectionHeader>La planta</SectionHeader>
       <ListGroup label="La planta">
         <ListItem leading="layers" headline={floor.name} supporting={`Techo a ${marked(floor.height, floor.heightSource)} m · Superficie interior ${floorArea(plan, floor.id)}`} onClick={() => show('floor')} />
+        {todo.length > 0 && <ListItem leading="straighten" headline="Por comprobar" supporting={`${countLabel(todo.length, 'medida', 'medidas')} sin pasar por el metro`} onClick={() => show('unchecked')} />}
       </ListGroup>
       <p className="section-note plan-note">La superficie interior es el suelo de cada estancia, sin muros, escaleras ni exteriores, así que no coincide con la de la escritura.</p>
 
@@ -228,7 +275,52 @@ export function PlanBody({ data }: { data: PlanData }) {
         onPlace={(id) => place(plan.shapes.find((s) => s.id === id)!)}
         onMove={(id) => show('move', id)}
         onPiece={(id) => show('piece', id)}
+        onCorrect={(m) => {
+          setMeasure(m)
+          show('correct', undefined, 'room')
+        }}
+        onOpening={(o) => {
+          setOpening(o)
+          show('opening', undefined, 'room')
+        }}
       />
+      <CorrectSheet open={sheet === 'correct'} onClose={closeOf('correct')} data={data} shapeId={picked} measure={measure} />
+      <OpeningSheet open={sheet === 'opening'} onClose={closeOf('opening')} data={data} shapeId={opening?.shapeId ?? null} openingId={opening?.openingId ?? null} />
+      <Sheet open={sheet === 'unchecked'} onClose={closeOf('unchecked')} title={`Por comprobar en ${floor.name.toLowerCase()}`}>
+        <p className="section-note">«≈» es a ojo o de un plano; «¿?», la de costumbre. Tócalas con el metro en la mano.</p>
+        <ul className="sheet-list">
+          {todo.map((t) => (
+            <ListItem
+              key={t.key}
+              headline={t.text}
+              trailing={`${t.value} m`}
+              onClick={() => {
+                const c = t.check
+                if (c.kind === 'floor') return show('floor', undefined, 'unchecked')
+                if (c.kind === 'opening') {
+                  setOpening(c)
+                  return show('opening', c.shapeId, 'unchecked')
+                }
+                setMeasure(c.axis)
+                show('correct', c.shapeId, 'unchecked')
+              }}
+            />
+          ))}
+        </ul>
+        {!todo.length && <p className="section-note">Todo comprobado.</p>}
+      </Sheet>
+      <Sheet open={menu} onClose={onMenuClose} title="El plano">
+        <ul className="sheet-list">
+          {plan.shapes.length > 0 && (
+            <>
+              <ListItem leading="flip" headline="Voltear" supporting="Si ha salido como en un espejo" onClick={() => fromMenu(() => void change(flipPlan, 'Volteado').catch(() => {}))} />
+              <ListItem leading="rotate_90_degrees_cw" headline="Girar" supporting="Un cuarto de vuelta, todas las plantas" onClick={() => fromMenu(() => void change(rotatePlan, 'Girado').catch(() => {}))} />
+            </>
+          )}
+          {canAdjustScale(plan) && <ListItem leading="straighten" headline="Ajustar la escala" supporting="Mide una pared y lo demás se reajusta" onClick={() => fromMenu(() => show('scale'))} />}
+        </ul>
+      </Sheet>
+      <ScaleSheet open={sheet === 'scale'} onClose={closeOf('scale')} plan={plan} nameOf={nameOf} onApply={(fn) => change(fn, 'Escala ajustada').catch(() => {})} />
       <FloorSheet open={sheet === 'floor'} onClose={closeOf('floor')} floor={floor} />
       <ChoiceSheet
         open={sheet === 'newFloor'}

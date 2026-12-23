@@ -46,6 +46,8 @@ export function InsuranceBlock({
   const eachTime = current.paymentFrequency && current.paymentFrequency !== 'yearly' ? premiumText(current) : null
   const coverage = [coverageLabel(current.coverage), current.excessCents ? `franquicia de ${formatMoney(current.excessCents)}` : null].filter(Boolean).join(' · ')
   const change = changeText(yearlyChange(current, old[0]))
+  // Se puede haber escrito algo que no es un número («en la tarjeta»): entonces no hay a quién llamar.
+  const phone = current.assistancePhone?.replace(/[^\d+]/g, '')
   const currentPapers = papers[current.id] ?? []
 
   return (
@@ -94,14 +96,16 @@ export function InsuranceBlock({
                 <dt>Asistencia</dt>
                 <dd>
                   <span className="insurance__value tnum">{current.assistancePhone}</span>
-                  <a
-                    className="icon-btn icon-btn--tonal"
-                    href={`tel:${current.assistancePhone.replace(/[^\d+]/g, '')}`}
-                    aria-label={`Llamar a asistencia, ${current.assistancePhone}`}
-                    title="Llamar a asistencia"
-                  >
-                    <Icon name="call" size="l" />
-                  </a>
+                  {phone && (
+                    <a
+                      className="icon-btn icon-btn--tonal"
+                      href={`tel:${phone}`}
+                      aria-label={`Llamar a asistencia, ${current.assistancePhone}`}
+                      title="Llamar a asistencia"
+                    >
+                      <Icon name="call" size="l" />
+                    </a>
+                  )}
                 </dd>
               </div>
             )}

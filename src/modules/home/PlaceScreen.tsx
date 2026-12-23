@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { listCovers } from '../../core/attachments'
 import { displayName } from '../../core/format'
 import { useDbQuery } from '../../core/services'
@@ -6,9 +6,12 @@ import { useAdd } from '../../core/ui/AddSheet'
 import { Button, EmptyState, Fab, IconButton, Skeleton } from '../../core/ui/components'
 import { ThingCard } from '../../core/ui/entries'
 import { iconFor } from '../../core/ui/icons'
+import { Icon } from '../../core/ui/symbols/Icon'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
 import { getCategory, getLocation, listCategories, listItems } from '../inventory/repo'
 import { sortByName } from './casa'
+import { loadPlan } from './plan/repo'
+import { roomLine, roomSpoken } from './plan/view'
 
 /** Cosas de una habitación o de una categoría de casa. `ninguna` = sin habitación / sin categoría. */
 export function PlaceScreen({ by }: { by: 'location' | 'category' }) {
@@ -22,7 +25,10 @@ export function PlaceScreen({ by }: { by: 'location' | 'category' }) {
     const covers = await listCovers(db, 'inventory', 'item')
     if (by === 'location') {
       const place = none ? { name: 'Sin habitación' } : await getLocation(db, id)
-      return { title: place?.name, categories, covers, items: await listItems(db, { module: 'home', locationId: none ? null : id }) }
+      // Sus tramos en el plano; si sale en varias plantas, los de la primera.
+      const mine = none ? [] : (await loadPlan(db)).shapes.filter((s) => s.locationId === id)
+      const shapes = mine.filter((s) => s.floorId === mine[0].floorId)
+      return { title: place?.name, categories, covers, shapes, items: await listItems(db, { module: 'home', locationId: none ? null : id }) }
     }
     const cat = none ? { name: 'Sin categoría' } : await getCategory(db, id)
     return { title: cat?.name, categories, covers, items: await listItems(db, { module: 'home', categoryId: none ? null : id }) }
@@ -40,6 +46,17 @@ export function PlaceScreen({ by }: { by: 'location' | 'category' }) {
         actions={by === 'location' && !none ? <IconButton icon="tune" label="Editar habitaciones" onClick={() => navigate('/ajustes/estancias')} /> : undefined}
       />
       <Page withFab>
+        {!!data?.shapes?.length && (
+          <Link to={`/hogar/plano?estancia=${id}`} className="dwelling-link">
+            <Icon name="square_foot" size="m" />
+            <span className="dwelling-link__text">
+              <strong>Ver en el plano</strong>
+              <span aria-hidden>{roomLine(data.shapes)}</span>
+              <span className="sr-only">{roomSpoken(data.shapes)}</span>
+            </span>
+            <Icon name="chevron_right" size="s" />
+          </Link>
+        )}
         {!data?.items.length ? (
           <EmptyState
             icon="package_2"

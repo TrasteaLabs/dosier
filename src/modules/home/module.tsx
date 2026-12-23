@@ -26,6 +26,7 @@ import { RoomsSettingsScreen } from './RoomsSettingsScreen'
 import { DwellingScreen } from './DwellingScreen'
 import { ImportScreen } from './plan/ImportScreen'
 import { PlanScreen } from './plan/PlanScreen'
+import { loadPlan } from './plan/repo'
 import './home.css'
 
 registerInventoryModule({
@@ -76,7 +77,7 @@ export const homeModule: AppModule = {
     { label: 'Categorías de casa', description: 'Electrodomésticos, electrónica…', icon: 'sell', path: '/ajustes/categorias/home' },
   ],
   async searchable(db) {
-    const [items, locations, categories, fields, papers, homePapers, dwelling] = await Promise.all([
+    const [items, locations, categories, fields, papers, homePapers, dwelling, plan] = await Promise.all([
       listItems(db, { module: 'home', includeArchived: true }),
       listLocations(db, 'home'),
       listCategories(db, 'home'),
@@ -84,7 +85,10 @@ export const homeModule: AppModule = {
       paperFields(db, 'inventory', 'item'),
       paperFields(db, DWELLING_OWNER.module, DWELLING_OWNER.type),
       getDwelling(db),
+      loadPlan(db),
     ])
+    // Las estancias que no son habitación: solo se pueden encontrar por el plano.
+    const onlyInPlan = [...new Set(plan.shapes.flatMap((s) => (!s.locationId && s.label ? [s.label] : [])))]
     return [
       ...items.map((i) => ({
         key: `inventory:item:${i.id}`,
@@ -105,6 +109,18 @@ export const homeModule: AppModule = {
         owner: DWELLING_OWNER,
         fields: [...(homePapers.get(DWELLING_OWNER.id) ?? []), { label: 'Notas', value: dwelling.notes }],
       },
+      ...(plan.shapes.length
+        ? [
+            {
+              key: 'home:plan',
+              title: 'Plano de la casa',
+              subtitle: 'La vivienda',
+              icon: 'square_foot' as const,
+              to: '/hogar/plano',
+              fields: onlyInPlan.map((value) => ({ label: 'Estancia', value })),
+            },
+          ]
+        : []),
     ]
   },
   async describe(db, ref) {

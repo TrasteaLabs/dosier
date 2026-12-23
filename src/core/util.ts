@@ -37,6 +37,9 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((toUtc(to) - toUtc(from)) / 86_400_000)
 }
 
+/** Lo que vence en estos días o menos «pide tu atención»: el tono cálido de Inicio y de las listas. */
+export const ATTENTION_DAYS = 30
+
 /** Minúsculas y sin tildes, para buscar sin que importen los acentos. */
 export function normalizeText(text: string): string {
   return text
@@ -49,12 +52,8 @@ export function normalizeText(text: string): string {
 
 /** Divide una búsqueda en términos normalizados. */
 export function searchTerms(query: string): string[] {
-  return normalizeText(query).split(' ').filter(Boolean)
-}
-
-/** Escapa `%`, `_` y `\` para usar un término dentro de un LIKE con `ESCAPE '\'`. */
-export function likeEscape(term: string): string {
-  return term.replace(/[\\%_]/g, (c) => `\\${c}`)
+  // Un guion o una barra sueltos no son una palabra que buscar: «1234 - BCD».
+  return normalizeText(query).split(' ').filter((t) => t && !/^[-–—/.,·]+$/.test(t))
 }
 
 export const toBool = (v: unknown): boolean => v === 1 || v === true || v === '1'

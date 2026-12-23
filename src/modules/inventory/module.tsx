@@ -1,6 +1,7 @@
 import type { AppModule } from '../../core/modules/types'
 import { displayName } from '../../core/format'
-import { getItem } from './repo'
+import { iconFor } from '../../core/ui/icons'
+import { getCategory, getItem } from './repo'
 import { CategoriesSettingsScreen } from './ui/CategoriesSettingsScreen'
 import { ItemDetailScreen } from './ui/ItemDetailScreen'
 import './ui/inventory.css'
@@ -21,6 +22,12 @@ export const inventoryModule: AppModule = {
     if (!item) return null
     // Los vehículos son cosas por dentro, pero su ficha es la de Vehículos.
     const to = item.kind === 'vehicle' ? `/vehiculos/${item.id}` : `/cosa/${item.id}`
-    return { title: displayName(item.name, item.createdAt), subtitle: [item.brand, item.model].filter(Boolean).join(' '), icon: 'package_2', to }
+    const category = item.categoryId ? await getCategory(db, item.categoryId) : null
+    return {
+      title: displayName(item.name, item.createdAt),
+      subtitle: [item.brand, item.model].filter(Boolean).join(' '),
+      icon: iconFor(category?.icon, item.parentId ? 'build' : 'package_2'),
+      to,
+    }
   },
 }

@@ -93,16 +93,6 @@
 .eco-badge--b .eco-badge__text {
   fill: var(--eco-on-light);
 }
-.eco-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
-  border-radius: var(--r-full);
-  background: var(--ctl-fill);
-  color: var(--ink);
-  font: var(--type-label-l);
-}
 .eco-picker {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.6fr);
@@ -156,27 +146,31 @@
   letter-spacing: 0.04em;
   color: var(--ink);
 }
-.plate--large {
-  font: var(--type-title-m);
-  font-variant-numeric: tabular-nums;
-  padding: var(--space-1) var(--space-3);
-}
 .odometer {
   display: flex;
   align-items: center;
   gap: var(--space-4);
 }
-.odometer > .icon {
-  color: var(--accent-text);
-  flex: none;
+[data-text='xl'] .odometer {
+  flex-wrap: wrap;
 }
-.odometer > div {
+.odometer__reading {
   flex: 1;
   display: flex;
   flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--touch);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
 }
 .odometer__value {
   font: var(--type-title-l);
+  white-space: nowrap;
 }
 .odometer__date {
   font: var(--type-body-s);

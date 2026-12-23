@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { useDbQuery } from '../../../core/services'
-import { listPeople, type Person } from '../../../core/people'
+import { useDbMutation, useDbQuery } from '../../../core/services'
+import { createPerson, listPeople, type Person } from '../../../core/people'
 import { Button, IconButton, ListItem, SectionHeader } from '../../../core/ui/components'
 import { ChoiceSheet, copyText, useLongPress } from '../../../core/ui/editSheets'
 import { TextField } from '../../../core/ui/fields'
@@ -24,7 +24,7 @@ export interface PlateRow {
   code?: boolean
 }
 
-function PlateValue({ row, onEdit }: { row: PlateRow; onEdit: () => void }) {
+function EditableValue({ row, onEdit }: { row: Omit<PlateRow, 'key'>; onEdit: () => void }) {
   const snackbar = useSnackbar()
   const press = useLongPress(async () => {
     snackbar((await copyText(row.value!)) ? `${row.label}: copiado` : 'No se pudo copiar')
@@ -59,7 +59,7 @@ export function Plate({ rows, onEdit, label = 'Placa de datos' }: { rows: PlateR
           <div key={r.key} className="data-plate__row">
             <dt className="data-plate__label">{r.label}</dt>
             <dd>
-              <PlateValue row={r} onEdit={() => onEdit(r.key)} />
+              <EditableValue row={r} onEdit={() => onEdit(r.key)} />
             </dd>
           </div>
         ))}
@@ -80,14 +80,17 @@ export function Block({ title, onEdit, children, editLabel }: { title: string; o
   )
 }
 
-/** Filas «etiqueta: valor» de un bloque (compra, datos propios). */
-export function BlockRows({ rows }: { rows: { label: string; value: ReactNode; code?: boolean }[] }) {
+/**
+ * Filas «etiqueta: valor» de un bloque (compra, datos propios). Con `onEdit`, cada valor funciona como los de la placa:
+ * se toca para cambiarlo y se mantiene pulsado para copiarlo.
+ */
+export function BlockRows({ rows, onEdit }: { rows: { label: string; value: string; code?: boolean }[]; onEdit?: () => void }) {
   return (
-    <dl className="block-rows">
+    <dl className={onEdit ? 'block-rows block-rows--editable' : 'block-rows'}>
       {rows.map((r, i) => (
         <div key={i} className="block-rows__row">
           <dt>{r.label}</dt>
-          <dd className={r.code ? 'tnum' : undefined}>{r.value}</dd>
+          <dd className={r.code ? 'tnum' : undefined}>{onEdit && r.value ? <EditableValue row={r} onEdit={onEdit} /> : r.value}</dd>
         </div>
       ))}
     </dl>
@@ -213,6 +216,7 @@ export const PersonDot = ({ person }: { person: Pick<Person, 'name' | 'color'> }
 /** «De quién es»: elegir una persona (o nadie en concreto). */
 export function PersonSheet({ open, onClose, current, onPick }: { open: boolean; onClose: () => void; current: string | null; onPick: (id: string | null) => Promise<void> }) {
   const { data: people = [] } = usePeople()
+  const create = useDbMutation(({ db }, name: string) => createPerson(db, name))
   return (
     <ChoiceSheet
       open={open}
@@ -222,7 +226,7 @@ export function PersonSheet({ open, onClose, current, onPick }: { open: boolean;
       current={current}
       onPick={onPick}
       noneLabel="De nadie en concreto"
-      footer={!people.length ? <p className="section-note">Aún no hay personas. Añádelas en Ajustes › Personas.</p> : undefined}
+      create={{ label: 'Nueva persona', field: 'Nombre', onCreate: create.mutateAsync }}
     />
   )
 }

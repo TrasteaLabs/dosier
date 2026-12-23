@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { parseMoney } from '../format'
-import { Button, ListItem } from './components'
+import { Button, Chip, ListItem } from './components'
 import { TextArea, TextField } from './fields'
 import { useRecoverable } from './recover'
+import { normalizeText } from '../util'
 import { Sheet } from './Sheet'
 import { Icon, type IconName } from './symbols/Icon'
 
@@ -13,7 +14,7 @@ import { Icon, type IconName } from './symbols/Icon'
 
 export type FieldSpec =
   | { key: string; label: string; type?: 'text'; suggestions?: string[]; supporting?: string; mono?: boolean }
-  | { key: string; label: string; type: 'date'; supporting?: string }
+  | { key: string; label: string; type: 'date'; supporting?: string; shortcuts?: { label: string; value: string }[] }
   | { key: string; label: string; type: 'money'; supporting?: string }
   | { key: string; label: string; type: 'number'; suffix?: string; supporting?: string }
   | { key: string; label: string; type: 'textarea'; supporting?: string }
@@ -113,7 +114,21 @@ export function FieldSheet(props: {
           }
           const set = (v: string) => setValues((s) => ({ ...s, [f.key]: v }))
           if (f.type === 'textarea') return <TextArea key={f.key} {...common} onChange={(e) => set(e.target.value)} />
-          if (f.type === 'date') return <TextField key={f.key} {...common} type="date" onChange={(e) => set(e.target.value)} />
+          if (f.type === 'date')
+            return (
+              <Fragment key={f.key}>
+                <TextField {...common} type="date" onChange={(e) => set(e.target.value)} />
+                {!!f.shortcuts?.length && (
+                  <div className="chip-row" role="group" aria-label={`Atajos de «${f.label}»`}>
+                    {f.shortcuts.map((s) => (
+                      <Chip key={s.label} selected={values[f.key] === s.value} onClick={() => set(s.value)}>
+                        {s.label}
+                      </Chip>
+                    ))}
+                  </div>
+                )}
+              </Fragment>
+            )
           if (f.type === 'money')
             return <TextField key={f.key} {...common} inputMode="decimal" suffix="€" onChange={(e) => set(e.target.value)} />
           if (f.type === 'number')
@@ -153,6 +168,7 @@ export function ChoiceSheet({
   current,
   onPick,
   noneLabel,
+  create,
   footer,
 }: {
   open: boolean
@@ -163,10 +179,75 @@ export function ChoiceSheet({
   onPick: (value: string | null) => Promise<void> | void
   /** Si se puede dejar sin nada: el texto de esa opción. */
   noneLabel?: string
+  /** Lo que falta en la lista se crea aquí mismo y queda elegido. */
+  create?: { label: string; field: string; onCreate: (name: string) => Promise<string> }
   footer?: ReactNode
 }) {
+  /** El nombre de lo nuevo, mientras se escribe; null con la lista a la vista. */
+  const [naming, setNaming] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const name = naming?.trim() ?? ''
+
+  function close() {
+    if (busy) return
+    setNaming(null)
+    onClose()
+  }
+
+  async function pick(value: string | null) {
+    setNaming(null)
+    onClose()
+    if (value !== current) await onPick(value)
+  }
+
+  async function add() {
+    if (!name || !create || busy) return
+    // Si ya hay una con ese nombre, es esa: no se hacen dos.
+    const same = choices.find((c) => normalizeText(c.label) === normalizeText(name))
+    if (same) return void pick(same.value)
+    setBusy(true)
+    try {
+      const id = await create.onCreate(name)
+      await pick(id)
+    } catch {
+      // El aviso ya lo da quien guarda; lo escrito sigue aquí.
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (create && naming !== null) {
+    return (
+      <Sheet
+        open={open}
+        onClose={close}
+        title={create.label}
+        footer={
+          <div className="sheet-actions">
+            <Button variant="text" onClick={() => setNaming(null)}>
+              Volver a la lista
+            </Button>
+            <Button variant="filled" disabled={!name} onClick={() => void add()}>
+              Crear
+            </Button>
+          </div>
+        }
+      >
+        <form
+          className="form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void add()
+          }}
+        >
+          <TextField autoFocus label={create.field} value={naming} onChange={(e) => setNaming(e.target.value)} />
+        </form>
+      </Sheet>
+    )
+  }
+
   return (
-    <Sheet open={open} onClose={onClose} title={title}>
+    <Sheet open={open} onClose={close} title={title}>
       <ul className="sheet-list">
         {choices.map((c) => (
           <ListItem
@@ -175,10 +256,7 @@ export function ChoiceSheet({
             headline={c.label}
             supporting={c.supporting}
             trailing={c.value === current ? <Icon name="check" size="l" label="Elegida" /> : undefined}
-            onClick={async () => {
-              onClose()
-              if (c.value !== current) await onPick(c.value)
-            }}
+            onClick={() => pick(c.value)}
           />
         ))}
         {noneLabel && (
@@ -187,12 +265,10 @@ export function ChoiceSheet({
             leadingTone="neutral"
             headline={noneLabel}
             trailing={current === null ? <Icon name="check" size="l" label="Elegida" /> : undefined}
-            onClick={async () => {
-              onClose()
-              if (current !== null) await onPick(null)
-            }}
+            onClick={() => pick(null)}
           />
         )}
+        {create && <ListItem leading="add" leadingTone="primary" headline={create.label} onClick={() => setNaming('')} />}
       </ul>
       {footer}
     </Sheet>

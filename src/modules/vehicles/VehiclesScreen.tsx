@@ -5,12 +5,13 @@ import { useDbQuery } from '../../core/services'
 import { listCovers } from '../../core/attachments'
 import { CoverImage } from '../../core/ui/CoverImage'
 import { EcoBadge } from './EcoBadge'
-import { EmptyState, Fab } from '../../core/ui/components'
+import { Button, EmptyState, Fab, SkeletonRows } from '../../core/ui/components'
 import { Icon } from '../../core/ui/symbols/Icon'
 import type { IconName } from '../../core/ui/symbols/names'
 import { Page, TopAppBar } from '../../core/ui/TopAppBar'
 import { useToday } from '../../core/ui/today'
-import { daysBetween } from '../../core/util'
+import { ATTENTION_DAYS, daysBetween } from '../../core/util'
+import { GoneLink } from '../inventory/ui/GoneScreen'
 import { listVehicles, type Vehicle } from './repo'
 
 export const vehicleIcon = (v: Pick<Vehicle['details'], 'vehicleType'>) : IconName => (v.vehicleType === 'motorcycle' ? 'two_wheeler' : 'directions_car')
@@ -19,7 +20,7 @@ export const vehicleIcon = (v: Pick<Vehicle['details'], 'vehicleType'>) : IconNa
 export function dateTone(date: string | null, today: string): 'error' | 'warning' | 'ok' | 'none' {
   if (!date) return 'none'
   const d = daysBetween(today, date)
-  return d < 0 ? 'error' : d <= 30 ? 'warning' : 'ok'
+  return d < 0 ? 'error' : d <= ATTENTION_DAYS ? 'warning' : 'ok'
 }
 
 export function KeyDate({ label, date, today, onClick }: { label: string; date: string | null; today: string; onClick?: () => void }) {
@@ -53,13 +54,23 @@ export function VehiclesScreen() {
     <>
       <TopAppBar title="Vehículos" large />
       <Page withNav withFab>
-        {vehicles && vehicles.length === 0 ? (
-          <EmptyState icon="directions_car" title="Añade tu coche y tu moto">
+        {!vehicles ? (
+          <SkeletonRows />
+        ) : vehicles.length === 0 ? (
+          <EmptyState
+            icon="directions_car"
+            title="Añade tu coche y tu moto"
+            action={
+              <Button variant="filled" icon="add" onClick={() => add({ kind: 'vehicle' })}>
+                Añadir el primero
+              </Button>
+            }
+          >
             Guarda su ficha, la documentación y las fechas de ITV y seguro para tenerlas siempre a mano.
           </EmptyState>
         ) : (
           <div className="vehicle-list">
-            {vehicles?.map((v) => {
+            {vehicles.map((v) => {
               const vIcon = vehicleIcon(v.details)
               const cover = data?.covers.get(v.item.id)
               return (
@@ -91,8 +102,9 @@ export function VehiclesScreen() {
             })}
           </div>
         )}
+        <GoneLink module="vehicles" to="/vehiculos/ya-no-estan" />
       </Page>
-      <Fab icon="add" label="Añadir vehículo" onClick={() => add({ kind: 'vehicle' })} />
+      {!!vehicles?.length && <Fab icon="add" label="Añadir vehículo" onClick={() => add({ kind: 'vehicle' })} />}
     </>
   )
 }

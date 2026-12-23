@@ -8,16 +8,18 @@ import { Chip, EmptyState, IconButton, ListItem, ProgressBar, Skeleton, Tag } fr
 import { Dialog, useConfirm } from '../../../core/ui/Dialog'
 import { ChoiceSheet, FieldSheet, valueOrNull } from '../../../core/ui/editSheets'
 import { PendingBanner, useRememberOpened } from '../../../core/ui/entries'
-import { iconFor } from '../../../core/ui/icons'
+import { iconFor, roomIcon } from '../../../core/ui/icons'
 import { useSnackbar } from '../../../core/ui/Snackbar'
 import { Icon } from '../../../core/ui/symbols/Icon'
 import { Page, TopAppBar } from '../../../core/ui/TopAppBar'
 import { useWebLinks, WebLinkSheet, WebLinksSection } from '../../../core/ui/WebLinksSection'
 import { useOpenFromLink } from '../../../core/ui/openFromLink'
 import { useToday } from '../../../core/ui/today'
-import { daysBetween, todayIso } from '../../../core/util'
+import { addYears, daysBetween, todayIso } from '../../../core/util'
 import { inventoryConfig } from '../config'
 import {
+  createCategory,
+  createLocation,
   deleteItem,
   deletedAtOf,
   distinctValues,
@@ -37,6 +39,10 @@ import {
   type ItemStatus,
 } from '../repo'
 import { AddDataButton, AddDataSheet, Block, BlockRows, ExtraSheet, Plate, PersonDot, PersonSheet, usePeople, type AddDataOption } from './blocks'
+
+/** Atajos de la garantía, contados desde la compra: lo que dan casi todas. */
+export const warrantyShortcuts = (purchaseDate: string | null) =>
+  purchaseDate ? [2, 3].map((years) => ({ label: `${years} años`, value: addYears(purchaseDate, years) })) : undefined
 
 /** Tarjeta de garantía: vigente (con tiempo restante y progreso) o vencida. */
 export function WarrantyCard({ item, today, onEdit }: { item: Item; today: string; onEdit?: () => void }) {
@@ -124,6 +130,8 @@ export function ItemDetailScreen() {
   const { data: links = [] } = useWebLinks(owner)
 
   const patch = useDbMutation(({ db }, p: Partial<ItemInput>) => updateItem(db, id, p))
+  const newCategory = useDbMutation(({ db }, name: string) => createCategory(db, data!.item.module, name))
+  const newRoom = useDbMutation(({ db }, name: string) => createLocation(db, data!.item.module, name, roomIcon(name)))
   const done = useDbMutation(({ db }) => markItemDone(db, id))
   const undoDone = useDbMutation(({ db }, since: string) => markItemPending(db, id, since))
   const setStatus = useDbMutation(({ db }, s: ItemStatus) => setItemStatus(db, id, s))
@@ -252,7 +260,7 @@ export function ItemDetailScreen() {
 
         {item.extra.length > 0 && (
           <Block title="Datos propios" onEdit={() => setSheet('extra')}>
-            <BlockRows rows={item.extra.map((f) => ({ label: f.label, value: f.value }))} />
+            <BlockRows rows={item.extra.map((f) => ({ label: f.label, value: f.value }))} onEdit={() => setSheet('extra')} />
           </Block>
         )}
 
@@ -309,7 +317,7 @@ export function ItemDetailScreen() {
         open={sheet === 'warranty'}
         onClose={close}
         title="Garantía"
-        fields={[{ key: 'until', label: 'En garantía hasta', type: 'date' }]}
+        fields={[{ key: 'until', label: 'En garantía hasta', type: 'date', shortcuts: warrantyShortcuts(item.purchaseDate) }]}
         initial={{ until: item.warrantyUntil ?? '' }}
         onSave={(v) => save({ warrantyUntil: valueOrNull(v.until) })}
         onRemove={item.warrantyUntil ? () => save({ warrantyUntil: null }) : undefined}
@@ -331,6 +339,7 @@ export function ItemDetailScreen() {
         current={category?.id ?? null}
         onPick={(v) => save({ categoryId: v })}
         noneLabel="Sin categoría"
+        create={{ label: 'Nueva categoría', field: 'Nombre de la categoría', onCreate: newCategory.mutateAsync }}
       />
       <ChoiceSheet
         open={sheet === 'location'}
@@ -340,6 +349,7 @@ export function ItemDetailScreen() {
         current={location?.id ?? null}
         onPick={(v) => save({ locationId: v })}
         noneLabel="Sin indicar"
+        create={{ label: 'Nueva habitación', field: 'Nombre de la habitación', onCreate: newRoom.mutateAsync }}
       />
       <PersonSheet open={sheet === 'person'} onClose={close} current={item.personId} onPick={(v) => save({ personId: v })} />
       <ExtraSheet open={sheet === 'extra'} onClose={close} initial={item.extra} suggestions={suggestions?.labels ?? []} onSave={(extra) => save({ extra })} />

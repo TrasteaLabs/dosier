@@ -8,16 +8,18 @@ import { displayName } from '../../core/format'
 import { guessKind } from '../../core/share'
 import { addWebLink } from '../../core/webLinks'
 import {
-  countItems,
   createItem,
   type Item,
   listCategories,
   listLocations,
   listPendingItems,
   listRecentItems,
-  searchItems,
+  listItems,
   warrantiesEndingSoon,
 } from '../inventory/repo'
+import { itemFields } from '../inventory/search'
+import { paperFields } from '../../core/search'
+import { GoneScreen } from '../inventory/ui/GoneScreen'
 import { HomeModuleScreen } from './HomeModuleScreen'
 import { PlaceScreen } from './PlaceScreen'
 import { RoomsSettingsScreen } from './RoomsSettingsScreen'
@@ -57,14 +59,9 @@ export const homeModule: AppModule = {
   id: 'home',
   name: 'Casa',
   nav: { label: 'Casa', icon: 'weekend', path: '/hogar', order: 10 },
-  async summary(db) {
-    const [items, locations] = await Promise.all([countItems(db, 'home'), listLocations(db, 'home')])
-    const rooms = locations.filter((l) => l.kind === 'room').length
-    if (!items && !rooms) return 'Empieza aquí'
-    return `${items === 1 ? '1 cosa' : `${items} cosas`} · ${rooms === 1 ? '1 habitación' : `${rooms} habitaciones`}`
-  },
   routes: [
     { path: '/hogar', element: <HomeModuleScreen /> },
+    { path: '/hogar/ya-no-estan', element: <GoneScreen module="home" /> },
     { path: '/hogar/vivienda', element: <DwellingScreen /> },
     { path: '/hogar/estancia/:id', element: <PlaceScreen by="location" /> },
     { path: '/hogar/categoria/:id', element: <PlaceScreen by="category" /> },
@@ -74,17 +71,37 @@ export const homeModule: AppModule = {
     { label: 'Habitaciones', description: 'Las de tu casa, su icono y su orden', icon: 'door_open', path: '/ajustes/estancias' },
     { label: 'Categorías de casa', description: 'Electrodomésticos, electrónica…', icon: 'sell', path: '/ajustes/categorias/home' },
   ],
-  async search(db, terms) {
-    const [items, locations, categories] = await Promise.all([searchItems(db, 'home', terms), listLocations(db, 'home'), listCategories(db, 'home')])
-    return items.map((i) => ({
-      key: `inventory:item:${i.id}`,
-      title: displayName(i.name, i.createdAt),
-      subtitle: [locations.find((l) => l.id === i.locationId)?.name, [i.brand, i.model].filter(Boolean).join(' ')].filter(Boolean).join(' · '),
-      icon: iconFor(categories.find((c) => c.id === i.categoryId)?.icon),
-      to: `/cosa/${i.id}`,
-      archived: i.status !== 'active',
-      owner: { module: 'inventory', type: 'item', id: i.id },
-    }))
+  async searchable(db) {
+    const [items, locations, categories, fields, papers, homePapers, dwelling] = await Promise.all([
+      listItems(db, { module: 'home', includeArchived: true }),
+      listLocations(db, 'home'),
+      listCategories(db, 'home'),
+      itemFields(db, 'home'),
+      paperFields(db, 'inventory', 'item'),
+      paperFields(db, DWELLING_OWNER.module, DWELLING_OWNER.type),
+      getDwelling(db),
+    ])
+    return [
+      ...items.map((i) => ({
+        key: `inventory:item:${i.id}`,
+        title: displayName(i.name, i.createdAt),
+        subtitle: [locations.find((l) => l.id === i.locationId)?.name, [i.brand, i.model].filter(Boolean).join(' ')].filter(Boolean).join(' · '),
+        icon: iconFor(categories.find((c) => c.id === i.categoryId)?.icon),
+        to: `/cosa/${i.id}`,
+        archived: i.status !== 'active',
+        owner: itemRef(i.id),
+        fields: [...fields(i), ...(papers.get(i.id) ?? [])],
+      })),
+      {
+        key: 'home:dwelling',
+        title: dwelling.name,
+        subtitle: 'La vivienda',
+        icon: 'home',
+        to: '/hogar/vivienda',
+        owner: DWELLING_OWNER,
+        fields: [...(homePapers.get(DWELLING_OWNER.id) ?? []), { label: 'Notas', value: dwelling.notes }],
+      },
+    ]
   },
   async describe(db, ref) {
     if (ref.type !== DWELLING_OWNER.type) return null

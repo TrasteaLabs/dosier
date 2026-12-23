@@ -1,13 +1,17 @@
-import type { ComponentType } from 'react'
 import type { RouteObject } from 'react-router'
 import type { IconName } from '../ui/symbols/names'
 import type { Db, Row } from '../db/types'
 import type { Migration } from '../db/migrate'
-import type { Owner } from '../attachments'
+import type { Attachment, Owner } from '../attachments'
 import type { AttachmentKind } from '../ui/AttachmentsSection'
 import type { FileSource, FileStore } from '../files/types'
 
+/** Un archivo guardado, para su miniatura. */
+export type PaperFile = Pick<Attachment, 'storagePath' | 'mimeType'>
+
 export interface SearchHit {
+  /** Su primera página, si es un papel: se enseña en vez del icono. */
+  thumb?: PaperFile
   /** Clave única global, p. ej. `inventory:item:<id>`. */
   key: string
   title: string
@@ -20,6 +24,19 @@ export interface SearchHit {
   owner?: Owner
   /** Tipos de documento propios de ese dueño (si no, los genéricos). */
   kinds?: AttachmentKind[]
+}
+
+/** Un dato por el que se encuentra una ficha, con el nombre que tiene en ella: se dice en los resultados. */
+export interface SearchField {
+  label: string
+  value: string | null | undefined
+  /** Dato que ha escrito el usuario con su propio nombre: también se busca por el nombre («póliza»). */
+  own?: boolean
+}
+
+export interface SearchEntry extends SearchHit {
+  /** Lo que se busca además del título y el subtítulo. */
+  fields: SearchField[]
 }
 
 /** Un archivo capturado al añadir (foto, galería, archivo, escaneo o recibido de otra app). */
@@ -74,6 +91,8 @@ export interface PendingEntry {
   since: string
   /** Ficha, para enseñar su foto principal si la tiene. */
   owner: Owner
+  /** Su primera página, si es un papel. */
+  thumb?: PaperFile
 }
 
 /** Algo dado de alta hace poco, para «Lo último» de Inicio. */
@@ -86,6 +105,8 @@ export interface RecentEntry {
   /** Fecha de alta (marca ISO). */
   createdAt: string
   owner: Owner
+  /** Su primera página, si es un papel. */
+  thumb?: PaperFile
 }
 
 export interface UpcomingEntry {
@@ -95,11 +116,13 @@ export interface UpcomingEntry {
   /** Etiqueta corta: «ITV», «Seguro», «Garantía»… */
   kind: string
   title: string
+  /** Lo que vence es la propia ficha (un documento), no algo de ella: en las listas, su título va primero. */
+  itself?: boolean
   icon: IconName
   to: string
   /**
-   * Vence por uso, no por fecha (el aceite a los 90.000 km): este texto dice cuándo («a los
-   * 90.000 km · faltan 500 km») y `date` es la de hoy, solo para ordenar. No se avisa en el móvil.
+   * Vence por uso, no por fecha (el aceite a los 90.000 km): este texto dice cuánto falta («faltan 500 km») y `date` es
+   * el día en que se calcula que tocará (hoy, si ya toca), solo para ordenar. No se avisa en el móvil.
    */
   dueText?: string
   /** Si vence por uso pero también tiene fecha, esa fecha: es con la que avisa el móvil. */
@@ -114,6 +137,8 @@ export interface UpcomingEntry {
 
 /** Cómo se muestra una ficha a la que apunta un enlace. */
 export interface RefCard {
+  /** Su primera página, si es un papel: se enseña en vez del icono. */
+  thumb?: PaperFile
   title: string
   subtitle?: string
   icon: IconName
@@ -177,14 +202,13 @@ export interface ModuleData {
 export interface AppModule {
   id: string
   name: string
-  /** Entrada en la barra de navegación y acceso en el inicio. */
+  /** Entrada en la barra de navegación. */
   nav?: ModuleNav
-  /** Resumen que se muestra en el acceso del inicio (p. ej. «47 cosas · 9 estancias»). */
-  summary?(db: Db): Promise<string>
   routes?: RouteObject[]
   /** Pantallas de ajustes propias del módulo. */
   settings?: { label: string; description: string; icon: IconName; path: string }[]
-  search?(db: Db, terms: string[]): Promise<SearchHit[]>
+  /** Todo lo suyo, con sus datos, para el buscador (core/search.ts). En el orden en que se enseñaría. */
+  searchable?(db: Db): Promise<SearchEntry[]>
   upcoming?(db: Db, today: string): Promise<UpcomingEntry[]>
   /** Lo que el usuario dejó «por completar», para la lista de Inicio. */
   pending?(db: Db): Promise<PendingEntry[]>
@@ -198,6 +222,4 @@ export interface AppModule {
   linkTargets?(db: Db): Promise<LinkTarget[]>
   /** Papeles propios que se vinculan a fichas de otros módulos (bloque «Papeles»). */
   papers?: PapersProvider
-  /** Componente que se monta una vez dentro de la app (p. ej. para recibir archivos compartidos). */
-  Background?: ComponentType
 }

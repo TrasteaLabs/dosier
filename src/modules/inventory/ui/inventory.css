@@ -1,25 +1,4 @@
-/* Cosas: miniatura de su imagen en las listas. Solo tokens. */
-
-.item-thumb {
-  display: grid;
-  place-items: center;
-  width: var(--lead-size);
-  height: var(--lead-size);
-  border-radius: var(--r-sm);
-  background: var(--ctl-fill);
-  color: var(--ink-2);
-  overflow: hidden;
-}
-.item-thumb.has-image {
-  background: var(--ctl-fill);
-}
-.item-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-/* La ficha de una cosa (encargo 002): foto grande, nombre, placa de datos y bloques. */
+/* La ficha de una cosa (encargo 002): foto grande, nombre, placa de datos y bloques. Solo tokens. */
 
 .ficha-photo .cover--banner {
   aspect-ratio: 4 / 3;
@@ -106,6 +85,13 @@
 .block .section-header {
   margin-top: var(--space-4);
 }
+.gone-link {
+  margin: var(--space-4) 0;
+}
+/* Tras una lista, el aire que separa los bloques. */
+.block > .list-group {
+  margin-bottom: var(--space-4);
+}
 .block-rows {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
@@ -124,6 +110,12 @@
   font: var(--type-body-l);
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+.block-rows--editable {
+  row-gap: 0;
+}
+.block-rows--editable dt {
+  align-self: center;
 }
 [data-text='xl'] .block-rows {
   grid-template-columns: minmax(0, 1fr);

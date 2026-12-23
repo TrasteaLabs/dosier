@@ -22,7 +22,8 @@ import { afterVehiclesRestore, vehicleBackupTables, VEHICLES_BACKUP_VERSION, veh
  */
 export const moduleData: ModuleData[] = [
   // 2: enlaces web de las fichas (migración 4).
-  { id: 'core', migrations: coreMigrations, backup: { version: 2, tables: coreBackupTables } },
+  // 3: el orden de los papeles (migración 5).
+  { id: 'core', migrations: coreMigrations, backup: { version: 3, tables: coreBackupTables } },
   // 2: de quién es cada cosa y «por completar» (migración 2).
   { id: 'inventory', migrations: inventoryMigrations, backup: { version: 2, tables: inventoryBackupTables } },
   {

@@ -7,7 +7,7 @@ import type { Db } from '../../core/db/types'
 import { displayName, formatDate } from '../../core/format'
 import { guessKind } from '../../core/share'
 import { addWebLink } from '../../core/webLinks'
-import { createItem, type Item, listCategories, listPendingItems, listRecentItems, searchItems, warrantiesEndingSoon } from '../inventory/repo'
+import { createItem, type Item, listCategories, listPendingItems, listItems, listRecentItems, warrantiesEndingSoon } from '../inventory/repo'
 import {
   createVehicle,
   EMPTY_VEHICLE_DETAILS,
@@ -19,8 +19,11 @@ import {
   vehicleTitle,
   type Vehicle,
 } from './repo'
-import { eventTypeInfo, getEvent, upcomingNext } from './events'
+import { eventTypeInfo, getEvent, listAllEvents, upcomingNext, type VehicleEvent } from './events'
 import { eventHeadline } from './eventText'
+import { paperFields } from '../../core/search'
+import { itemFields } from '../inventory/search'
+import { GoneScreen } from '../inventory/ui/GoneScreen'
 import { EventScreen } from './EventScreen'
 import { HistoryScreen } from './HistoryScreen'
 import { VehicleDetailScreen } from './VehicleDetailScreen'
@@ -52,7 +55,7 @@ const vehicleCard = (v: Vehicle) => ({
 
 /** Vehículos y accesorios en las listas de Inicio: cada uno con su ficha. */
 async function vehicleItemCards(db: Db, items: Item[]) {
-  const vehicles = await listVehicles(db, true)
+  const [vehicles, categories] = await Promise.all([listVehicles(db, true), listCategories(db, 'vehicles')])
   const parentTitle = (id: string | null) => {
     const parent = vehicles.find((v) => v.item.id === id)
     return parent && vehicleTitle(parent.item)
@@ -74,7 +77,7 @@ async function vehicleItemCards(db: Db, items: Item[]) {
       key: `inventory:item:${i.id}`,
       title: displayName(i.name, i.createdAt, 'm'),
       subtitle: parentTitle(i.parentId) ?? 'Accesorio',
-      icon: 'build' as const,
+      icon: iconFor(categories.find((c) => c.id === i.categoryId)?.icon, 'build'),
       to: `/cosa/${i.id}`,
       owner: { module: 'inventory', type: 'item', id: i.id },
       item: i,
@@ -86,13 +89,9 @@ export const vehiclesModule: AppModule = {
   id: 'vehicles',
   name: 'Vehículos',
   nav: { label: 'Vehículos', icon: 'directions_car', path: '/vehiculos', order: 20 },
-  async summary(db) {
-    const vehicles = await listVehicles(db)
-    if (!vehicles.length) return 'Añade tu coche y tu moto'
-    return vehicles.map((v) => vehicleTitle(v.item)).join(' · ')
-  },
   routes: [
     { path: '/vehiculos', element: <VehiclesScreen /> },
+    { path: '/vehiculos/ya-no-estan', element: <GoneScreen module="vehicles" /> },
     { path: '/vehiculos/:id', element: <VehicleDetailScreen /> },
     { path: '/vehiculos/:id/historial', element: <HistoryScreen /> },
     { path: '/vehiculos/:id/apunte/:eventId', element: <EventScreen /> },
@@ -100,35 +99,45 @@ export const vehiclesModule: AppModule = {
   settings: [
     { label: 'Categorías de accesorios', description: 'Equipamiento, accesorios…', icon: 'sell', path: '/ajustes/categorias/vehicles' },
   ],
-  async search(db, terms) {
-    const [vehicles, accessories, categories] = await Promise.all([
+  async searchable(db) {
+    const [vehicles, accessories, categories, fields, events, papers, eventPapers, itemPapers] = await Promise.all([
       listVehicles(db, true),
-      searchItems(db, 'vehicles', terms, 'item'),
+      listItems(db, { module: 'vehicles', includeArchived: true }),
       listCategories(db, 'vehicles'),
+      itemFields(db, 'vehicles'),
+      listAllEvents(db),
+      paperFields(db, 'vehicles', 'vehicle'),
+      paperFields(db, 'vehicles', 'event'),
+      paperFields(db, 'inventory', 'item'),
     ])
-    // Los vehículos se buscan también por matrícula y bastidor, que están en sus datos propios.
-    const matchVehicle = (v: (typeof vehicles)[number]) => {
-      const text = [v.item.name, v.item.brand, v.item.model, v.details.plate, v.details.vin, v.details.trim, v.item.notes]
-        .filter(Boolean)
-        .join(' ')
-        .normalize('NFD')
-        .replace(/\p{Diacritic}/gu, '')
-        .toLowerCase()
-      return terms.every((t) => text.includes(t))
-    }
     const parentTitle = (id: string | null) => {
       const parent = vehicles.find((v) => v.item.id === id)
       return parent && vehicleTitle(parent.item)
     }
+    // Un apunte se encuentra por lo que se hizo, dónde, sus notas y sus papeles, y se dice cuál es.
+    const eventFields = (e: VehicleEvent) => {
+      const what = `${eventHeadline(e)}, ${formatDate(e.date)}`
+      return [
+        { label: 'Historial', value: what },
+        ...[e.place, e.notes].map((value) => ({ label: what, value })),
+        ...(eventPapers.get(e.id) ?? []).map((p) => ({ label: what, value: p.value })),
+      ]
+    }
     return [
-      ...vehicles.filter(matchVehicle).map((v) => ({
+      ...vehicles.map((v) => ({
         key: `vehicles:vehicle:${v.item.id}`,
-        title: displayName(v.item.name, v.item.createdAt, 'm'),
-        subtitle: [v.item.brand, v.item.model, v.details.plate].filter(Boolean).join(' · '),
-        icon: vehicleIcon(v.details),
-        to: `/vehiculos/${v.item.id}`,
+        ...vehicleCard(v),
         archived: v.item.status !== 'active',
-        owner: { module: 'vehicles', type: 'vehicle', id: v.item.id },
+        owner: vehicleRef(v.item.id),
+        fields: [
+          { label: 'Matrícula', value: v.details.plate },
+          { label: 'Bastidor', value: v.details.vin },
+          { label: 'Versión', value: v.details.trim },
+          { label: 'Año', value: v.details.year ? String(v.details.year) : null },
+          ...fields(v.item),
+          ...(papers.get(v.item.id) ?? []),
+          ...events.filter((e) => e.vehicleId === v.item.id).flatMap(eventFields),
+        ],
       })),
       ...accessories.map((a) => ({
         key: `inventory:item:${a.id}`,
@@ -138,6 +147,7 @@ export const vehiclesModule: AppModule = {
         to: `/cosa/${a.id}`,
         archived: a.status !== 'active',
         owner: { module: 'inventory', type: 'item', id: a.id },
+        fields: [...fields(a), ...(itemPapers.get(a.id) ?? [])],
       })),
     ]
   },

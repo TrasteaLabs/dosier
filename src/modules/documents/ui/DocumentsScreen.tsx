@@ -1,12 +1,13 @@
 import { useState } from 'react'
+import { listFirstAttachments } from '../../../core/attachments'
 import { useDbQuery } from '../../../core/services'
 import { useAdd } from '../../../core/ui/AddSheet'
-import { Button, Chip, EmptyState, Fab, ListGroup, SectionHeader } from '../../../core/ui/components'
+import { Button, Chip, EmptyState, Fab, ListGroup, SectionHeader, SkeletonRows } from '../../../core/ui/components'
 import { useScene } from '../../../core/ui/scene'
 import { Page, TopAppBar } from '../../../core/ui/TopAppBar'
 import { useToday } from '../../../core/ui/today'
 import { PersonDot } from '../../inventory/ui/blocks'
-import { listDocuments, type Document } from '../repo'
+import { DOCUMENTS_MODULE, listDocuments, type Document } from '../repo'
 import { DocumentRow, useDocMeta, type DocMeta } from './common'
 
 const PERSON_KEY = 'dosier.documentos.persona'
@@ -45,6 +46,8 @@ export function DocumentsScreen() {
   useScene({ tint: person?.color ?? null })
   const { data: docs } = useDbQuery(['documents-home', person?.id ?? null], ({ db }) => listDocuments(db, { personId: person?.id }))
 
+  const { data: pages } = useDbQuery(['documents-pages'], ({ db }) => listFirstAttachments(db, DOCUMENTS_MODULE, 'document'))
+
   const empty = docs && docs.length === 0
 
   return (
@@ -71,7 +74,9 @@ export function DocumentsScreen() {
           </div>
         )}
 
-        {empty && !person && (
+        {(!docs || !meta) && <SkeletonRows />}
+        {/* Sin las personas aún no se sabe si hay filtro: no se da nada por vacío. */}
+        {meta && empty && !person && (
           <EmptyState
             icon="description"
             title="Tus papeles, a mano"
@@ -84,7 +89,17 @@ export function DocumentsScreen() {
             DNI, recetas, contratos, informes… Hazle una foto o escanéalo; el tipo y de quién es se ponen cuando quieras.
           </EmptyState>
         )}
-        {empty && person && <EmptyState icon="person" title={`Nada de ${person.name} todavía`} />}
+        {empty && person && (
+          <EmptyState
+            icon="person"
+            title={`Nada de ${person.name} todavía`}
+            action={
+              <Button variant="tonal" icon="close" onClick={() => setPersonId(null)}>
+                Quitar el filtro
+              </Button>
+            }
+          />
+        )}
 
         {docs &&
           meta &&
@@ -93,13 +108,13 @@ export function DocumentsScreen() {
               <SectionHeader id={`type-${s.key}`}>{s.title}</SectionHeader>
               <ListGroup label={s.title}>
                 {s.docs.map((d) => (
-                  <DocumentRow key={d.id} doc={d} meta={meta} today={today} />
+                  <DocumentRow key={d.id} doc={d} page={pages?.get(d.id)} meta={meta} today={today} hidePerson={!!person} />
                 ))}
               </ListGroup>
             </section>
           ))}
       </Page>
-      <Fab icon="add" label="Añadir" onClick={() => add({ kind: 'document' })} />
+      {!(empty && !person) && <Fab icon="add" label="Añadir" onClick={() => add({ kind: 'document' })} />}
     </>
   )
 }

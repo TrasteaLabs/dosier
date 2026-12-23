@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { strToU8, unzipSync, zipSync, strFromU8 } from 'fflate'
 import { createTestDb } from '../test/db'
 import { backupModules } from '../app/modules'
-import { addAttachment, listAttachments, removeAttachment } from './attachments'
+import { addAttachment, listAttachments, moveAttachment, removeAttachment } from './attachments'
 import { BackupError, createBackup, LAST_BACKUP_KEY, parseBackup, restoreBackup, summarizeBackup, writeBackup } from './backup'
 import { backupFileName } from './backupIo'
 import { removeOrphans } from './cleanup'
@@ -52,6 +52,24 @@ async function populated() {
 }
 
 describe('copia de seguridad', () => {
+  it('las páginas ordenadas a mano vuelven en su orden', async () => {
+    const db = await createTestDb()
+    const files = memoryFileStore()
+    const owner = { module: 'documents', type: 'document', id: 'doc' }
+    const page = (n: number) =>
+      addAttachment(db, files, { owner, kind: 'page', fileName: `p${n}.jpg`, mimeType: 'image/jpeg', source: { kind: 'base64', data: btoa('jpeg') } })
+    await page(1)
+    await page(2)
+    await moveAttachment(db, (await page(3)).id, -1)
+    const names = async (d: Db) => (await listAttachments(d, owner)).map((a) => a.fileName)
+    expect(await names(db)).toEqual(['p1.jpg', 'p3.jpg', 'p2.jpg'])
+
+    const { bytes } = await createBackup(db, files, backupModules, '0.8.0')
+    const dst = await createTestDb()
+    await restoreBackup(dst, memoryFileStore(), backupModules, await parseBackup(bytes))
+    expect(await names(dst)).toEqual(['p1.jpg', 'p3.jpg', 'p2.jpg'])
+  })
+
   it('restaura todo en otro dispositivo: datos, bajas, vehículos y archivos', async () => {
     const src = await populated()
     const { bytes, manifest } = await createBackup(src.db, src.files, backupModules, '0.1.0')
@@ -195,7 +213,8 @@ describe('copia de seguridad', () => {
       for (const f of src.added) expect(dst.files.files.get(f.path) === bytesToBase64(f.bytes), f.path).toBe(true)
       // La 0.6.0 lee las copias nuevas: su `unzipSync` da lo mismo.
       expect(Object.keys(unzipSync(bytes)).filter((n) => n.startsWith('files/'))).toHaveLength(4)
-    })
+      // Mueve 18 MB: con el equipo ocupado pasa de los 5 s de serie.
+    }, 20_000)
 
     it('al escribir, nunca junta más de un par de trozos', async () => {
       const src = await withFiles([CHUNK * 3, CHUNK * 2])

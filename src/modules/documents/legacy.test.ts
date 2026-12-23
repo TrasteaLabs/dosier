@@ -9,10 +9,11 @@ import { migrate } from '../../core/db/migrate'
 import type { Db } from '../../core/db/types'
 import { memoryFileStore } from '../../core/files/memoryStore'
 import type { FileStore } from '../../core/files/types'
-import { searchTerms } from '../../core/util'
+import { searchIn } from '../../test/search'
+import { documentsModule } from './module'
 import { listVehicles } from '../vehicles/repo'
 import { convertLegacyAttachments } from './legacy'
-import { documentRef, documentsLinkedTo, listPendingDocuments, listTypes, searchDocuments } from './repo'
+import { documentRef, documentsLinkedTo, listPendingDocuments, listTypes } from './repo'
 
 const clio: Owner = { module: 'vehicles', type: 'vehicle', id: 'clio' }
 const casa: Owner = { module: 'home', type: 'dwelling', id: 'main' }
@@ -88,7 +89,7 @@ describe('paso de los papeles de la 0.1 a Documentos', () => {
     expect(await listPendingDocuments(db)).toHaveLength(3)
 
     // Se encuentran en el buscador y repetir la conversión no hace nada.
-    expect((await searchDocuments(db, searchTerms('póliza'))).map((d) => d.title)).toEqual(['Poliza mapfre'])
+    expect((await searchIn(db, documentsModule, 'póliza')).map((d) => d.title)).toEqual(['Poliza mapfre'])
     expect(await db.transaction((tx) => convertLegacyAttachments(tx))).toBe(0)
     expect(await listPendingDocuments(db)).toHaveLength(3)
   })

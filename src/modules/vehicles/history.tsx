@@ -1,8 +1,9 @@
 import { Link } from 'react-router'
 import { formatMoney } from '../../core/format'
 import { ListGroup, ListItem, SectionHeader } from '../../core/ui/components'
-import { eventTypeInfo, type VehicleEvent } from './events'
-import { eventHeadline, eventLine, isOpenFault } from './eventText'
+import { ATTENTION_DAYS, daysBetween } from '../../core/util'
+import { eventTypeInfo, type NextDue, type VehicleEvent } from './events'
+import { eventHeadline, eventLine, isOpenFault, nextDueText } from './eventText'
 
 /** Una fila del historial: qué, cuándo, kilómetros y, a la derecha, lo que costó. Una avería abierta, con el punto cálido. */
 export function EventRow({ e, vehicleId, today }: { e: VehicleEvent; vehicleId: string; today: string }) {
@@ -31,6 +32,29 @@ export function EventRow({ e, vehicleId, today }: { e: VehicleEvent; vehicleId: 
       }
       trailing={e.costCents != null ? <span className="event-row__cost tnum">{formatMoney(e.costCents)}</span> : undefined}
     />
+  )
+}
+
+/** «Lo siguiente»: lo que le toca según su historial, lo más urgente primero. Cada fila lleva al apunte que lo dice. */
+export function NextBlock({ next, vehicleId, today }: { next: NextDue[]; vehicleId: string; today: string }) {
+  if (!next.length) return null
+  return (
+    <section className="block" aria-labelledby="next-title">
+      <SectionHeader id="next-title">Lo siguiente</SectionHeader>
+      <ListGroup label="Lo siguiente">
+        {next.map((n) => (
+          <ListItem
+            key={n.event.id}
+            to={`/vehiculos/${vehicleId}/apunte/${n.event.id}`}
+            leading={eventTypeInfo(n.event.type).icon}
+            leadingTone={n.date && daysBetween(today, n.date) <= ATTENTION_DAYS ? 'warning' : 'secondary'}
+            headline={n.kind}
+            supporting={nextDueText(n, today)}
+            chevron
+          />
+        ))}
+      </ListGroup>
+    </section>
   )
 }
 

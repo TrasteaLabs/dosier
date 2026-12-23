@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { getCover, type Attachment, type Owner } from '../attachments'
 import { formatDayMonth } from '../format'
 import { parseRef, refKey } from '../links'
@@ -7,11 +8,11 @@ import type { PendingEntry, RecentEntry } from '../modules/types'
 import { describeRef } from './links'
 import { useDbQuery } from '../services'
 import { todayIso } from '../util'
-import { Button, EmptyState, ListGroup, ListItem } from './components'
+import { Button, EmptyState, ListGroup, ListItem, SkeletonRows } from './components'
 import { useScene } from './scene'
 import { useSnackbar } from './Snackbar'
 import { Icon, type IconName } from './symbols/Icon'
-import { useThumbnailUrl } from './thumbnails'
+import { useSeen, useThumbnailUrl, type ThumbFile } from './thumbnails'
 import { Page, TopAppBar } from './TopAppBar'
 
 /**
@@ -22,10 +23,11 @@ import { Page, TopAppBar } from './TopAppBar'
 type Entry = (PendingEntry | RecentEntry) & { cover: Attachment | null }
 
 /** Miniatura cuadrada de una ficha, o el icono de su categoría si no tiene foto. */
-export function EntryThumb({ cover, icon, className = 'entry-thumb' }: { cover: Attachment | null | undefined; icon: IconName; className?: string }) {
-  const url = useThumbnailUrl(cover)
+export function EntryThumb({ cover, icon, className = 'entry-thumb' }: { cover: ThumbFile | null | undefined; icon: IconName; className?: string }) {
+  const [ref, seen] = useSeen<HTMLSpanElement>()
+  const url = useThumbnailUrl(cover, seen)
   return (
-    <span className={`${className}${url ? ' has-image' : ''}`} aria-hidden>
+    <span ref={ref} className={`${className}${url ? ' has-image' : ''}`} aria-hidden>
       {url ? <img src={url} alt="" decoding="async" /> : <Icon name={icon} size="l" />}
     </span>
   )
@@ -38,7 +40,7 @@ export function EntryList({ entries, label, trailing }: { entries: Entry[]; labe
         <ListItem
           key={e.key}
           to={e.to}
-          leading={<EntryThumb cover={e.cover} icon={e.icon} />}
+          leading={<EntryThumb cover={e.cover ?? e.thumb} icon={e.icon} className={e.cover ? undefined : 'entry-thumb entry-thumb--paper'} />}
           headline={e.title}
           supporting={e.subtitle}
           trailing={trailing?.(e)}
@@ -83,10 +85,14 @@ export function rememberOpened(owner: Owner) {
 /** Apunta que se ha abierto esta ficha, para «Lo último» de Inicio. */
 export function useRememberOpened(owner: Owner | null | undefined) {
   const key = owner ? refKey(owner) : null
+  const client = useQueryClient()
   useEffect(() => {
     const ref = key ? parseRef(key) : null
-    if (ref) rememberOpened(ref)
-  }, [key])
+    if (!ref) return
+    rememberOpened(ref)
+    // Al volver a Inicio, «Lo último» ya la trae la primera.
+    void client.invalidateQueries({ queryKey: ['recent'] })
+  }, [key, client])
 }
 
 /** Lo último dado de alta o abierto en todos los módulos, lo más reciente primero. */
@@ -134,6 +140,7 @@ export function PendingScreen() {
     <>
       <TopAppBar title="Por completar" back large />
       <Page>
+        {!data && <SkeletonRows />}
         {data && !data.length && (
           <EmptyState icon="check" title="Nada por completar">
             Lo que guardes con «Completar luego» o solo con una foto aparecerá aquí.

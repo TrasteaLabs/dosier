@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DocumentScannerPlugin.class);
         registerPlugin(UpdaterPlugin.class);
         registerPlugin(BackupFilePlugin.class);
+        registerPlugin(PdfThumbPlugin.class);
         // Si Android cierra la app y la vuelve a crear, le da otra vez el envío con el que se abrió, no el último: se
         // ofrece el que quedara sin guardar, y ninguno si ya se guardó o si se abre desde «Recientes» un rato después.
         Intent intent = getIntent();

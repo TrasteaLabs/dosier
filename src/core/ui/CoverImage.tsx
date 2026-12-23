@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { addAttachment, getCover, setCover, type Attachment, type Owner } from '../attachments'
 import { useDbMutation, useDbQuery, useServices } from '../services'
-import { Button, ListItem } from './components'
+import { ListItem } from './components'
 import { Dialog } from './Dialog'
+import { PhotoViewer } from './PhotoViewer'
 import { measurePhotoTint, storedPhotoTint } from './photoTint'
 import { useScene } from './scene'
-import { CameraSource, pickFile, takePhoto, type PickedFile } from './pickers'
+import { CameraSource, pickFiles, takePhoto, type PickedFile } from './pickers'
 import { useSnackbar } from './Snackbar'
 import { Icon, type IconSize } from './symbols/Icon'
 import type { IconName } from './symbols/names'
@@ -83,7 +84,7 @@ export function CoverPicker({ owner, icon, label, variant = 'avatar' }: { owner:
   async function choose(how: 'camera' | 'gallery' | 'file') {
     setSheet(false)
     try {
-      const picked = how === 'file' ? await pickFile(undefined, ['image/*']) : await takePhoto(how === 'camera' ? CameraSource.Camera : CameraSource.Photos)
+      const picked = how === 'file' ? (await pickFiles(undefined, { types: ['image/*'], limit: 1 }))[0] : await takePhoto(how === 'camera' ? CameraSource.Camera : CameraSource.Photos)
       if (!picked) return
       if (!picked.mimeType.startsWith('image/')) {
         snackbar('Elige una imagen')
@@ -143,9 +144,7 @@ export function CoverPicker({ owner, icon, label, variant = 'avatar' }: { owner:
         </ul>
       </Dialog>
 
-      <Dialog open={viewing} onClose={() => setViewing(false)} title={label} actions={<Button variant="text" onClick={() => setViewing(false)}>Cerrar</Button>}>
-        {url && <img src={url} alt={label} className="attachment-full" />}
-      </Dialog>
+      <PhotoViewer photo={viewing && cover ? cover : null} onClose={() => setViewing(false)} />
     </>
   )
 }

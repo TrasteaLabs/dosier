@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useState, type UIEvent } from 'react'
 import { Link } from 'react-router'
 import { listCovers } from '../../core/attachments'
 import { usePapers } from '../../core/ui/AttachmentsSection'
 import { displayName } from '../../core/format'
 import { useDbMutation, useDbQuery } from '../../core/services'
 import { useAdd } from '../../core/ui/AddSheet'
-import { Button, Chip, EmptyState, Fab, IconButton, ListGroup, SectionHeader, SegmentedButton } from '../../core/ui/components'
+import { Button, Chip, EmptyState, Fab, IconButton, ListGroup, SectionHeader, SegmentedButton, SkeletonRows } from '../../core/ui/components'
 import { ThingCard } from '../../core/ui/entries'
 import { iconFor, ROOM_SUGGESTIONS } from '../../core/ui/icons'
 import { Icon } from '../../core/ui/symbols/Icon'
@@ -14,6 +14,7 @@ import { Page, TopAppBar } from '../../core/ui/TopAppBar'
 import { useToday } from '../../core/ui/today'
 import { createLocation, listCategories, listItems, listLocations, type Category, type Item } from '../inventory/repo'
 import { PersonDot, usePeople } from '../inventory/ui/blocks'
+import { GoneLink } from '../inventory/ui/GoneScreen'
 import { ItemRow } from '../inventory/ui/ItemRow'
 import { casaSections, loadCasaPrefs, saveCasaPrefs, type CasaPrefs, type CasaView } from './casa'
 import { DWELLING_OWNER, getDwelling } from './dwelling'
@@ -23,6 +24,15 @@ const plural = (n: number) => (n === 1 ? '1 cosa' : `${n} cosas`)
 function subtitleOf(item: Item, categories: Category[]) {
   return [item.brand, item.model].filter(Boolean).join(' ') || categories.find((c) => c.id === item.categoryId)?.name
 }
+
+/** Por dónde iba cada fila que se desliza de lado: al volver de una ficha sigue ahí (la pantalla se monta de nuevo). */
+const rowPositions = new Map<string, number>()
+const keepRow = (key: string) => ({
+  ref: (el: HTMLUListElement | null) => {
+    if (el) el.scrollLeft = rowPositions.get(key) ?? 0
+  },
+  onScroll: (e: UIEvent<HTMLUListElement>) => void rowPositions.set(key, e.currentTarget.scrollLeft),
+})
 
 /**
  * Casa (antes «Hogar»): las cosas con su foto, en cuadrícula o lista, por habitación, por
@@ -53,7 +63,15 @@ export function HomeModuleScreen() {
   const [adding, setAdding] = useState<string | null>(null)
   const [choosingPerson, setChoosingPerson] = useState(false)
 
-  if (!data) return <TopAppBar title="Casa" large />
+  if (!data)
+    return (
+      <>
+        <TopAppBar title="Casa" large />
+        <Page withNav withFab>
+          <SkeletonRows />
+        </Page>
+      </>
+    )
 
   // Una persona que ya no existe no filtra nada.
   const person = people.find((p) => p.id === prefs.person) ?? null
@@ -89,14 +107,17 @@ export function HomeModuleScreen() {
       <Page withNav withFab>
         {total === 0 ? (
           <>
-            <EmptyState icon="weekend" title="Aquí irán las cosas de tu casa">
+            <EmptyState
+              icon="weekend"
+              title="Aquí irán las cosas de tu casa"
+              action={
+                <Button variant="filled" icon="add_a_photo" onClick={() => add({ kind: 'home-item' })}>
+                  Añadir la primera
+                </Button>
+              }
+            >
               Hazle una foto a algo y guárdalo: el resto se completa cuando quieras.
             </EmptyState>
-            <div className="screen-actions">
-              <Button variant="filled" icon="add_a_photo" onClick={() => add({ kind: 'home-item' })}>
-                Añadir la primera
-              </Button>
-            </div>
             {remainingSuggestions.length > 0 && (
               <>
                 <SectionHeader>{rooms.length ? 'Más habitaciones' : 'Tus habitaciones'}</SectionHeader>
@@ -151,7 +172,15 @@ export function HomeModuleScreen() {
             )}
 
             {!sections.length && person && (
-              <EmptyState icon="person" title={`Nada de ${person.name} todavía`}>
+              <EmptyState
+                icon="person"
+                title={`Nada de ${person.name} todavía`}
+                action={
+                  <Button variant="tonal" icon="close" onClick={() => setPrefs({ person: null })}>
+                    Quitar el filtro
+                  </Button>
+                }
+              >
                 En la ficha de una cosa, «De quién es» la asigna a una persona.
               </EmptyState>
             )}
@@ -160,6 +189,7 @@ export function HomeModuleScreen() {
               <section key={s.key} className="casa-section" aria-label={s.title ?? 'Todas'}>
                 {s.title && (
                   <SectionHeader
+                    to={s.to}
                     action={
                       s.preset ? (
                         <IconButton icon="add" label={`Añadir en ${s.title}`} onClick={() => add({ kind: 'home-item', preset: s.preset })} />
@@ -170,7 +200,7 @@ export function HomeModuleScreen() {
                   </SectionHeader>
                 )}
                 {grid ? (
-                  <ul className={s.title ? 'thing-row' : 'thing-grid'} aria-label={s.title ?? 'Todas'}>
+                  <ul className={s.title ? 'thing-row' : 'thing-grid'} aria-label={s.title ?? 'Todas'} {...(s.title ? keepRow(`${prefs.view}:${s.key}`) : {})}>
                     {s.items.map((i) => (
                       <ThingCard
                         key={i.id}
@@ -207,6 +237,7 @@ export function HomeModuleScreen() {
           </span>
           <Icon name="chevron_right" size="s" />
         </Link>
+        <GoneLink module="home" to="/hogar/ya-no-estan" />
       </Page>
       <Sheet open={choosingPerson} onClose={() => setChoosingPerson(false)} title="Ver las cosas de">
         <div className="chip-row casa-people" role="group" aria-label="De quién">
@@ -236,7 +267,7 @@ export function HomeModuleScreen() {
           ))}
         </div>
       </Sheet>
-      <Fab icon="add" label="Añadir" onClick={() => add({ kind: 'home-item' })} />
+      {total > 0 && <Fab icon="add" label="Añadir" onClick={() => add({ kind: 'home-item' })} />}
     </>
   )
 }

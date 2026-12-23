@@ -58,11 +58,14 @@ export function titleFromFileName(fileName: string): string {
   return base ? base.charAt(0).toUpperCase() + base.slice(1) : 'Archivo'
 }
 
+/** El orden que se les ha dado; los demás, según entraron (varios de una vez comparten el instante). */
+const IN_ORDER = 'ORDER BY position, created_at, rowid'
+
 export async function listAttachments(db: Db, owner: Owner): Promise<Attachment[]> {
   const rows = await db.query<AttachmentRow>(
     `SELECT * FROM core_attachments
      WHERE owner_module = ? AND owner_type = ? AND owner_id = ? AND deleted_at IS NULL
-     ORDER BY created_at`,
+     ${IN_ORDER}`,
     [owner.module, owner.type, owner.id],
   )
   return rows.map(fromRow)
@@ -99,12 +102,15 @@ export async function addAttachment(db: Db, files: FileStore, input: NewAttachme
   const { path, size } = await files.save(input.source, `${id}.${extensionFor(input.fileName, input.mimeType)}`)
   const now = nowIso()
   const title = input.title?.trim() || titleFromFileName(input.fileName)
+  const ownerOf = [input.owner.module, input.owner.type, input.owner.id]
   try {
     await db.run(
       `INSERT INTO core_attachments
-       (id, owner_module, owner_type, owner_id, kind, title, file_name, mime_type, size_bytes, storage_path, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, input.owner.module, input.owner.type, input.owner.id, input.kind, title, input.fileName, input.mimeType, size, path, now, now],
+       (id, owner_module, owner_type, owner_id, kind, title, file_name, mime_type, size_bytes, storage_path, position, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+         (SELECT COALESCE(MAX(position), 0) FROM core_attachments WHERE owner_module = ? AND owner_type = ? AND owner_id = ?), ?, ?)`,
+      // Si ya se ordenaron a mano, el nuevo va el último.
+      [id, ...ownerOf, input.kind, title, input.fileName, input.mimeType, size, path, ...ownerOf, now, now],
     )
   } catch (error) {
     await files.remove(path)
@@ -190,6 +196,29 @@ export async function updateAttachment(db: Db, id: string, patch: { title?: stri
     nowIso(),
     id,
   ])
+}
+
+/** Cambia un adjunto de sitio con el de antes (-1) o el de después (1), entre los de su ficha. */
+export async function moveAttachment(db: Db, id: string, by: -1 | 1): Promise<void> {
+  await db.transaction(async (tx) => {
+    const a = await getAttachment(tx, id)
+    if (!a) return
+    const ids = (await listAttachments(tx, a.owner)).map((x) => x.id)
+    const from = ids.indexOf(id)
+    const to = from + by
+    if (to < 0 || to >= ids.length) return
+    ;[ids[from], ids[to]] = [ids[to], ids[from]]
+    const now = nowIso()
+    for (const [i, x] of ids.entries()) await tx.run('UPDATE core_attachments SET position = ?, updated_at = ? WHERE id = ? AND position <> ?', [i + 1, now, x, i + 1])
+  })
+}
+
+/** El primer adjunto de cada ficha de un tipo, por id de la ficha: su miniatura en las listas. */
+export async function listFirstAttachments(db: Db, module: string, type: string): Promise<Map<string, Attachment>> {
+  const rows = await db.query<AttachmentRow>(`SELECT * FROM core_attachments WHERE owner_module = ? AND owner_type = ? AND deleted_at IS NULL ${IN_ORDER}`, [module, type])
+  const first = new Map<string, Attachment>()
+  for (const r of rows) if (!first.has(r.owner_id)) first.set(r.owner_id, fromRow(r))
+  return first
 }
 
 /** Borrado lógico: el archivo se conserva (y viaja en la copia de seguridad). */

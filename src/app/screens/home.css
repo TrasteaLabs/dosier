@@ -11,7 +11,7 @@
 
 .home-add {
   display: flex;
-  margin: var(--space-4) 0 var(--space-2);
+  margin: var(--space-4) 0;
 }
 .home-add > .btn {
   flex: 1;
@@ -33,10 +33,11 @@
   box-shadow: 0 0 0 var(--focus-ring) var(--paper);
 }
 
-.more-hint {
-  font: var(--type-label-l);
-  color: var(--ink-2);
-  margin: var(--space-3) var(--space-1) 0;
+.home-photos {
+  margin-bottom: var(--space-3);
+}
+.due-reminders {
+  margin-top: var(--space-6);
 }
 
 /* ═════════ Buscar ═════════ */
@@ -57,6 +58,9 @@
 }
 .search-group {
   margin-top: var(--space-2);
+}
+.search-hit__line {
+  display: block;
 }
 
 /* La mudanza (encargo 004): en la app recién instalada, traer la copia de la de antes. */

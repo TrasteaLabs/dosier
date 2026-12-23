@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Icon as Symbol, type IconName } from './symbols/Icon'
 import { ICON_CODEPOINTS } from './symbols/codepoints.gen'
@@ -38,8 +38,34 @@ export function IconButton({
   )
 }
 
-/** Botón flotante. Con `label` es extendido (icono + texto). */
+/** true mientras se baja por la página: lo que flota encima se aparta. Vuelve al subir un poco, o al llegar al final. */
+function useScrollingDown() {
+  const [down, setDown] = useState(false)
+  useEffect(() => {
+    let last = window.scrollY
+    const onScroll = () => {
+      const y = window.scrollY
+      const moved = y - last
+      const atEnd = y + window.innerHeight >= document.documentElement.scrollHeight - FAB_STEP
+      // Un salto es volver a donde se estaba, no alguien leyendo hacia abajo.
+      const jump = Math.abs(moved) > window.innerHeight / 2
+      if (y <= FAB_STEP || atEnd || jump) setDown(false)
+      else if (Math.abs(moved) < FAB_STEP) return
+      else setDown(moved > 0)
+      last = y
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+  return down
+}
+/** Lo que hay que desplazarse para que cuente (un dedo apoyado tiembla unos píxeles). */
+const FAB_STEP = 8
+
+/** Botón flotante, con icono y texto. Se aparta al bajar para no tapar lo que se lee; al final de la página hay sitio para él. */
 export function Fab({ icon, label, onClick, to }: { icon: IconName; label: string; onClick?: () => void; to?: string }) {
+  const away = useScrollingDown()
+  const className = cx('fab', away && 'fab--away')
   const content = (
     <>
       <Symbol name={icon} size="l" />
@@ -47,11 +73,11 @@ export function Fab({ icon, label, onClick, to }: { icon: IconName; label: strin
     </>
   )
   return to ? (
-    <Link to={to} className="fab">
+    <Link to={to} className={className}>
       {content}
     </Link>
   ) : (
-    <button type="button" className="fab" onClick={onClick}>
+    <button type="button" className={className} onClick={onClick}>
       {content}
     </button>
   )
@@ -81,9 +107,11 @@ export interface ListItemProps {
   /** Dado de baja: se muestra atenuado. */
   muted?: boolean
   chevron?: boolean
+  /** Botón propio de la fila (sus opciones), al lado de lo que se toca y no dentro. */
+  action?: ReactNode
 }
 
-export function ListItem({ headline, supporting, leading, leadingTone = 'secondary', trailing, to, href, onClick, muted, chevron }: ListItemProps) {
+export function ListItem({ headline, supporting, leading, leadingTone = 'secondary', trailing, to, href, onClick, muted, chevron, action }: ListItemProps) {
   const isIcon = typeof leading === 'string' && Object.hasOwn(ICON_CODEPOINTS, leading)
   const body = (
     <>
@@ -106,7 +134,7 @@ export function ListItem({ headline, supporting, leading, leadingTone = 'seconda
   )
   const cls = cx('list-item', (to || href || onClick) && 'list-item--interactive', muted && 'list-item--muted')
   return (
-    <li>
+    <li className={action ? 'list-row' : undefined}>
       {href ? (
         <a href={href} target="_blank" rel="noreferrer noopener" className={cls}>
           {body}
@@ -122,6 +150,7 @@ export function ListItem({ headline, supporting, leading, leadingTone = 'seconda
       ) : (
         <div className={cls}>{body}</div>
       )}
+      {action}
     </li>
   )
 }
@@ -132,10 +161,19 @@ export function Card({ children, variant = 'filled', className }: { children: Re
   return <section className={cx('card', `card--${variant}`, className)}>{children}</section>
 }
 
-export function SectionHeader({ children, action, id }: { children: ReactNode; action?: ReactNode; id?: string }) {
+export function SectionHeader({ children, action, id, to }: { children: ReactNode; action?: ReactNode; id?: string; /** Pantalla con todo lo de esta sección. */ to?: string }) {
   return (
     <div className="section-header">
-      <h2 id={id}>{children}</h2>
+      <h2 id={id}>
+        {to ? (
+          <Link to={to} className="section-header__link">
+            <span>{children}</span>
+            <Symbol name="chevron_right" size="m" />
+          </Link>
+        ) : (
+          children
+        )}
+      </h2>
       {action}
     </div>
   )
@@ -255,6 +293,18 @@ export function Skeleton({ label = 'Abriendo', rows = 4 }: { label?: string; row
   return (
     <div className="skeleton" role="status" aria-busy="true">
       <span className="skeleton__title" aria-hidden />
+      {Array.from({ length: rows }, (_, i) => (
+        <span key={i} className="skeleton__row" aria-hidden />
+      ))}
+      <span className="sr-only">{label}</span>
+    </div>
+  )
+}
+
+/** Mientras se lee una lista, con la barra de título ya puesta: el hueco de sus filas. */
+export function SkeletonRows({ label = 'Abriendo', rows = 4 }: { label?: string; rows?: number }) {
+  return (
+    <div className="skeleton skeleton--rows" role="status" aria-busy="true">
       {Array.from({ length: rows }, (_, i) => (
         <span key={i} className="skeleton__row" aria-hidden />
       ))}

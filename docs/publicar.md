@@ -29,6 +29,7 @@ Una imagen nueva se mira antes de subirla y se añade a esta tabla.
 
 - La versión sale de `package.json` (`versionName` y `versionCode`).
 - **Beta**: en cada cambio a `main`, si el `check` pasa, se publica una beta (`X.Y.Z-beta.N`) en GitHub Releases.
+- **Novedades**: lo que la app enseña de cada versión sale de `docs/novedades/X.Y.Z.md`, escrito para quien la usa y en texto plano (la app no interpreta Markdown). La beta y la estable de una versión enseñan lo mismo. Sin ese fichero, el `check` no pasa.
 - **Estable**: a mano, cuando quien mantiene la app la da por buena.
 - Cada APK se llama `dosier-X.Y.Z-beta.N.apk`, también en la estable, que publica ese mismo fichero de la beta sin volver a compilarlo; la release publica su SHA-256. El actualizador de la app solo instala una APK con esa huella y firmada con la clave de `firma.sha256`.
 - Los flujos de GitHub y las herramientas (`tools/publicar.sh`, `tools/subir-secretos.ps1`) se describen en el apartado siguiente.

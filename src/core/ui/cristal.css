@@ -74,6 +74,10 @@
   outline: var(--focus-ring) solid var(--focus);
   outline-offset: var(--focus-gap);
 }
+/* El título recibe el foco al llegar a una pantalla, pero no es un control: sin anillo. */
+h1:focus-visible {
+  outline: none;
+}
 
 /* ---------- Esperar: esqueletos del tamaño de lo que viene ---------- */
 .bone {

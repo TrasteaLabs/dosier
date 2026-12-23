@@ -49,25 +49,67 @@ export async function takePhoto(source: CameraSource): Promise<PickedFile | null
   }
 }
 
-/** `onPreparing` avisa de que ya se ha elegido, pero tarda un poco (una foto HEIC se pasa a JPEG). */
-export async function pickFile(onPreparing?: () => void, types: string[] = ['application/pdf', 'image/*']): Promise<PickedFile | null> {
+/** Varias fotos de la galería, en el orden en que se eligen. Vacío si se cancela. */
+async function pickPhotos(): Promise<PickedFile[]> {
   try {
-    const { files } = await FilePicker.pickFiles({ types, limit: 1 })
-    const f = files[0]
-    if (!f) return null
-    const mimeType = f.mimeType || 'application/octet-stream'
-    if (f.path && (/^image\/hei[cf]/i.test(mimeType) || /\.hei[cf]$/i.test(f.name))) {
-      onPreparing?.()
-      const jpeg = await heicToJpeg(f.path, f.name).catch(() => null)
-      if (jpeg) return { fileName: jpeg.name, mimeType: 'image/jpeg', source: { kind: 'path', path: jpeg.path } }
-    }
-    if (f.path) return { fileName: f.name, mimeType, source: { kind: 'path', path: f.path } }
-    if (f.blob) return { fileName: f.name, mimeType, source: { kind: 'base64', data: bytesToBase64(new Uint8Array(await f.blob.arrayBuffer())) } }
-    return null
+    const { photos } = await Camera.pickImages({ quality: 85, limit: 0 })
+    const at = stamp()
+    const title = `Foto del ${nowLabel()}`
+    return photos.flatMap((photo, i) => {
+      const path = photo.path ?? photo.webPath
+      const ext = photo.format === 'png' ? 'png' : 'jpg'
+      return path
+        ? [
+            {
+              fileName: photos.length > 1 ? `foto-${at}-${i + 1}.${ext}` : `foto-${at}.${ext}`,
+              mimeType: `image/${ext === 'png' ? 'png' : 'jpeg'}`,
+              source: { kind: 'path' as const, path },
+              defaultTitle: photos.length > 1 ? `${title} · ${i + 1}` : title,
+            },
+          ]
+        : []
+    })
   } catch (e) {
-    if (String(e).toLowerCase().includes('cancel')) return null
+    if (String(e).toLowerCase().includes('cancel')) return []
     throw e
   }
+}
+
+/** Uno o varios archivos (`limit` 0, los que se quiera). `onPreparing`: ya se han elegido, pero tardan (HEIC a JPEG). */
+export async function pickFiles(onPreparing?: () => void, { types = ['application/pdf', 'image/*'], limit = 0 } = {}): Promise<PickedFile[]> {
+  try {
+    const { files } = await FilePicker.pickFiles({ types, limit })
+    const out: PickedFile[] = []
+    let told = false
+    for (const f of files) {
+      const mimeType = f.mimeType || 'application/octet-stream'
+      if (f.path && (/^image\/hei[cf]/i.test(mimeType) || /\.hei[cf]$/i.test(f.name))) {
+        if (!told) onPreparing?.()
+        told = true
+        const jpeg = await heicToJpeg(f.path, f.name).catch(() => null)
+        if (jpeg) {
+          out.push({ fileName: jpeg.name, mimeType: 'image/jpeg', source: { kind: 'path', path: jpeg.path } })
+          continue
+        }
+      }
+      if (f.path) out.push({ fileName: f.name, mimeType, source: { kind: 'path', path: f.path } })
+      else if (f.blob) out.push({ fileName: f.name, mimeType, source: { kind: 'base64', data: bytesToBase64(new Uint8Array(await f.blob.arrayBuffer())) } })
+    }
+    return out
+  } catch (e) {
+    if (String(e).toLowerCase().includes('cancel')) return []
+    throw e
+  }
+}
+
+export type HowToPick = 'scan' | 'camera' | 'gallery' | 'file'
+
+/** Papeles para añadir: el escáner y la cámara dan uno; de la galería y de los archivos se eligen los que hagan falta. */
+export async function pickPapers(how: HowToPick, onPreparing?: () => void): Promise<PickedFile[]> {
+  if (how === 'file') return pickFiles(onPreparing)
+  if (how === 'gallery') return pickPhotos()
+  const one = await (how === 'scan' ? scanDocument() : takePhoto(CameraSource.Camera))
+  return one ? [one] : []
 }
 
 /** Google baja su escáner la primera vez que se usa: mientras tanto, esto es lo que hay que decir. null si es otro fallo. */

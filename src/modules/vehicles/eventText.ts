@@ -1,8 +1,6 @@
-import { formatDate, formatDayMonth, formatInt } from '../../core/format'
-import { eventTypeInfo, type VehicleEvent } from './events'
-
-/** «3 nov» este año; «3 nov 2025» otro año. */
-export const shortDate = (date: string, today: string) => (date.slice(0, 4) === today.slice(0, 4) ? formatDayMonth(date) : formatDate(date))
+import { formatInt, relativeDays, shortDate } from '../../core/format'
+import { daysBetween } from '../../core/util'
+import { eventTypeInfo, kmLeftText, NEXT_KM_NOTICE, type NextDue, type VehicleEvent } from './events'
 
 /** Lo que se lee de un apunte: su título si lo tiene; si no, su tipo. */
 export const eventHeadline = (e: Pick<VehicleEvent, 'title' | 'type'>) => e.title ?? eventTypeInfo(e.type).label
@@ -25,4 +23,14 @@ export function nextText(e: Pick<VehicleEvent, 'nextDate' | 'nextKm'>, today: st
     ...(e.nextKm != null ? [`a los ${formatInt(e.nextKm)} km`] : []),
   ]
   return parts.length ? parts.join(' o ') : null
+}
+
+/** «el 4 oct 2027 o a los 100.000 km · faltan 600 km»: cuándo toca y, si está cerca o se ha pasado, cuánto. */
+export function nextDueText(n: NextDue, today: string): string {
+  const { nextDate } = n.event
+  const status: string[] = []
+  if (nextDate && (nextDate < today || daysBetween(today, nextDate) <= 60)) status.push(nextDate < today ? `venció ${relativeDays(nextDate, today)}` : relativeDays(nextDate, today))
+  if (n.kmLeft != null && n.kmLeft <= NEXT_KM_NOTICE) status.push(kmLeftText(n.kmLeft))
+  const when = nextText(n.event, today) ?? ''
+  return [when.charAt(0).toUpperCase() + when.slice(1), ...status].join(' · ')
 }

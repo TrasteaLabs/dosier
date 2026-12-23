@@ -10,7 +10,7 @@
 # no cuentan. Las rutas son las mismas que dispara .github/workflows/beta.yml: si cambian, cambiar las dos.
 set -eu
 
-APP_PATHS="src public android index.html package.json package-lock.json capacitor.config.ts vite.config.ts tsconfig*.json firma.sha256 .github/workflows/beta.yml"
+APP_PATHS="src public android index.html package.json package-lock.json capacitor.config.ts vite.config.ts tsconfig*.json firma.sha256 docs/novedades .github/workflows/beta.yml"
 
 die() { echo "publicar: $*" >&2; exit 1; }
 

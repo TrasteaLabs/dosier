@@ -2,6 +2,7 @@ import type { Db } from '../../core/db/types'
 import type { UpcomingEntry } from '../../core/modules/types'
 import type { IconName } from '../../core/ui/symbols/names'
 import { formatInt } from '../../core/format'
+import { dismissedDue } from '../../core/reminders'
 import { addDays, addYears, daysBetween, newId, nowIso } from '../../core/util'
 import { vehicleTitle, type VehicleDetails } from './repo'
 
@@ -230,6 +231,11 @@ export async function listEvents(db: Db, vehicleId: string): Promise<VehicleEven
   return rows.map(fromRow)
 }
 
+/** El historial de todos los vehículos, para el buscador. */
+export async function listAllEvents(db: Db): Promise<VehicleEvent[]> {
+  return (await db.query<EventRow>('SELECT * FROM veh_events WHERE deleted_at IS NULL ORDER BY date DESC, created_at DESC')).map(fromRow)
+}
+
 /** Talleres y sitios ya usados (para proponerlos al escribir), del más usado al menos. */
 export async function listPlaces(db: Db): Promise<string[]> {
   const rows = await db.query<{ place: string }>(
@@ -354,8 +360,11 @@ export async function odometerConflict(db: Db, vehicleId: string, date: string, 
 
 /** «lo siguiente» por kilómetros entra en los vencimientos cuando faltan esta distancia o menos. */
 export const NEXT_KM_NOTICE = 1000
-/** Lo que se tarda, a ojo, en hacer esos kilómetros: solo para comparar con una fecha y ver qué urge más. */
+/** Lo que se tarda, a ojo, en hacer esos kilómetros: para compararlo con una fecha y ver qué va antes. */
 const NEXT_KM_NOTICE_DAYS = 30
+
+/** «faltan 600 km», «ya toca», «pasado por 400 km». */
+export const kmLeftText = (left: number) => (left > 0 ? `${left === 1 ? 'falta' : 'faltan'} ${formatInt(left)} km` : left === 0 ? 'ya toca' : `pasado por ${formatInt(-left)} km`)
 
 interface VehicleNameRow {
   v_name: string
@@ -364,13 +373,13 @@ interface VehicleNameRow {
   v_created_at: string
 }
 
-/** Lo que toca otra vez (por fecha, o por kilómetros con la última lectura). */
-export async function upcomingNext(db: Db, today: string, days: number): Promise<UpcomingEntry[]> {
-  const rows = await db.query<EventRow & VehicleNameRow & { odometer_km: number | null }>(
+/** Los apuntes con «lo siguiente» aún por hacer, de los vehículos en uso o de uno solo (esté como esté). */
+const pendingNext = (db: Db, vehicleId: string | null) =>
+  db.query<EventRow & VehicleNameRow & { odometer_km: number | null }>(
     `SELECT e.*, i.name AS v_name, i.brand AS v_brand, i.model AS v_model, i.created_at AS v_created_at, d.odometer_km FROM veh_events e
      JOIN inv_items i ON i.id = e.vehicle_id
      JOIN veh_details d ON d.item_id = e.vehicle_id
-     WHERE e.deleted_at IS NULL AND i.deleted_at IS NULL AND i.status = 'active'
+     WHERE e.deleted_at IS NULL AND i.deleted_at IS NULL AND ${vehicleId ? 'e.vehicle_id = ?' : "i.status = 'active'"}
        AND (e.next_date IS NOT NULL OR e.next_km IS NOT NULL)
        -- Un apunte posterior del mismo tipo lo sustituye; en los que llevan título (avería, reparación,
        -- otro), solo si es del mismo título: una reparación nueva no tapa lo siguiente de otra.
@@ -379,32 +388,65 @@ export async function upcomingNext(db: Db, today: string, days: number): Promise
            AND (l.date > e.date OR (l.date = e.date AND l.created_at > e.created_at))
            AND (e.type NOT IN ('other', 'repair', 'fault') OR lower(trim(COALESCE(l.title, ''))) = lower(trim(COALESCE(e.title, ''))))
        )`,
+    vehicleId ? [vehicleId] : [],
   )
+
+/** Qué toca: los que llevan título se distinguen por él («Correa»), como en la regla de arriba. */
+const nextKind = (e: VehicleEvent) => ((e.type === 'other' || e.type === 'repair' || e.type === 'fault') && e.title ? e.title : eventTypeInfo(e.type).label)
+/** Por dónde lo conoce «Ya no hace falta»: su apunte, y qué fecha y kilómetros tenía. */
+const nextId = (e: VehicleEvent) => ({ key: `vehicles:next:${e.id}`, mark: `${e.nextDate ?? ''}|${e.nextKm ?? ''}` })
+/** Días que se calcula que faltan para hacer esos kilómetros. */
+const kmToDays = (left: number) => (left > 0 ? (left / NEXT_KM_NOTICE) * NEXT_KM_NOTICE_DAYS : 0)
+
+export interface NextDue {
+  event: VehicleEvent
+  /** «Cambio de aceite». */
+  kind: string
+  /** Kilómetros que faltan (negativo si se ha pasado); null si no va por kilómetros o no hay lectura. */
+  kmLeft: number | null
+  /** Cuándo toca, o cuándo se calcula que tocará por kilómetros; null si no se sabe. */
+  date: string | null
+}
+
+/** Todo lo que le toca a un vehículo según su historial, lo más urgente primero, falte lo que falte. */
+export async function vehicleNext(db: Db, vehicleId: string, today: string): Promise<NextDue[]> {
+  const dismissed = await dismissedDue(db)
+  const out: NextDue[] = []
+  for (const r of await pendingNext(db, vehicleId)) {
+    const event = fromRow(r)
+    if (dismissed({ ...nextId(event), date: event.nextDate ?? today })) continue
+    const kmLeft = event.nextKm != null && r.odometer_km != null ? event.nextKm - r.odometer_km : null
+    const dates = [event.nextDate, kmLeft != null ? addDays(today, Math.ceil(kmToDays(kmLeft))) : null].filter((d) => d != null)
+    out.push({ event, kind: nextKind(event), kmLeft, date: dates.sort()[0] ?? null })
+  }
+  return out.sort((a, b) => (a.date ?? '9').localeCompare(b.date ?? '9') || a.kind.localeCompare(b.kind, 'es') || a.event.id.localeCompare(b.event.id))
+}
+
+/** Lo que toca otra vez (por fecha, o por kilómetros con la última lectura). */
+export async function upcomingNext(db: Db, today: string, days: number): Promise<UpcomingEntry[]> {
   const limit = addDays(today, days)
   const out: UpcomingEntry[] = []
-  for (const r of rows) {
+  for (const r of await pendingNext(db, null)) {
     const e = fromRow(r)
     const info = eventTypeInfo(e.type)
     const base = {
-      key: `vehicles:next:${e.id}`,
-      // Los que llevan título se distinguen por él («Correa · Coche»), como en la regla de arriba.
-      kind: (e.type === 'other' || e.type === 'repair' || e.type === 'fault') && e.title ? e.title : info.label,
+      ...nextId(e),
+      kind: nextKind(e),
       title: vehicleTitle({ name: r.v_name, brand: r.v_brand, model: r.v_model, createdAt: r.v_created_at }),
       icon: info.icon,
       to: `/vehiculos/${e.vehicleId}`,
-      mark: `${e.nextDate ?? ''}|${e.nextKm ?? ''}`,
       // El mantenimiento se pone al día apuntándolo: el apunte nuevo sustituye a este.
       renew: { label: 'Apuntar lo hecho', to: `/vehiculos/${e.vehicleId}?dato=apuntar&tipo=${e.type}` },
     }
     const left = e.nextKm != null && r.odometer_km != null ? e.nextKm - r.odometer_km : null
     const byKm = left != null && left <= NEXT_KM_NOTICE
     // Si toca por las dos cosas, manda la que urge más.
-    const kmFirst = byKm && (!e.nextDate || (e.nextDate > today && daysBetween(today, e.nextDate) > (left / NEXT_KM_NOTICE) * NEXT_KM_NOTICE_DAYS))
+    const kmDays = left != null ? kmToDays(left) : 0
+    const kmFirst = byKm && (!e.nextDate || (e.nextDate > today && daysBetween(today, e.nextDate) > kmDays))
     if (e.nextDate && e.nextDate <= limit && !kmFirst) {
       out.push({ ...base, date: e.nextDate })
     } else if (kmFirst) {
-      const state = left > 0 ? `faltan ${formatInt(left)} km` : left === 0 ? 'ya toca' : `pasado por ${formatInt(-left)} km`
-      out.push({ ...base, date: today, dueText: `a los ${formatInt(e.nextKm!)} km · ${state}`, overdue: left <= 0, remindDate: e.nextDate ?? undefined })
+      out.push({ ...base, date: addDays(today, Math.ceil(kmDays)), dueText: kmLeftText(left), overdue: left <= 0, remindDate: e.nextDate ?? undefined })
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key))

@@ -1,5 +1,5 @@
 import type { Db, SqlValue } from '../../core/db/types'
-import { addDays, likeEscape, newId, normalizeText, nowIso, parseJson } from '../../core/util'
+import { addDays, newId, normalizeText, nowIso, parseJson } from '../../core/util'
 
 /* ─────────────── Tipos ─────────────── */
 
@@ -149,6 +149,7 @@ const cleanExtra = (extra: ExtraField[] | undefined): ExtraField[] =>
     .map((f) => ({ label: f.label.trim(), value: f.value.trim() }))
     .filter((f) => f.label && f.value)
 
+/** Desde la 0.8 el buscador lee los datos (search.ts); la columna se mantiene al día porque es de todas las bases y copias. */
 export function buildSearchText(i: ItemInput): string {
   return normalizeText(
     [i.name, i.brand, i.model, i.serialNumber, i.store, i.notes, ...cleanExtra(i.extra).map((f) => `${f.label} ${f.value}`)]
@@ -460,6 +461,11 @@ export async function listRecentItems(db: Db, module: string, limit: number, kin
   return rows.map(itemFromRow)
 }
 
+export async function listGone(db: Db, module: string): Promise<Item[]> {
+  const rows = await db.query<ItemRow>(`SELECT * FROM inv_items WHERE module = ? AND status <> 'active' AND deleted_at IS NULL ORDER BY updated_at DESC, name COLLATE NOCASE`, [module])
+  return rows.map(itemFromRow)
+}
+
 export async function setItemStatus(db: Db, id: string, status: ItemStatus): Promise<void> {
   await db.run('UPDATE inv_items SET status = ?, updated_at = ? WHERE id = ?', [status, nowIso(), id])
 }
@@ -499,15 +505,6 @@ export async function countItemsBy(
   return new Map(rows.map((r) => [r.key, r.n]))
 }
 
-export async function countItems(db: Db, module: string, where = ''): Promise<number> {
-  const rows = await db.query<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM inv_items
-     WHERE module = ? AND kind = 'item' AND status = 'active' AND deleted_at IS NULL ${where}`,
-    [module],
-  )
-  return rows[0]?.n ?? 0
-}
-
 /** Cosas cuya garantía vence entre hoy y dentro de `days` días. */
 export async function warrantiesEndingSoon(db: Db, module: string, today: string, days: number): Promise<Item[]> {
   const rows = await db.query<ItemRow>(
@@ -516,43 +513,6 @@ export async function warrantiesEndingSoon(db: Db, module: string, today: string
        AND warranty_until IS NOT NULL AND warranty_until >= ? AND warranty_until <= ?
      ORDER BY warranty_until`,
     [module, today, addDays(today, days)],
-  )
-  return rows.map(itemFromRow)
-}
-
-/**
- * Busca por nombre, marca, modelo, nº de serie, tienda, notas, campos extra, estancia y
- * categoría («tele salón», «horno bosch»). Cada término debe aparecer en alguno de ellos.
- */
-export async function searchItems(db: Db, module: string, terms: string[], kind?: 'item' | 'vehicle'): Promise<Item[]> {
-  if (!terms.length) return []
-  const where = ['module = ?', 'deleted_at IS NULL']
-  const params: SqlValue[] = [module]
-  if (kind) {
-    where.push('kind = ?')
-    params.push(kind)
-  }
-  // Las estancias y categorías son pocas: se comparan en JS, donde sí se ignoran las tildes.
-  const [locations, categories] = await Promise.all([listLocations(db, module), listCategories(db, module)])
-  for (const t of terms) {
-    const locIds = locations.filter((l) => normalizeText(l.name).includes(t)).map((l) => l.id)
-    const catIds = categories.filter((c) => normalizeText(c.name).includes(t)).map((c) => c.id)
-    const alt = [`search_text LIKE ? ESCAPE '\\'`]
-    params.push(`%${likeEscape(t)}%`)
-    if (locIds.length) {
-      alt.push(`location_id IN (${locIds.map(() => '?').join(', ')})`)
-      params.push(...locIds)
-    }
-    if (catIds.length) {
-      alt.push(`category_id IN (${catIds.map(() => '?').join(', ')})`)
-      params.push(...catIds)
-    }
-    where.push(`(${alt.join(' OR ')})`)
-  }
-  const rows = await db.query<ItemRow>(
-    `SELECT * FROM inv_items WHERE ${where.join(' AND ')}
-     ORDER BY (status = 'active') DESC, name COLLATE NOCASE LIMIT 50`,
-    params,
   )
   return rows.map(itemFromRow)
 }

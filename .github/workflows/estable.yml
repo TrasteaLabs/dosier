@@ -70,16 +70,9 @@ jobs:
 
       - name: Notas
         run: |
-          prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-beta.*' "$GITHUB_REF_NAME^" 2>/dev/null || true)
           # La app enseña estas notas tal cual (sin Markdown): primero lo que cambia, al final de qué beta sale.
           {
-            if [ -n "$prev" ]; then
-              echo "Cambios desde $prev:"
-              echo
-              git log --no-merges --pretty='- %s' "$prev..$GITHUB_REF_NAME"
-            else
-              echo "Primera versión publicada."
-            fi
+            cat "docs/novedades/${{ steps.beta.outputs.name }}.md"
             echo
             echo "Es el mismo fichero que la beta ${{ steps.beta.outputs.tag }}. SHA-256: ${{ steps.apk.outputs.sha }}"
           } > "$RUNNER_TEMP/notas.md"

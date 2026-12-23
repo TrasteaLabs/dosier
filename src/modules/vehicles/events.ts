@@ -264,42 +264,66 @@ const setNextItv = (tx: Db, vehicleId: string, next: string | null) =>
  * cuenta (borrada, ya es otra cosa, o hay una posterior que no dice cuál puso, como las de antes de la 0.7), la que había
  * antes de ella, saltando las que tampoco cuentan ya. Con la misma fecha y hora de alta decide `rowid`, el orden en que
  * entraron: el `id` es aleatorio.
+ * `adopt`: la ITV que no contaba y pasa a contar (`laterEntered`).
  */
-async function itvFromEvents(tx: Db, e: VehicleEvent): Promise<string | null> {
+async function itvFromEvents(tx: Db, e: VehicleEvent): Promise<{ next: string | null; adopt?: { id: string; before: string | null } }> {
   const [later] = await tx.query<{ itv_set: string }>(
     `SELECT itv_set FROM veh_events WHERE vehicle_id = ? AND ${ITV_COUNTS} AND (date, created_at, rowid) > (?, ?, (SELECT rowid FROM veh_events WHERE id = ?))
      ORDER BY date DESC, created_at DESC, rowid DESC LIMIT 1`,
     [e.vehicleId, e.date, e.createdAt, e.id],
   )
-  if (later) return later.itv_set
+  if (later) return { next: later.itv_set }
   const [self] = await tx.query<{ itv_set: string }>(`SELECT itv_set FROM veh_events WHERE id = ? AND ${ITV_COUNTS}`, [e.id])
   const newest = await lastItvOn(tx, e.vehicleId, e.id)
-  if (self && !(newest && newest > e.date)) return self.itv_set
+  if (self && !(newest && newest > e.date)) return { next: self.itv_set }
   const gone = await tx.query<{ id: string; itv_set: string; itv_before: string | null; counts: number }>(
     `SELECT id, itv_set, itv_before, (${ITV_COUNTS}) AS counts FROM veh_events WHERE vehicle_id = ? AND itv_set IS NOT NULL ORDER BY created_at DESC, rowid DESC`,
     [e.vehicleId],
   )
   const seen = new Set([e.id])
   let value = e.itvBefore
-  for (;;) {
-    if (gone.some((x) => x.counts && x.itv_set === value)) return value
+  let origin = e.id
+  while (!gone.some((x) => x.counts && x.itv_set === value)) {
     const from = gone.find((x) => !seen.has(x.id) && x.itv_set === value)
-    if (!from) return value
+    if (!from) break
     seen.add(from.id)
+    origin = from.id
     value = from.itv_before
   }
+  const entered = await laterEntered(tx, e, origin)
+  if (entered && (!value || entered.next > value)) return { next: entered.next, adopt: entered.counted ? undefined : { id: entered.id, before: value } }
+  return { next: value }
+}
+
+/**
+ * La ITV más reciente que queda sin contar `e`, si se apuntó después que `origin`: la fecha de antes de `origin` no la
+ * tiene en cuenta. Es la buena cuando la primera se apuntó con el día equivocado y, al haber una más reciente, esta no
+ * cambió la próxima. La suya se calcula con su fecha.
+ */
+async function laterEntered(tx: Db, e: VehicleEvent, origin: string): Promise<{ id: string; next: string; counted: boolean } | null> {
+  const [row] = await tx.query<{ id: string; date: string; itv_set: string | null; after: number; vehicle_type: string; registration_date: string | null; year: number | null }>(
+    `SELECT l.id, l.date, l.itv_set, (l.created_at, l.rowid) > (o.created_at, o.rowid) AS after, d.vehicle_type, d.registration_date, d.year
+     FROM veh_events l JOIN veh_events o ON o.id = ? JOIN veh_details d ON d.item_id = l.vehicle_id
+     WHERE l.vehicle_id = ? AND l.type = 'itv' AND l.deleted_at IS NULL AND l.id <> ?
+     ORDER BY l.date DESC, l.created_at DESC, l.rowid DESC LIMIT 1`,
+    [origin, e.vehicleId, e.id],
+  )
+  if (!row?.after) return null
+  const details = { vehicleType: row.vehicle_type as VehicleDetails['vehicleType'], registrationDate: row.registration_date, year: row.year }
+  return { id: row.id, next: row.itv_set ?? nextItvDate(details, row.date), counted: row.itv_set !== null }
 }
 
 /** La próxima ITV de la ficha, y la que sale de los apuntes vista desde este. */
 async function nextItvOf(tx: Db, e: VehicleEvent): Promise<{ now: string | null; fromEvents: string | null }> {
   const [d] = await tx.query<{ next_itv: string | null }>('SELECT next_itv FROM veh_details WHERE item_id = ?', [e.vehicleId])
-  return { now: d?.next_itv ?? null, fromEvents: e.itvSet ? await itvFromEvents(tx, e) : null }
+  return { now: d?.next_itv ?? null, fromEvents: e.itvSet ? (await itvFromEvents(tx, e)).next : null }
 }
 
 /** Tras cambiar, borrar o recuperar `e`: la próxima le sigue, salvo que se cambiara a mano (ya no era la de los apuntes). */
 async function followItv(tx: Db, e: VehicleEvent, before: { now: string | null; fromEvents: string | null }): Promise<void> {
   if (!e.itvSet || before.now !== before.fromEvents) return
-  const next = await itvFromEvents(tx, e)
+  const { next, adopt } = await itvFromEvents(tx, e)
+  if (adopt) await tx.run('UPDATE veh_events SET itv_set = ?, itv_before = ? WHERE id = ?', [next, adopt.before, adopt.id])
   if (next !== before.now) await setNextItv(tx, e.vehicleId, next)
 }
 

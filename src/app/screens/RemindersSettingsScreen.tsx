@@ -71,7 +71,7 @@ export function RemindersSettingsScreen() {
     return () => void sub.then((s) => s.remove())
   }, [lookAgain])
   // «Llega en un momento»: se mira hasta que salga, sin tener que salir de la pantalla.
-  const soon = !!next?.reminder?.soon
+  const soon = permission === 'granted' && !!next?.reminder?.soon
   useEffect(() => {
     if (!soon) return
     const timer = setInterval(() => void lookAgain(), LOOK_AGAIN_MS)

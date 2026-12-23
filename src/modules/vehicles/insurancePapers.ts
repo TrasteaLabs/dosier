@@ -16,17 +16,24 @@ export function termHeadline(t: Pick<InsuranceTerm, 'startsOn' | 'endsOn'>): str
 export const premiumText = (t: Pick<InsuranceTerm, 'premiumCents' | 'paymentFrequency'>) =>
   t.premiumCents == null ? null : `${formatMoney(t.premiumCents)} ${frequencyInfo(t.paymentFrequency).each}`
 
+/** Lo que se escribe entre las cifras de un teléfono. */
+const SEP = '[\\s./()–—-]*'
+/** Nueve cifras de aquí, con o sin +34. */
+const SPANISH = new RegExp(`(?<!\\d)(?:(?:\\+|00)34${SEP})?[6-9](?:${SEP}\\d){8}(?!\\d)`)
+const ABROAD = new RegExp(`(?<!\\d)(?:\\+|00)[1-9](?:${SEP}\\d){6,13}(?!\\d)`)
+/** «24/7», «24 h», «365 días»: el horario, que no es parte del teléfono. */
+const HOURS = /(?<!\d)(?:24\s*\/\s*7(?!\d)|\d{1,3}\s*(?:h|hs|hrs|horas?|d[ií]as?)(?![a-zñáéíóú]))/gi
+
 /**
- * El número al que llamar de lo escrito en «Teléfono de asistencia», o null si no hay ninguno («en la tarjeta»). Con
- * varios («900 000 000 / 600 000 000»), el primero; uno completo va antes que uno corto («24 h, 365 días: 900 000 000»).
+ * El número al que llamar de lo escrito en «Teléfono de asistencia»: el primero si hay varios («900 000 000 / 600 000 000»),
+ * o uno corto («112») si no hay más cifras. null si no se reconoce ninguno: mejor sin botón que llamar a otro.
  */
 export function phoneToCall(text: string | null): string | null {
-  const numbers = (text ?? '')
-    .split(/\s[-–—]\s/)
-    .flatMap((part) => part.match(/\+?\d[\d\s.()-]*/g) ?? [])
-    .map((n) => n.replace(/[^\d+]/g, ''))
-  const digits = (n: string) => n.replace('+', '').length
-  return numbers.find((n) => digits(n) >= 9 && digits(n) <= 15) ?? numbers.find((n) => digits(n) >= 3 && digits(n) < 9) ?? null
+  const written = (text ?? '').replace(HOURS, ';')
+  const found = (SPANISH.exec(written) ?? ABROAD.exec(written))?.[0].replace(/[^\d+]/g, '')
+  if (found) return found
+  const digits = written.replace(/\D/g, '')
+  return /^\d{3,6}$/.test(digits) && written.includes(digits) ? digits : null
 }
 
 /** «20,00 € más que el anterior», con lo del año. */

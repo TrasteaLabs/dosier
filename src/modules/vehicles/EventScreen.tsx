@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { displayName, formatDate, formatInt, formatMoney, shortDate } from '../../core/format'
 import { useDbMutation, useDbQuery } from '../../core/services'
@@ -10,7 +10,7 @@ import { Page, TopAppBar } from '../../core/ui/TopAppBar'
 import { useToday } from '../../core/ui/today'
 import { AddDataButton, AddDataSheet, Block, Plate } from '../inventory/ui/blocks'
 import { deleteEvent, eventRef, eventTypeInfo, getEvent, listPlaces, restoreEvent, updateEvent, type VehicleEvent } from './events'
-import { EventSheet } from './EventSheet'
+import { EventSheet, type EventPrefill } from './EventSheet'
 import { eventHeadline, isOpenFault, nextText } from './eventText'
 import { getVehicle } from './repo'
 
@@ -29,7 +29,8 @@ const inputOf = (e: VehicleEvent) => ({
 
 /**
  * Un apunte del historial: sus datos en placa (se tocan para corregirlos), lo siguiente, sus
- * papeles (la factura del taller) y, si es una avería abierta, «Resuelta».
+ * papeles (la factura del taller) y, si es una avería abierta, «Resuelta»; ya resuelta, apuntar
+ * su reparación.
  */
 export function EventScreen() {
   const { id = '', eventId = '' } = useParams()
@@ -38,7 +39,7 @@ export function EventScreen() {
   const snackbar = useSnackbar()
   const confirm = useConfirm()
   const today = useToday()
-  const [sheet, setSheet] = useState<'edit' | 'menu' | 'add' | null>(null)
+  const [sheet, setSheet] = useState<'edit' | 'menu' | 'add' | 'repair' | null>(null)
   const addingPaper = params.get('papel') === '1'
   const setAddingPaper = (open: boolean) => setParams(open ? { papel: '1' } : {}, { replace: true })
 
@@ -49,6 +50,13 @@ export function EventScreen() {
   const resolve = useDbMutation(({ db }, p: { e: VehicleEvent; on: string | null }) => updateEvent(db, p.e.id, { ...inputOf(p.e), resolvedOn: p.on }))
   const remove = useDbMutation(({ db }) => deleteEvent(db, eventId))
   const undo = useDbMutation(({ db }, deletedAt: string) => restoreEvent(db, eventId, deletedAt))
+
+  // La reparación de una avería resuelta: qué era, el día en que se arregló y sus kilómetros. No queda relación entre los dos.
+  const fault = data?.event
+  const repair = useMemo<EventPrefill>(
+    () => (fault?.resolvedOn ? { date: fault.resolvedOn, title: fault.title ?? '', km: fault.km != null ? String(fault.km) : '' } : {}),
+    [fault],
+  )
 
   if (isLoading) return <Skeleton />
   if (!data) {
@@ -111,6 +119,12 @@ export function EventScreen() {
           </div>
         )}
 
+        {e.type === 'fault' && e.resolvedOn && (
+          <Button variant="tonal" icon="handyman" className="align-start" onClick={() => setSheet('repair')}>
+            Apuntar la reparación
+          </Button>
+        )}
+
         <Plate
           label="Datos del apunte"
           rows={[
@@ -146,6 +160,17 @@ export function EventScreen() {
       />
 
       <EventSheet open={sheet === 'edit'} onClose={close} vehicle={vehicle} event={e} places={data.places} onSaved={() => snackbar('Apunte corregido')} />
+      <EventSheet
+        open={sheet === 'repair'}
+        onClose={close}
+        vehicle={vehicle}
+        initialType="repair"
+        prefill={repair}
+        places={data.places}
+        onSaved={(newId) =>
+          snackbar('Reparación apuntada', { label: 'Añadir factura', onClick: () => navigate(`/vehiculos/${id}/apunte/${newId}?papel=1`) })
+        }
+      />
 
       <Dialog open={sheet === 'menu'} onClose={close} title={title} sheet>
         <ul className="sheet-list">
